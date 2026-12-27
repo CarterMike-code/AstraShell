@@ -593,6 +593,9 @@ function registerIpc() {
   })
   listen('fs:pause', (id:string,value:boolean)=>transfers.pause(id,value))
   listen('fs:cancel', (id: string) => transfers.cancel(id))
+  listen('fs:pause-all', (value:boolean)=>transfers.pauseAll(value))
+  listen('fs:cancel-all', ()=>transfers.cancelAll())
+  handle('fs:retry', (id:string) => transfers.retry(id))
   const api = new AgentApiServer({
     configPath: join(app.getPath('userData'), 'ai-bridge.json'),
     auditPath: join(app.getPath('userData'), 'ai-audit.jsonl'),

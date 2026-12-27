@@ -20,6 +20,16 @@ export function listingOwner(value: string | undefined, uid?: number) {
   const fields = typeof value === 'string' && /^[-bcdlps][rwxstST-]{9}[+@.]?\s+\d+\s+([\w@.-]{1,64})\s+([\w@.-]{1,64})\s+\d+\s/.exec(value)
   return fields ? fields[1] + ':' + fields[2] : String(uid ?? '—')
 }
+export function listingLinkTarget(longname: string | undefined, name: string) {
+  if (typeof longname !== 'string') return
+  const marker = ' -> '
+  const at = longname.lastIndexOf(marker)
+  if (at < 0) return
+  const target = longname.slice(at + marker.length).trim()
+  if (!target || target.length > 4096 || /[\x00-\x1f\x7f]/.test(target)) return
+  if (!longname.includes(name)) return
+  return target
+}
 export class RemoteFiles {
   constructor(readonly sftp: SFTPWrapper, private approve?: (check: FileCheck) => Promise<boolean>) {}
   async resolveLink(path: string): Promise<{type:'file'|'dir';path:string}> {
@@ -76,12 +86,26 @@ export class RemoteFiles {
     }
     const list = await sftpCall<FileEntryWithStats[]>(done => this.sftp.readdir(resolved, done))
     const files: RemoteEntry[] = []
+    let links = 0
     for (const {filename: name, attrs, longname} of list) {
       if (!validName(name)) continue
-      files.push({
-        name, type: attrs.isDirectory() ? 'dir' : attrs.isFile() ? 'file' : attrs.isSymbolicLink() ? 'link' : 'other',
-        mode: attrs.mode, size: attrs.size, mtime: attrs.mtime * 1000, owner: listingOwner(longname, attrs.uid),
-      })
+      const type = attrs.isDirectory() ? 'dir' : attrs.isFile() ? 'file' : attrs.isSymbolicLink() ? 'link' : 'other'
+      const entry: RemoteEntry = {
+        name, type, mode: attrs.mode, size: attrs.size, mtime: attrs.mtime * 1000, owner: listingOwner(longname, attrs.uid),
+      }
+      if (type === 'link') {
+        entry.target = listingLinkTarget(longname, name)
+        if (!entry.target) {
+          try { entry.target = await sftpCall<string>(done => this.sftp.readlink(paths.join(resolved, name), done)) }
+          catch { entry.broken = true }
+        }
+        if (entry.target && links < 200) {
+          links++
+          try { await this.resolveLink(paths.join(resolved, name)) }
+          catch { entry.broken = true }
+        }
+      }
+      files.push(entry)
     }
     return { path: resolved, files }
   }
@@ -150,11 +174,11 @@ export class RemoteFiles {
     if (encoding === 'utf-8') {
       if (buf.includes(0) || !Buffer.from(buf.toString('utf8')).equals(buf)) throw new Error('仅可编辑 UTF-8 文本，请下载后查看该文件')
       const revision = createHash('sha256').update(buf).digest('hex')
-      return {text: buf.toString('utf8'), revision, encoding: 'utf-8'}
+      return {text: buf.toString('utf8'), revision, encoding: 'utf-8', size: stat.size, mtime: stat.mtime * 1000}
     }
     const text = decodeBuffer(buf, encoding)
     const revision = createHash('sha256').update(buf).digest('hex')
-    return {text, revision, encoding}
+    return {text, revision, encoding, size: stat.size, mtime: stat.mtime * 1000}
   }
   unlink(path: string) { return sftpCall(done => this.sftp.unlink(path, done)) }
   async renameNew(from: string, target: string) {
@@ -271,7 +295,7 @@ export class RemoteFiles {
       }
       case 'write': {
         if (typeof action.text !== 'string' || Buffer.byteLength(action.text) > TEXT_LIMIT) throw new Error('在线编辑上限为 1 MB')
-        if (!action.revision) {
+        if (!action.revision && !action.overwrite) {
           await this.assertNew(path)
           return sftpCall(done => this.sftp.writeFile(path, action.text, {flag: 'wx', mode: 0o600}, done))
         }
@@ -282,7 +306,7 @@ export class RemoteFiles {
           await sftpCall(done => this.sftp.writeFile(tmp, action.text, {flag: 'wx', mode: 0o600}, done))
           const staged = await this.stat(tmp)
           if (staged.size !== Buffer.byteLength(action.text)) throw new Error('写入不完整')
-          await this.replace(tmp,path,original,staged,{revision:action.revision,signal})
+          await this.replace(tmp,path,original,staged,{revision:action.overwrite ? undefined : action.revision,signal})
         } catch (err) {
           await this.unlink(tmp).catch(() => {})
           throw err

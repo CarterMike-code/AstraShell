@@ -15,6 +15,7 @@ import { COMMON_DIRS, SNIPPET_CATEGORIES, SNIPPET_LIBRARY } from '../core/beginn
 import { ProcessesPage, NetworkPage } from './Ops'
 import { buildRemoteSearchCommand, parseRemoteSearchOutput, planBatchRename, type BatchRenameMode, type RemoteSearchHit } from '../core/sftp-tools'
 import { snippetCaption, TEXT_LIMIT,shQuote,fileTime, formatBytes, id, paths, permissions, validAddress, validName } from '../core/shared'
+import { shouldVirtualize, visibleRange } from '../core/file-list'
 import type { Session } from '../core/session'
 import type { RemoteEntry, Transfer, TunnelRule } from '../core/types'
 import { below, type Anchor, type DrawerPage, type Workspace } from '../core/workspace'
@@ -53,8 +54,9 @@ function previewFile(ws:Workspace,s:Session,path:string,mode:'text'|'tail'|'hex'
 function openEntry(ws:Workspace,s:Session,entry:RemoteEntry) {
   const path = paths.join(s.path,entry.name)
   if (entry.type === 'dir') void s.go(path)
-  if (entry.type === 'link' && !s.demo) void ws.run(async()=>{
-    const target = await window.astra!.resolveLink(s.id,path)
+  if (entry.type === 'link') void ws.run(async()=>{
+    if (entry.broken) throw new Error(uiText('符号链接目标不存在'))
+    const target = s.demo ? s.demo.resolveDemoLink(path) : await window.astra!.resolveLink(s.id,path)
     if (!ws.connected.includes(s) || ws.sheet) return
     ws.show({type:'confirm',title:uiText('打开链接目标？'),message:path+' → '+target.path+(target.type==='file'?uiText('。保存将修改目标文件。'):''),confirm:uiText('打开目标'),action:async()=>{
       ws.dismiss()
@@ -356,7 +358,8 @@ function FilePane({ws,s,peer,drag}: WithSession & {peer?:Session;drag:React.RefO
       </div>}
       {filtering && <input className="file-filter" aria-label={uiText('筛选文件')} autoFocus placeholder={uiText('筛选文件')} value={term} onChange={e => search(e.target.value)}
         onKeyDown={e => {if(e.key==='Escape') resetSearch()}}/>}
-      <div className="follow-dir" title={uiText('收到终端的 OSC 7 目录通知后，文件面板自动切换')}><span>{t(ws.prefs.locale, 'drawer.followTerminal')}</span><Switch label={uiText('跟随终端目录')} on={ws.prefs.followTerminal} toggle={on=>ws.preference('followTerminal',on)}/></div>
+      <div className="follow-dir" title={uiText('收到终端的 OSC 7 目录通知后，文件面板自动切换')}><span>{t(ws.prefs.locale, 'drawer.followTerminal')}</span><Switch label={uiText('跟随终端目录')} on={ws.prefs.followTerminal} toggle={on=>ws.preference('followTerminal',on)}/>
+        <button type="button" className="link" onClick={()=>ws.show({type:'shell-integration'})}>{uiText('Shell 集成说明')}</button></div>
       <Tool label={uiText('在终端中进入此目录')} icon={SquareTerminal} size={15} disabled={s.path==='.'} onClick={()=>ws.run(()=>enterDir(s,s.path))}/>
       <Tool className="path-bookmarks" label={uiText('常用目录')} icon={Bookmark} size={15} onClick={e => ws.openMenu(below(e.currentTarget,true),
         [{label:ws.bookmarkList(s).includes(s.path)?uiText('取消收藏当前目录'):uiText('收藏当前目录'),icon:Bookmark,disabled:s.path==='.',run:()=>ws.bookmark(s)},
@@ -440,7 +443,7 @@ function FilePane({ws,s,peer,drag}: WithSession & {peer?:Session;drag:React.RefO
       <button className="link" onClick={() => void s.refresh()}>{uiText('刷新')}</button>
       <Tool icon={X} label={uiText('忽略错误')} size={14} onClick={() => {s.fileError='';ws.update()}}/>
     </div>}
-    <div className="file-list" ref={list} role="table" aria-label={uiText('远程文件')} aria-busy={s.loading} aria-rowcount={items.length+1}>
+    <div className="file-list" ref={list} role="table" aria-label={uiText('远程文件')} aria-busy={s.loading} aria-rowcount={items.length+1} data-virtual={items.length > 80 ? 'true' : undefined} data-count={items.length}>
       <div className="file-grid file-header" role="row">
         {titles.map(({key,labelKey}) => <button className={'file-'+key} role="columnheader" key={key}
           aria-sort={sort.by===key?(sort.ascending?'ascending':'descending'):'none'} onClick={() => col(key)}>
@@ -458,25 +461,26 @@ const FileRows = memo(function FileRows({s,ws,paired,items,selected,select,short
   items:RemoteEntry[];selected:Set<string>;list:React.RefObject<HTMLDivElement | null>
 }) {
   // Bound DOM work per frame even when a directory contains thousands of entries.
-  const large = items.length > 120
+  const large = shouldVirtualize(items.length)
   const [range,setRange] = useState({start:0,end:50,height:28})
   useLayoutEffect(() => {
     const el = list.current
     if (!large || !el) return
+    let frame = 0
     const measure = () => {
       const height = el.querySelector('.file-row')?.getBoundingClientRect().height
-      if (!height) return
-      const start = Math.max(0,Math.floor(el.scrollTop / height) - 10)
-      const end = Math.min(items.length, Math.ceil((el.scrollTop + el.clientHeight) / height) + 10)
-      setRange(old => old.start===start && old.end===end && old.height===height ? old : {start,end,height})
+      const next = visibleRange(el.scrollTop, el.clientHeight, items.length, height || 28)
+      setRange(old => old.start===next.start && old.end===next.end && old.height===next.height ? old : next)
     }
+    const onScroll = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure) }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(el)
-    el.addEventListener('scroll',measure,{passive:true})
+    el.addEventListener('scroll',onScroll,{passive:true})
     window.addEventListener('resize',measure)
     return () => {
-      el.removeEventListener('scroll',measure)
+      cancelAnimationFrame(frame)
+      el.removeEventListener('scroll',onScroll)
       window.removeEventListener('resize',measure)
       observer.disconnect()
     }
@@ -496,6 +500,7 @@ const FileRow = memo(function FileRow({s,ws,paired,entry,selected,select,short,i
 }) {
   const {name,type,size,mtime,mode} = entry
   const Icon = type==='link' ? Link2 : /\.(conf|ya?ml|sh|js|html|css|json)$/i.test(name) ? FileCode2 : /\.(md|log|txt)$/i.test(name)?FileText:File
+  const linkNote = type==='link' ? (entry.broken ? uiText('损坏的链接') : entry.target ? ' → ' + entry.target : '') : ''
   const draggable=paired && (type==='file'||(type==='dir'&&!s.demo))
   const hoverTimer = useRef<number>(0)
   useEffect(()=>()=>clearTimeout(hoverTimer.current),[entry])
@@ -513,8 +518,8 @@ const FileRow = memo(function FileRow({s,ws,paired,entry,selected,select,short,i
     onMouseLeave={() => clearTimeout(hoverTimer.current)}
     onClick={e => select(name,e)} onContextMenu={e => {e.preventDefault(); if(!selected)select(name); entryMenu(ws,s,entry,{x:e.clientX,y:e.clientY})}}
     onDoubleClick={e => {if (!(e.target as Element).closest('button')) openEntry(ws,s,entry)}}>
-    <button role="cell" className="file-name" onClick={e => {e.stopPropagation(); select(name,e); if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey)openEntry(ws,s,entry)}}>
-      {type==='dir' ? <FolderIcon/> : <Icon size={17} className={Icon===FileCode2?'code-file':''}/>}<span>{name}</span>
+    <button role="cell" className="file-name" aria-label={name+(entry.broken?' · '+uiText('损坏的链接'):'')} title={type==='link'?(entry.target||'')+(entry.broken?' · '+uiText('损坏的链接'):''):undefined} onClick={e => {e.stopPropagation(); select(name,e); if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey)openEntry(ws,s,entry)}}>
+      {type==='dir' ? <FolderIcon/> : <Icon size={17} className={Icon===FileCode2?'code-file':''}/>}<span>{name}</span>{linkNote && <small aria-hidden="true" className={entry.broken?'danger-text':'muted'}>{linkNote}</small>}
     </button>
     <span role="cell" className="file-size">{type==='dir' ? '—' : formatBytes(size)}</span>
     <span role="cell" className="file-mtime">{fileTime(mtime)}</span>
@@ -527,21 +532,44 @@ const FileRow = memo(function FileRow({s,ws,paired,entry,selected,select,short,i
 })
 const stateNames:Record<Transfer['state'],string>={get complete() { return uiText('已完成') },get cancelled() { return uiText('已取消') },get failed() { return uiText('失败') },get running() { return uiText('传输中') }}
 function Transfers({ws}:UI) {
+  const [filter,setFilter]=useState<'all'|'running'|'failed'>('all')
   if (!ws.transfers.length) return <Empty icon={ArrowLeftRight} title={uiText('暂无传输任务')} detail={uiText('上传或下载文件后，可在这里查看进度。')}/>
+  const rows = ws.transfers.filter(t => filter==='all' || (filter==='running' ? t.state==='running' : t.state==='failed' || t.state==='cancelled'))
+  const running = ws.transfers.filter(t => t.state==='running')
+  const total = running.reduce((n,t)=>n+t.total,0)
+  const done = running.reduce((n,t)=>n+t.bytes,0)
+  const speed = running.reduce((n,t)=>n+(t.speed||0),0)
+  const remain = speed>0 ? Math.max(0, Math.round((total-done)/speed)) : 0
   return <div className="activity-list">
-    {ws.transfers.map(t => {
+    <div className="transfer-toolbar">
+      <div className="button-group">
+        <button className={filter==='all'?'primary':'secondary'} onClick={()=>setFilter('all')}>{uiText('全部')}</button>
+        <button className={filter==='running'?'primary':'secondary'} onClick={()=>setFilter('running')}>{uiText('进行中')}</button>
+        <button className={filter==='failed'?'primary':'secondary'} onClick={()=>setFilter('failed')}>{uiText('失败')}</button>
+      </div>
+      {!!running.length && <>
+        <progress value={done} max={total||1}/>
+        <small>{formatBytes(done)} / {formatBytes(total)}{speed? ' · '+formatBytes(speed)+'/s':''}{remain? ' · '+uiText('剩余约 {0} 秒', remain):''}</small>
+        <button className="secondary" onClick={()=>ws.pauseAllTransfers(!running.every(t=>t.paused))}>{running.every(t=>t.paused)?uiText('全部继续'):uiText('全部暂停')}</button>
+        <button className="secondary" onClick={()=>ws.cancelAllTransfers()}>{uiText('全部取消')}</button>
+      </>}
+    </div>
+    {rows.map(t => {
       const Direction = t.direction==='relay'?ArrowLeftRight:t.direction==='up'?ArrowUpToLine:ArrowDownToLine
       const State = t.paused?Pause:t.state==='running'?LoaderCircle:t.state==='complete'?CheckCircle2:XCircle
+      const eta = t.speed && t.state==='running' ? Math.max(0, Math.round((t.total-t.bytes)/t.speed)) : 0
       return <div key={t.id} className={'transfer-row '+t.state}>
         <span className="list-symbol"><Direction size={17}/></span>
         <div><strong>{t.name}</strong><small>{t.direction==='relay'?uiText('复制'):t.direction==='up'?uiText('上传'):uiText('下载')} · {t.host} · {t.path}{t.destination && ' → '+t.destination}</small>
           {t.state==='running' && <progress value={t.bytes} max={t.total||1}/>}
+          {t.state==='running' && t.speed ? <small>{formatBytes(t.speed)}/s{eta? ' · '+uiText('剩余约 {0} 秒', eta):''}</small> : null}
           {t.error && <small className="danger-text">{uiNotice(t.error)}</small>}
         </div>
         <span>{t.state==='running'?formatBytes(t.bytes)+' / ':''}{formatBytes(t.total)}</span>
         <span className="transfer-state"><State size={15} className={!t.paused&&t.state==='running'?'spin':''}/>{t.paused?uiText('已暂停'):stateNames[t.state]}</span>
-        {t.state==='running' && window.astra?.pauseTransfer && <Tool icon={t.paused?Play:Pause} label={t.paused?uiText('继续传输'):uiText('暂停传输')} onClick={()=>window.astra?.pauseTransfer(t.id,!t.paused)}/>}
+        {t.state==='running' && <Tool icon={t.paused?Play:Pause} label={t.paused?uiText('继续传输'):uiText('暂停传输')} onClick={()=>ws.pauseTransfer(t,!t.paused)}/>}
         {t.state==='running' && <Tool icon={X} label={uiText('取消传输')} onClick={() => ws.cancel(t)}/>}
+        {(t.state==='failed'||t.state==='cancelled') && t.retryable!==false && <button className="secondary" onClick={()=>void ws.run(()=>ws.retryTransfer(t))}>{uiText('重试')}</button>}
       </div>
     })}
   </div>

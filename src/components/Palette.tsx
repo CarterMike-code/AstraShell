@@ -41,6 +41,9 @@ function commands(ws:Workspace):Pick[] {
     ...(ws.active && !ws.mobile ? [
       {title:ws.split?uiText('结束分屏'):uiText('左右分屏'),icon:Columns2,run:()=>ws.toggleSplit(),section:uiText('操作')},
       {title:ws.focused?uiText('退出专注模式'):uiText('专注模式'),icon:Maximize,run:()=>ws.toggle('focused'),section:uiText('操作')},
+      {title:uiText('上一条命令'),icon:ArrowUp,shortcut:'Ctrl Shift ↑',run:()=>ws.jumpCommand(-1),section:uiText('操作')},
+      {title:uiText('下一条命令'),icon:ArrowDown,shortcut:'Ctrl Shift ↓',run:()=>ws.jumpCommand(1),section:uiText('操作')},
+      {title:uiText('Shell 集成说明'),icon:SquareTerminal,run:()=>ws.show({type:'shell-integration'}),section:uiText('操作')},
     ]:[]),
   ]
 }

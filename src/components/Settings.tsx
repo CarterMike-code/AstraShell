@@ -167,6 +167,8 @@ function TerminalSettings({ws}:UI) {
       </Row>
       <Row name={t(loc,'settings.copySelection')}><Switch label={uiText('选中文本自动复制')} on={prefs.copySelection} toggle={v=>ws.preference('copySelection',v)}/></Row>
       <Row name={t(loc,'settings.rightPaste')} hint={uiText('按住 Shift 右键打开菜单。多行文本仍需确认。')}><Switch label={uiText('右键直接粘贴')} on={prefs.rightPaste} toggle={v=>ws.preference('rightPaste',v)}/></Row>
+      <Row name={t(loc,'settings.confirmPaste')} hint={uiText('关闭后，多行内容会直接粘贴到终端。生产主机建议保持开启。')}><Switch label={uiText('多行粘贴前确认')} on={prefs.confirmMultilinePaste !== false} toggle={v=>ws.preference('confirmMultilinePaste',v)}/></Row>
+      <Row name={t(loc,'settings.restoreLayout')} hint={uiText('重新打开时恢复上次的标签、分屏和目录。真实主机会保持断开，需手动重连。')}><Switch label={uiText('恢复上次布局')} on={prefs.restoreLayout !== false} toggle={v=>ws.preference('restoreLayout',v)}/></Row>
       <Row name={t(loc,'settings.cursorBlink')}><Switch label={uiText('光标闪烁')} on={prefs.cursorBlink} toggle={v=>ws.preference('cursorBlink',v)}/></Row>
       <Row name={t(loc,'settings.highlightKeywords')} hint={uiText('为 ERROR / WARN / SUCCESS 与 IPv4 自动着色（全屏应用自动跳过）')}><Switch label={uiText('关键字自动高亮')} on={prefs.highlightKeywords !== false} toggle={v=>ws.preference('highlightKeywords',v)}/></Row>
       <Row name={t(loc,'settings.autoRecordLog')} hint={uiText('新会话仅缓存脱敏输出，持续写盘需从状态栏单独开启')}><Switch label={uiText('自动录制会话日志')} on={Boolean(prefs.autoRecordLog)} toggle={v=>ws.preference('autoRecordLog',v)}/></Row>
@@ -459,7 +461,7 @@ function Privacy({ws}:UI) {
     <p className="form-note">{uiText('连接信息、偏好与快捷命令保存在此设备上。请勿把密码、私钥或令牌写进快捷命令。')}</p>
   </>
 }
-const shortcuts = () => [[uiText('搜索主机与操作'),'K'],[uiText('新建连接'),'N'],[uiText('打开会话'),'T'],[uiText('切换到标签页'),'1 – 9'],[uiText('查找终端内容'),'F'],[uiText('左右分屏'),'Shift D'],[uiText('主机栏'),'B'],[uiText('底部面板'),'J'],[uiText('调整字号'),'+ / −'],[uiText('恢复默认字号'),'0'],[uiText('设置'),',']]
+const shortcuts = () => [[uiText('搜索主机与操作'),'K'],[uiText('新建连接'),'N'],[uiText('打开会话'),'T'],[uiText('切换到标签页'),'1 – 9'],[uiText('查找终端内容'),'F'],[uiText('左右分屏'),'Shift D'],[uiText('上一条命令'),'Shift ↑'],[uiText('下一条命令'),'Shift ↓'],[uiText('主机栏'),'B'],[uiText('底部面板'),'J'],[uiText('调整字号'),'+ / −'],[uiText('恢复默认字号'),'0'],[uiText('设置'),',']]
 export function SettingsDialog({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'settings'}>}) {
   const [page,set]=useState(sheet.page??'appearance')
   const loc = ws.prefs.locale
@@ -475,6 +477,7 @@ export function SettingsDialog({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'setti
         <div className="pref-box keys">
           {shortcuts().map(([k,v])=><Row key={k} name={k}><kbd>{(/^[A-Z]$/.test(v)?appMod:mod)+v}</kbd></Row>)}
           <Row name={uiText('终端输入')} hint={uiText('聚焦终端时，Ctrl 加字母直接传给前台程序。')}><kbd>Ctrl A – Z</kbd></Row>
+          <Row name={uiText('切换分屏焦点')}><kbd>{appMod} Alt ← ↑ → ↓</kbd></Row>
           <Row name={uiText('关闭浮层或退出专注')}><kbd>Esc</kbd></Row>
         </div>
         {web && <p className="form-note">{uiText('浏览器可能保留部分组合键，桌面端支持完整快捷键。')}</p>}

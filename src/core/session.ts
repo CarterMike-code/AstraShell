@@ -114,6 +114,8 @@ export class Session {
   private resizeTimer?: number
   private dirTimer?:number
   private followTerminal=true
+  restored=false
+  restorePath=''
 
   constructor(
     readonly host: Host, readonly demo: DemoFiles | undefined, prefs: Preferences, credentials: Credentials,
@@ -269,6 +271,12 @@ export class Session {
   async start() {
     if (this.initialized || this.disposed) return
     this.initialized = true
+    if (this.restored) {
+      this.state = 'disconnected'
+      this.reason = uiText('已恢复上次会话，请重新连接')
+      this.notify()
+      return
+    }
     const credentials = this.credentials ?? {}
     this.credentials = undefined
     if (this.localShellId) {
@@ -453,6 +461,12 @@ export class Session {
     if (!window.astra) throw new Error(uiText('桌面通道未连接'))
     return window.astra.exec(this.id, command, timeoutMs)
   }
+  jumpCommand(direction: -1 | 1) {
+    const block = this.blocks.jump(direction)
+    if (block) this.notify()
+    return block
+  }
+  currentBlock() { return this.blocks.nearest() }
   focus() { if (!this.disposed && this.state === 'connected') this.terminal.focus() }
   disconnect() {
     if (this.localShellId) window.astra?.localShellClose?.(this.id)

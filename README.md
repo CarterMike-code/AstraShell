@@ -43,7 +43,7 @@ Your shell is on `web-02`, but your file browser is still on `web-01`. Select a 
 
 ### SSH & SFTP workspace
 
-Split terminals, connect through jump hosts, and compare local and remote files side by side. Resume interrupted transfers when the source still matches. If your shell emits OSC 7, the file browser can follow `cd`.
+Split terminals, connect through jump hosts, and compare local and remote files side by side. Resume interrupted transfers when the source still matches. If your shell emits OSC 7, the file browser can follow `cd`. Open **Shell integration notes** in Files for copyable bash, zsh, and fish snippets. AstraShell never writes those snippets to a remote host.
 
 ### Agentless monitoring
 

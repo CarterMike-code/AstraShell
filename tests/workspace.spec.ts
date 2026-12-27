@@ -132,7 +132,7 @@ test('palette, terminal search, snippets, split view, focus mode, persistent the
   await expect(output(page)).toContainText('docker-host')
   await button(page,'查找终端内容').click()
   await input(page,'查找终端内容').fill('docker-host')
-  await expect(page.locator('.terminal-search small')).toHaveText(/\d+\/[1-9]\d*/)
+  await expect(page.locator('.terminal-search small')).toHaveText(/\d+ \/ [1-9]\d*/)
   await page.keyboard.press('Escape')
   await expect(page.locator('.terminal-search')).toHaveCount(0)
   await button(page,'左右分屏').click()

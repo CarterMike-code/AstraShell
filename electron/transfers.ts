@@ -140,6 +140,7 @@ async function walkRemote(connection: RemoteConnection, root: string, rel = '', 
 
 export class TransferManager {
   private tasks = new Map<string, { session: string; destinationId?: string; abort: AbortController; pause:(value:boolean)=>void }>()
+  private retries = new Map<string, () => Promise<unknown>>()
   private bandwidth = new Bandwidth()
 
   private pendingPaths = new Set<string>()
@@ -150,6 +151,14 @@ export class TransferManager {
   getSpeedLimit() { return this.bandwidth.limit }
   cancel(id: string) { this.tasks.get(id)?.abort.abort() }
   pause(id:string,value:boolean) { if(typeof value==='boolean')this.tasks.get(id)?.pause(value) }
+  pauseAll(paused: boolean) { for (const task of this.tasks.values()) task.pause(paused) }
+  cancelAll() { for (const task of this.tasks.values()) task.abort.abort() }
+  async retry(id: string) {
+    const run = this.retries.get(id)
+    if (!run) throw new Error('该传输无法重试')
+    this.retries.delete(id)
+    return run()
+  }
   stop(session: string) {
     for(const [key,p] of this.plans)if(p.connection.id===session)this.plans.delete(key)
     for (const task of this.tasks.values()) if (task.session === session || task.destinationId === session) task.abort.abort(interrupted)
@@ -186,7 +195,7 @@ export class TransferManager {
             await this.uploadFile(connection,fs,file,dest,current.size,current.mtimeMs,meter,signal)
           }
         }
-      })
+      }, undefined, undefined, () => this.upload(connection, directory, local, choose))
     }
     if (!info.isFile()) throw new Error('请选择普通文件')
     const dest=choose ? await choosePath(fs,requested,false,choose) : {path:requested}
@@ -194,7 +203,7 @@ export class TransferManager {
     return void await this.transfer(connection,dest.path,'up',info.size,async (meter,signal)=>{
       if(!choose) await fs.assertNew(requested)
       await this.uploadFile(connection,fs,local,dest,info.size,info.mtimeMs,meter,signal)
-    })
+    }, undefined, undefined, () => this.upload(connection, directory, local, choose))
   }
   private async uploadFile(connection:RemoteConnection, fs:RemoteFiles, local:string, dest:{path:string; original?:Stats}, size:number, mtime:number, meter:Meter, signal:AbortSignal) {
     const {path,original}=dest
@@ -249,7 +258,7 @@ export class TransferManager {
     const dest=await destination(local,folder,localStat,extname,choose??(folder?undefined:confirmed))
     if(!dest)return
     if(!folder){
-      return void await this.transfer(connection,path,'down',info.size,(meter,signal)=>this.downloadFile(connection,fs,path,dest,info.size,info.mtime*1000,meter,signal))
+      return void await this.transfer(connection,path,'down',info.size,(meter,signal)=>this.downloadFile(connection,fs,path,dest,info.size,info.mtime*1000,meter,signal), undefined, undefined, () => this.download(connection, path, local, choose))
     }
     const entries=await walkRemote(connection,path)
     const total=entries.reduce((sum,e)=>sum+e.size,0)
@@ -274,7 +283,7 @@ export class TransferManager {
         if(!current.isFile() || current.size!==entry.size)throw new Error('源文件已发生变化')
         await this.downloadFile(connection,fs,source,child,current.size,current.mtime*1000,meter,signal)
       }
-    })
+    }, undefined, undefined, () => this.download(connection, path, local, choose))
   }
   private async downloadFile(connection:RemoteConnection,fs:RemoteFiles,path:string,dest:Destination<LocalStats>,size:number,mtime:number,meter:Meter,signal:AbortSignal) {
     const local=dest.path
@@ -386,7 +395,7 @@ export class TransferManager {
           await this.relayFile(source,from,src,target,to,rootTarget,current.size,current.mtime*1000,meter,signal)
         }
       }
-    },target,rootTarget.path)
+    },target,rootTarget.path, () => this.relay(source, path, target, destination, choose))
   }
   private readonly plans = new Map<string, SyncPlan>()
   async planSync(connection:RemoteConnection,local:string,remote:string,direction:SyncDirection,patterns:string[],options?:{allowDelete?:boolean}) {
@@ -431,7 +440,7 @@ export class TransferManager {
     if(watch&&plan.summary.direction==='up'&&plan.summary.watchable?.length)await watch(plan.summary)
     return {uploaded, downloaded, skipped:plan.summary.skipped, ...(options?.confirmDelete!==undefined||deleted>0?{deleted}:{})}
   }
-  private async transfer(connection: RemoteConnection, path: string, direction: Transfer['direction'], total: number, run: (makeMeter: Meter, signal: AbortSignal) => Promise<void>, target?: RemoteConnection, dest?: string) {
+  private async transfer(connection: RemoteConnection, path: string, direction: Transfer['direction'], total: number, run: (makeMeter: Meter, signal: AbortSignal) => Promise<void>, target?: RemoteConnection, dest?: string, retry?: () => Promise<unknown>) {
     const id = randomUUID()
     const abort = new AbortController()
 
@@ -451,6 +460,8 @@ export class TransferManager {
     abort.signal.addEventListener('abort',()=>wake?.(),{once:true})
     this.tasks.set(id, {session:connection.id,destinationId:target?.id,abort,pause})
     let lastUpdate = 0
+    let lastBytes = 0
+    let lastSpeedAt = Date.now()
     const bandwidth = this.bandwidth
     // Each pipeline needs its own Transform: a Transform ends with its pipeline and
     // cannot be reused for the next file in a directory transfer.
@@ -463,7 +474,15 @@ export class TransferManager {
         const take=()=>bandwidth.take(chunk.length, abort.signal, error => {
           if (error) { callback(error); return }
           transfer.bytes += chunk.length
-          if (Date.now() - lastUpdate >= 100) { lastUpdate = Date.now(); update() }
+          if (Date.now() - lastUpdate >= 100) {
+            const now = Date.now()
+            const elapsed = Math.max(1, now - lastSpeedAt)
+            transfer.speed = Math.round((transfer.bytes - lastBytes) * 1000 / elapsed)
+            lastBytes = transfer.bytes
+            lastSpeedAt = now
+            lastUpdate = now
+            update()
+          }
           if(transfer.paused && !abort.signal.aborted)wake=()=>{wake=undefined;callback(null,chunk)}
           else callback(null, chunk)
         })
@@ -482,7 +501,15 @@ export class TransferManager {
         transfer.error = direction==='relay'?'连接中断，请重新复制':'连接中断。重新连接后选择相同文件和位置可尝试续传。'
       } else if (abort.signal.aborted) { transfer.state = 'cancelled'; transfer.error = '已取消' }
       else { transfer.state = 'failed'; transfer.error = explain(e) }
-    } finally { this.tasks.delete(id); transfer.paused=false; update() }
+    } finally {
+      this.tasks.delete(id)
+      transfer.paused=false
+      if ((transfer.state === 'failed' || transfer.state === 'cancelled') && retry) {
+        transfer.retryable = true
+        this.retries.set(id, retry)
+      }
+      update()
+    }
     return transfer
   }
 }

@@ -111,6 +111,14 @@ export function App({ws}:UI) {
         e.preventDefault()
         return
       }
+      if (ws.split && e.altKey && (isMac ? e.metaKey : e.ctrlKey) && !e.shiftKey) {
+        const dir = e.key === 'ArrowLeft' ? 'left' : e.key === 'ArrowRight' ? 'right' : e.key === 'ArrowUp' ? 'up' : e.key === 'ArrowDown' ? 'down' : ''
+        if (dir) { ws.focusPane(dir); e.preventDefault(); e.stopPropagation(); return }
+      }
+      if (e.shiftKey && (isMac ? e.metaKey : e.ctrlKey) && !e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        ws.jumpCommand(e.key === 'ArrowUp' ? -1 : 1)
+        e.preventDefault(); e.stopPropagation(); return
+      }
       if (!(isMac ? e.metaKey : e.ctrlKey) || e.altKey) return
       if (key==='k' || key==='t') ws.show({type:'palette'})
       else if (key==='n') ws.show({type:'host'})

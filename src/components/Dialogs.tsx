@@ -3,6 +3,8 @@ import { lazy, Suspense, useState } from 'react'
 import { AlertTriangle, Clipboard, FilePenLine, ShieldAlert, SquareTerminal } from 'lucide-react'
 import { fillTemplate } from '../core/templates'
 import { detectRisk } from '../core/beginner'
+import { pastePreview } from '../core/paste'
+import { SHELL_INTEGRATION, type ShellKind } from '../core/shell-integration'
 import { errorMessage, id, snippetCaption } from '../core/shared'
 import type { Sheet } from '../core/workspace'
 import { Spinner, type UI } from './common'
@@ -107,6 +109,25 @@ function SnippetDialog({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'snippet'}>}) 
     </form>
   </Frame>
 }
+function ShellIntegrationDialog({ws}:UI) {
+  const [shell, setShell] = useState<ShellKind>('bash')
+  const item = SHELL_INTEGRATION[shell]
+  return <Frame ws={ws} title={uiText('目录跟随与 Shell 集成')} icon={SquareTerminal}>
+    <div className="form-body">
+      <p>{uiText('AstraShell 不会自动修改远端文件。请自行审阅后，把对应片段加入你的 shell 配置。')}</p>
+      <div className="button-group">
+        {(['bash','zsh','fish'] as const).map(name =>
+          <button key={name} className={shell===name?'primary':'secondary'} onClick={()=>setShell(name)}>{name}</button>)}
+      </div>
+      <p>{uiText('建议写入')} <code>{item.file}</code></p>
+      <pre className="paste-preview">{item.snippet}</pre>
+    </div>
+    <footer className="dialog-actions">
+      <button className="secondary" onClick={()=>ws.dismiss()}>{uiText('关闭')}</button>
+      <button className="primary" onClick={()=>void ws.copy(item.snippet)}>{uiText('复制片段')}</button>
+    </footer>
+  </Frame>
+}
 export function Dialogs({ws}:UI) {
   const sheet=ws.sheet
   if (!sheet) return null
@@ -144,21 +165,26 @@ export function Dialogs({ws}:UI) {
     case 'relay': return <Relay ws={ws} sheet={sheet}/>
     case 'paste': {
       const risk = detectRisk(sheet.text)
+      const preview = pastePreview(sheet.text)
       return <Frame ws={ws} title={uiText('确认粘贴到终端')} icon={Clipboard}>
         <div className="form-body">
           <p>{uiText('内容含换行或控制字符，粘贴到')} {sheet.session.host.name} {uiText('后可能立即执行命令。请先核对。')}</p>
+          <p className="paste-meta">{uiText('共 {0} 行', preview.lines)}{preview.truncated ? ' · ' + uiText('预览已截断') : ''}</p>
           {risk.level !== 'safe' && <div className={'risk-banner ' + risk.level}>
             <AlertTriangle size={15}/><span>{risk.level === 'danger' ? uiText('高危提醒：') : uiText('操作提示：')}{risk.reason}</span>
           </div>}
-          <pre className="paste-preview">{sheet.text.replace(/\r\n/g,'\n').replace(/\r/g,'\n').replaceAll('\x1b','␛')}</pre>
+          <pre className="paste-preview">{preview.preview}</pre>
         </div>
         <footer className="dialog-actions">
           <button className="secondary" onClick={()=>ws.dismiss()}>{uiText('取消')}</button>
+          <button className="secondary" disabled={sheet.session.state!=='connected'}
+            onClick={()=>{ws.pasteLines(sheet.text, sheet.session);ws.dismiss()}}>{uiText('逐行粘贴')}</button>
           <button className={risk.level === 'danger' ? 'destructive' : 'primary'} disabled={sheet.session.state!=='connected'}
             onClick={()=>{sheet.session.terminal.paste(sheet.text);ws.dismiss()}}>{uiText('确认粘贴')}</button>
         </footer>
       </Frame>
     }
+    case 'shell-integration': return <ShellIntegrationDialog ws={ws}/>
     case 'confirm':case 'prompt': return <ConfirmDialog key={sheet.type} ws={ws} sheet={sheet}/>
   }
 }
