@@ -56,20 +56,20 @@ export interface FleetRunReport {
 
 export function validateRunbook(runbook: OpsRunbook, token = ''): OpsRunbook {
   if (!runbook || typeof runbook.id !== 'string' || !runbook.id.trim() || typeof runbook.name !== 'string' || !runbook.name.trim()) {
-    throw new Error(uiText('Runbook 必须包含有效的 id 和名称'))
+    throw new Error(uiText('runbook.runbookRequiresAValidIdAndName'))
   }
   if (!Array.isArray(runbook.steps) || !runbook.steps.length || runbook.steps.length > 20) {
-    throw new Error(uiText('Runbook 步骤数必须为 1 到 20 步'))
+    throw new Error(uiText('runbook.runbooksRequire120Steps'))
   }
   const steps = runbook.steps.map((step, idx) => {
     const cmd = String(step.command ?? '').trim()
-    if (!cmd || cmd.length > 1000 || /[\x00-\x1f\x7f]/.test(cmd)) throw new Error(uiText('第 {0} 步命令无效', idx + 1))
+    if (!cmd || cmd.length > 1000 || /[\x00-\x1f\x7f]/.test(cmd)) throw new Error(uiText('runbook.invalidCommandAtStepP0', idx + 1))
     if (redactForChat(cmd, token) !== cmd || /\b(?:password|passphrase|secret|api[-_]?key)\b/i.test(cmd)) {
-      throw new Error(uiText('第 {0} 步命令包含敏感凭据，已拒绝', idx + 1))
+      throw new Error(uiText('runbook.stepP0WasRejectedBecauseItsCommand', idx + 1))
     }
     return {
       id: String(step.id || `step-${idx + 1}`),
-      title: String(step.title || uiText('步骤 {0}', idx + 1)).slice(0, 120),
+      title: String(step.title || uiText('runbook.stepP0', idx + 1)).slice(0, 120),
       command: cmd,
       timeoutMs: Math.min(60000, Math.max(1000, Number(step.timeoutMs) || 15000)),
     }
@@ -92,8 +92,8 @@ export function serializeRunbook(runbook: OpsRunbook, token = ''): string {
 
 export function parseRunbookJson(raw: string, token = ''): OpsRunbook {
   let parsed: unknown
-  try { parsed = JSON.parse(raw) } catch { throw new Error(uiText('Runbook 不是有效的 JSON')) }
-  if (!parsed || typeof parsed !== 'object') throw new Error(uiText('Runbook 格式无效'))
+  try { parsed = JSON.parse(raw) } catch { throw new Error(uiText('runbook.invalidRunbookJson')) }
+  if (!parsed || typeof parsed !== 'object') throw new Error(uiText('runbook.invalidRunbookFormat'))
   const body = 'runbook' in parsed ? (parsed as { runbook: OpsRunbook }).runbook : (parsed as OpsRunbook)
   return validateRunbook(body, token)
 }
@@ -109,7 +109,7 @@ export async function executeFleetRunbook(
 ): Promise<FleetRunReport> {
   const token = deps.token ?? ''
   const runbook = validateRunbook(runbookInput, token)
-  if (!targets.length || targets.length > 50) throw new Error(uiText('目标主机数量须为 1 到 50 台'))
+  if (!targets.length || targets.length > 50) throw new Error(uiText('runbook.select150Hosts'))
   const startedAt = Date.now()
   const canarySize = Math.min(targets.length, runbook.canaryCount ?? 1)
   const canaryTargets = targets.slice(0, canarySize)
@@ -127,7 +127,7 @@ export async function executeFleetRunbook(
           target,
           step,
           risk: risk.level,
-          reason: target.production ? uiText('目标为生产主机，需人工确认') : (risk.reason || uiText('非只读操作需人工确认')),
+          reason: target.production ? uiText('runbook.productionHostManualApprovalRequired') : (risk.reason || uiText('runbook.manualApprovalRequiredForChanges')),
         })
         if (!ok) {
           outcomes.push({ stepId: step.id, command: step.command, risk: risk.level, status: 'denied', durationMs: 0 })

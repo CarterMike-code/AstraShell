@@ -65,7 +65,7 @@ const budgets = { low: 2048, medium: 8192, high: 16384, xhigh: 24576 }
 export function reasoningFields(provider: LlmProviderConfig, model: string, effort: ReasoningEffort = 'auto'): Record<string, unknown> {
   if (effort === 'auto') return {}
   if (!effortOptions(provider, model).some(option => option.value === effort)) {
-    throw new Error(uiText('该模型不支持所选思考强度，请切换为「默认」或其他可用档位。'))
+    throw new Error(uiText('reasoning.thisModelDoesNotSupportThatReasoning'))
   }
   const off = effort === 'off'
   const value = off ? 'none' : effort

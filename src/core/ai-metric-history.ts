@@ -6,7 +6,7 @@ import type { Metrics } from './types'
 export function metricHistory(samples:Metrics[], limit:unknown, demo=false) {
   const count=typeof limit==='number' && Number.isInteger(limit) ? Math.min(360,Math.max(2,limit)) : 120
   const data=samples.slice(-count)
-  if (!data.length) throw new Error(uiText('尚无监控采样，请先开启监控并等待采样'))
+  if (!data.length) throw new Error(uiText('demo.noSamplesYetEnableMonitoringAndWait'))
   const signals = {
     cpuPercent:(m:Metrics)=>m.cpu,
     memoryPercent:(m:Metrics)=>m.memoryTotal>0 ? 100*m.memory/m.memoryTotal : NaN,
@@ -30,5 +30,5 @@ export function metricHistory(samples:Metrics[], limit:unknown, demo=false) {
       delta:points.at(-1)!.value-points[0].value}]
   }))
   return JSON.stringify({source:demo?'demo':'session',count:data.length,from:data[0].time,to:data.at(-1)!.time,stats,
-    note:uiText('仅为当前会话采样。比较变化与峰值时间，相关性不足以证明根因。')})
+    note:uiText('demo.currentSessionSamplesOnlyCheckTimingAnd')})
 }

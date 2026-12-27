@@ -90,7 +90,7 @@ const Chart = memo(function Chart({ history, kind, span = CHART_SAMPLES, iface =
 
   const peakLabel =
     kind === 'network' || kind === 'diskio'
-      ? uiText('峰值 {0}', formatBytes(max / 1.12, 1, true))
+      ? uiText('monitor.peakP0', formatBytes(max / 1.12, 1, true))
       : `${Math.round(max)}%`
 
   const hoverLabel = hovered ? (() => {
@@ -98,7 +98,7 @@ const Chart = memo(function Chart({ history, kind, span = CHART_SAMPLES, iface =
     if (kind === 'cpu') return `${t} · ${hovered.cpu.toFixed(1)}%`
     if (kind === 'memory') return `${t} · ${graphValue(hovered, 'memory').toFixed(1)}% (${formatBytes(hovered.memory, 1)})`
     if (kind === 'network') return `${t} · ↓ ${formatBytes(graphValue(hovered, 'rx', iface), 1, true)}  ↑ ${formatBytes(graphValue(hovered, 'tx', iface), 1, true)}`
-    return uiText('{0} · 读 {1}  写 {2}', t, formatBytes(hovered.diskRead ?? 0, 1, true), formatBytes(hovered.diskWrite ?? 0, 1, true))
+    return uiText('monitor.p0ReadP1WriteP2', t, formatBytes(hovered.diskRead ?? 0, 1, true), formatBytes(hovered.diskWrite ?? 0, 1, true))
   })() : ''
 
   return <div className="chart-wrap">
@@ -182,15 +182,15 @@ function MetricsContent({ ws, s, m, span }: UI & { s: Session; m: Metrics; span:
       <div className="health-head">
         <HealthIcon size={14}/>
         <strong>{health.label}</strong>
-        {health.level === 'healthy' && <span className="health-inline">{uiText('CPU/内存/磁盘正常')}</span>}
+        {health.level === 'healthy' && <span className="health-inline">{uiText('monitor.cpuRamAndDiskOk')}</span>}
         <span className="space"/>
         {health.action && <button type="button" className="health-cta"
           onClick={() => ws.paste(health.action!.command, s)}><Terminal size={12}/>{health.action.label}</button>}
       </div>
-      {health.level !== 'healthy' && <><p>{health.summary}</p><button className="link" onClick={() => ws.askAi(uiText('请根据当前主机指标分析告警原因，先做只读排查。\n') + health.summary)}>{uiText('让 AI 帮我分析原因')}</button></>}
+      {health.level !== 'healthy' && <><p>{health.summary}</p><button className="link" onClick={() => ws.askAi(uiText('monitor.investigateTheAlertUsingTheCurrentHost') + health.summary)}>{uiText('monitor.askAiToInvestigate')}</button></>}
     </section>
     <section className={'metric processor ' + tone(m.cpu)}>
-      <div className="metric-heading"><Cpu size={16}/><h3>{t(loc, 'monitor.cpu')}</h3><small>{m.cpuScope?uiText('配额 '):''}{Number(m.cores.toFixed(3))}{loc === 'en-US' ? (Number(m.cores.toFixed(3)) === 1 ? ' core' : ' cores') : ' 核'}</small>
+      <div className="metric-heading"><Cpu size={16}/><h3>{t(loc, 'monitor.cpu')}</h3><small>{m.cpuScope?uiText('monitor.quota'):''}{Number(m.cores.toFixed(3))}{loc === 'en-US' ? (Number(m.cores.toFixed(3)) === 1 ? ' core' : ' cores') : ' 核'}</small>
         <strong>{m.cpu.toFixed(1)}<span>%</span></strong>
       </div>
       <Chart history={history} kind="cpu" span={span}/>
@@ -204,7 +204,7 @@ function MetricsContent({ ws, s, m, span }: UI & { s: Session; m: Metrics; span:
     </section>
     <section className={'metric storage ' + tone(percent)}>
       <div className="metric-heading"><HardDrive size={16}/><h3>{t(loc, 'monitor.disk')}</h3><small>/</small><strong>{percent.toFixed(1)}<span>%</span></strong></div>
-      <div className="disk-bar" role="meter" aria-label={uiText('磁盘使用率')} aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100}>
+      <div className="disk-bar" role="meter" aria-label={uiText('monitor.diskUsage')} aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100}>
         <div style={{ width: clamp(percent, 0, 100) + '%' }}/>
       </div>
       <div className="metric-caption"><span>{t(loc, 'monitor.used')} {formatBytes(m.disk)}</span><span>{t(loc, 'monitor.total')} {formatBytes(m.diskTotal)}</span></div>
@@ -213,13 +213,13 @@ function MetricsContent({ ws, s, m, span }: UI & { s: Session; m: Metrics; span:
       <div className="metric-heading"><HardDrive size={16}/><h3>{t(loc, 'monitor.diskIo')}</h3></div>
       <Chart history={history} kind="diskio" span={span}/>
       <div className="network-values">
-        <span data-tip={uiText('实时读取速率')}><ArrowDown size={14}/>{uiText('读')} {formatBytes(m.diskRead ?? 0, 2, true)}</span>
-        <span data-tip={uiText('实时写入速率')}><ArrowUp size={14}/>{uiText('写')} {formatBytes(m.diskWrite ?? 0, 1, true)}</span>
+        <span data-tip={uiText('monitor.currentReadRate')}><ArrowDown size={14}/>{uiText('monitor.read')} {formatBytes(m.diskRead ?? 0, 2, true)}</span>
+        <span data-tip={uiText('monitor.currentWriteRate')}><ArrowUp size={14}/>{uiText('monitor.write')} {formatBytes(m.diskWrite ?? 0, 1, true)}</span>
       </div>
       {(m.diskReadTotal !== undefined || m.diskWriteTotal !== undefined) && (
         <div className="metric-caption metric-totals">
-          <span>{uiText('累计读')} {formatBytes(m.diskReadTotal ?? 0, 1)}</span>
-          <span>{uiText('累计写')} {formatBytes(m.diskWriteTotal ?? 0, 1)}</span>
+          <span>{uiText('monitor.totalRead')} {formatBytes(m.diskReadTotal ?? 0, 1)}</span>
+          <span>{uiText('monitor.totalWritten')} {formatBytes(m.diskWriteTotal ?? 0, 1)}</span>
         </div>
       )}
     </section>}
@@ -228,20 +228,20 @@ function MetricsContent({ ws, s, m, span }: UI & { s: Session; m: Metrics; span:
         <Network size={16}/><h3>{t(loc, 'monitor.network')}</h3>
         {ifaces.length > 0 && (
           <button type="button" className="nic-pick" onClick={e => ws.openMenu(below(e.currentTarget, true), [
-            { label: uiText('全部网卡'), active: !activeIface, run: () => setIface('') },
+            { label: uiText('monitor.allInterfaces'), active: !activeIface, run: () => setIface('') },
             ...ifaces.map(name => ({ label: name, active: activeIface === name, run: () => setIface(name) })),
-          ])}>{activeIface || uiText('全部网卡')}<ChevronDown size={11}/></button>
+          ])}>{activeIface || uiText('monitor.allInterfaces')}<ChevronDown size={11}/></button>
         )}
       </div>
       <Chart history={history} kind="network" span={span} iface={activeIface}/>
       <div className="network-values">
-        <span data-tip={uiText('下载速度')}><ArrowDown size={14}/>{formatBytes(netRx, 2, true)}</span>
-        <span data-tip={uiText('上传速度')}><ArrowUp size={14}/>{formatBytes(netTx, 1, true)}</span>
+        <span data-tip={uiText('monitor.downloadRate')}><ArrowDown size={14}/>{formatBytes(netRx, 2, true)}</span>
+        <span data-tip={uiText('monitor.uploadRate')}><ArrowUp size={14}/>{formatBytes(netTx, 1, true)}</span>
       </div>
       {(netRxTotal !== undefined || netTxTotal !== undefined) && (
         <div className="metric-caption metric-totals">
-          <span>{uiText('累计接收')} {formatBytes(netRxTotal ?? 0, 1)}</span>
-          <span>{uiText('累计发送')} {formatBytes(netTxTotal ?? 0, 1)}</span>
+          <span>{uiText('monitor.received')} {formatBytes(netRxTotal ?? 0, 1)}</span>
+          <span>{uiText('monitor.sent')} {formatBytes(netTxTotal ?? 0, 1)}</span>
         </div>
       )}
     </section>
@@ -272,10 +272,10 @@ function MetricsContent({ ws, s, m, span }: UI & { s: Session; m: Metrics; span:
     <section className="host-facts">
       <h3>{t(loc, 'monitor.systemInfo')}</h3>
       <dl>
-        <div><dt>{t(loc, 'monitor.os')}</dt><dd className="copyable" title={uiText('点击复制')} onClick={() => void ws.copy(m.os)}>{m.os}</dd></div>
-        <div><dt>{t(loc, 'monitor.kernel')}</dt><dd className="copyable" title={uiText('点击复制')} onClick={() => void ws.copy(m.kernel)}>{m.kernel}</dd></div>
+        <div><dt>{t(loc, 'monitor.os')}</dt><dd className="copyable" title={uiText('monitor.clickToCopy')} onClick={() => void ws.copy(m.os)}>{m.os}</dd></div>
+        <div><dt>{t(loc, 'monitor.kernel')}</dt><dd className="copyable" title={uiText('monitor.clickToCopy')} onClick={() => void ws.copy(m.kernel)}>{m.kernel}</dd></div>
         <div><dt>{t(loc, 'monitor.uptime')}</dt><dd>{uptime(m.uptime)}</dd></div>
-        <div><dt>{t(loc, 'monitor.load')}</dt><dd className="copyable" title={uiText('点击复制')} onClick={() => void ws.copy(m.load)}>{m.load}</dd></div>
+        <div><dt>{t(loc, 'monitor.load')}</dt><dd className="copyable" title={uiText('monitor.clickToCopy')} onClick={() => void ws.copy(m.load)}>{m.load}</dd></div>
       </dl>
     </section>
   </div>
@@ -290,7 +290,7 @@ export function Monitor({ ws }: UI) {
   const loc = ws.prefs.locale
   return <aside className="monitor" aria-label={t(loc,'inspector.monitor')} inert={!ws.monitor || ws.focused} style={{ '--rate': ws.prefs.monitorSeconds + 's' } as CSSProperties}>
     <header className="inspector-header">
-      <div className="inspector-tabs" role="tablist" aria-label={uiText('右侧面板')}>
+      <div className="inspector-tabs" role="tablist" aria-label={uiText('monitor.inspector')}>
         <button type="button" role="tab" aria-selected={tab === 'monitor'} onClick={() => { ws.inspectorTab = 'monitor'; ws.update() }}>
           {t(loc,'inspector.monitor')}
         </button>
@@ -300,21 +300,21 @@ export function Monitor({ ws }: UI) {
       </div>
       <span className="space"/>
       {tab==='monitor'&&<Tool label={t(loc,'monitor.fleet')} icon={Activity} size={15} onClick={()=>ws.show({type:'fleet'})}/>}
-      {tab === 'monitor' && <button className="rate" data-tip={uiText('调整采样间隔与历史窗口')} onClick={e => ws.openMenu(below(e.currentTarget, true), [
-        ...([2, 5, 10] as const).map(rate => ({ label: uiText('每 ') + rate + uiText(' 秒刷新'), active: ws.prefs.monitorSeconds === rate, run: () => ws.preference('monitorSeconds', rate) })),
-        { label: uiText('历史窗口 · 近期 (52 点)'), separate: true, active: span === 52, run: () => setSpan(52) },
-        { label: uiText('历史窗口 · 中期 (150 点)'), active: span === 150, run: () => setSpan(150) },
-        { label: uiText('历史窗口 · 长窗口 (360 点)'), active: span === 360, run: () => setSpan(360) },
-        { label: paused ? uiText('恢复监控') : uiText('暂停监控'), separate: true, icon: paused ? Play : Pause, run: () => ws.preference('monitorSeconds', paused ? 2 : 0) },
-        { label: uiText('监控设置'), icon: Settings2, run: () => ws.show({ type: 'settings', page: 'terminal' }) },
-      ])}>{paused ? uiText('暂停') : ws.prefs.monitorSeconds + 's'}<ChevronDown size={12}/></button>}
-      {ws.overlayMonitor && <Tool icon={X} label={uiText('关闭监控')} onClick={() => ws.toggle('monitor')}/>}
+      {tab === 'monitor' && <button className="rate" data-tip={uiText('monitor.samplingIntervalAndHistory')} onClick={e => ws.openMenu(below(e.currentTarget, true), [
+        ...([2, 5, 10] as const).map(rate => ({ label: uiText('monitor.refreshEvery') + rate + uiText('monitor.seconds'), active: ws.prefs.monitorSeconds === rate, run: () => ws.preference('monitorSeconds', rate) })),
+        { label: uiText('monitor.recentHistory52Samples'), separate: true, active: span === 52, run: () => setSpan(52) },
+        { label: uiText('monitor.mediumHistory150Samples'), active: span === 150, run: () => setSpan(150) },
+        { label: uiText('monitor.longHistory360Samples'), active: span === 360, run: () => setSpan(360) },
+        { label: paused ? uiText('monitor.resumeMonitoring') : uiText('monitor.pauseMonitoring'), separate: true, icon: paused ? Play : Pause, run: () => ws.preference('monitorSeconds', paused ? 2 : 0) },
+        { label: uiText('monitor.monitorSettings'), icon: Settings2, run: () => ws.show({ type: 'settings', page: 'terminal' }) },
+      ])}>{paused ? uiText('monitor.paused2') : ws.prefs.monitorSeconds + 's'}<ChevronDown size={12}/></button>}
+      {ws.overlayMonitor && <Tool icon={X} label={uiText('monitor.closeMonitor')} onClick={() => ws.toggle('monitor')}/>}
     </header>
     {tab === 'ai' ? <Suspense fallback={<Spinner/>}><AiAssistant ws={ws}/></Suspense> :
       !s || s.state !== 'connected' ? <Empty icon={Activity} title={t(loc,'monitor.waiting')}/> :
       paused ? <Empty icon={Pause} title={t(loc,'monitor.paused')}><button className="link" onClick={() => ws.preference('monitorSeconds', 2)}>{t(loc,'monitor.resume')}</button></Empty> :
-      s.monitorError ? <Empty icon={Activity} title={uiText('无法获取指标')} detail={s.monitorError}>
-        <button className="link" onClick={() => void s.sample()}><RefreshCw size={14}/>{uiText('重试')}</button>
-      </Empty> : m ? <MetricsContent ws={ws} s={s} m={m} span={span}/> : <div className="center"><Spinner/>{uiText('正在采样')}</div>}
+      s.monitorError ? <Empty icon={Activity} title={uiText('monitor.metricsUnavailable')} detail={s.monitorError}>
+        <button className="link" onClick={() => void s.sample()}><RefreshCw size={14}/>{uiText('monitor.retry')}</button>
+      </Empty> : m ? <MetricsContent ws={ws} s={s} m={m} span={span}/> : <div className="center"><Spinner/>{uiText('monitor.sampling')}</div>}
   </aside>
 }

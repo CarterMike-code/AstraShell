@@ -13,19 +13,19 @@ export const PROTOCOL_LABELS: Record<LlmProtocol, string> = {
 }
 
 export const REASONING_EFFORT_OPTIONS = [
-  { value: 'auto', get label() { return uiText('默认') }, get hint() { return uiText('跟随模型，不附加思考参数') } },
-  { value: 'off', get label() { return uiText('关闭') }, get hint() { return uiText('请求关闭思考，需模型支持') } },
-  { value: 'minimal', get label() { return uiText('极低') }, get hint() { return uiText('以快速响应为主') } },
-  { value: 'low', get label() { return uiText('低') }, get hint() { return uiText('适合简单查询') } },
-  { value: 'medium', get label() { return uiText('中') }, get hint() { return uiText('适合日常排查') } },
-  { value: 'high', get label() { return uiText('高') }, get hint() { return uiText('适合多步诊断') } },
-  { value: 'xhigh', get label() { return uiText('超高') }, get hint() { return uiText('可能更慢并消耗更多额度') } },
-  { value: 'max', get label() { return uiText('最高') }, get hint() { return uiText('仅部分模型支持，可能大幅增加用量') } },
+  { value: 'auto', get label() { return uiText('chrome.default') }, get hint() { return uiText('llm.useTheModelDefaultWithoutReasoningParameters') } },
+  { value: 'off', get label() { return uiText('palette.close') }, get hint() { return uiText('llm.requestReasoningOffIfSupported') } },
+  { value: 'minimal', get label() { return uiText('llm.minimal') }, get hint() { return uiText('llm.prioritizeResponseSpeed') } },
+  { value: 'low', get label() { return uiText('llm.low') }, get hint() { return uiText('llm.forSimpleQuestions') } },
+  { value: 'medium', get label() { return uiText('llm.medium') }, get hint() { return uiText('llm.forRoutineTroubleshooting') } },
+  { value: 'high', get label() { return uiText('llm.high') }, get hint() { return uiText('llm.forMultiStepDiagnostics') } },
+  { value: 'xhigh', get label() { return uiText('llm.extraHigh') }, get hint() { return uiText('llm.mayBeSlowerAndConsumeMoreQuota') } },
+  { value: 'max', get label() { return uiText('llm.maximum') }, get hint() { return uiText('llm.limitedModelSupportMaySignificantlyIncreaseUsage') } },
 ] as const
 export type ReasoningEffort = (typeof REASONING_EFFORT_OPTIONS)[number]['value']
 
 export function effortLabel(effort?: ReasoningEffort) {
-  return REASONING_EFFORT_OPTIONS.find(option => option.value === effort)?.label ?? uiText('默认')
+  return REASONING_EFFORT_OPTIONS.find(option => option.value === effort)?.label ?? uiText('chrome.default')
 }
 
 export interface LlmProviderConfig {
@@ -61,7 +61,7 @@ export const THIRD_PARTY_PRESETS: ThirdPartyPreset[] = [
     baseUrl: 'https://api.deepseek.com/v1',
     models: ['deepseek-chat', 'deepseek-reasoner'],
     region: 'cn',
-    get hint() { return uiText('platform.deepseek.com · 支持工具调用与推理') },
+    get hint() { return uiText('llm.platformDeepseekComToolCallsAndReasoning') },
   },
   {
     id: 'openai',
@@ -70,7 +70,7 @@ export const THIRD_PARTY_PRESETS: ThirdPartyPreset[] = [
     baseUrl: 'https://api.openai.com/v1',
     models: ['gpt-4.1', 'gpt-4.1-mini', 'gpt-4o', 'o4-mini'],
     region: 'global',
-    get hint() { return uiText('platform.openai.com · 官方 Chat Completions') },
+    get hint() { return uiText('llm.platformOpenaiComChatCompletions') },
   },
   {
     id: 'anthropic',
@@ -79,7 +79,7 @@ export const THIRD_PARTY_PRESETS: ThirdPartyPreset[] = [
     baseUrl: 'https://api.anthropic.com/v1',
     models: ['claude-sonnet-4-20250514', 'claude-3-7-sonnet-latest', 'claude-3-5-haiku-latest'],
     region: 'global',
-    get hint() { return uiText('console.anthropic.com · 原生 Messages 协议') },
+    get hint() { return uiText('llm.consoleAnthropicComNativeMessagesApi') },
   },
   {
     id: 'gemini',
@@ -88,34 +88,34 @@ export const THIRD_PARTY_PRESETS: ThirdPartyPreset[] = [
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
     models: ['gemini-2.5-pro', 'gemini-2.5-flash'],
     region: 'global',
-    get hint() { return uiText('aistudio.google.com · 原生 Gemini 协议') },
+    get hint() { return uiText('llm.aistudioGoogleComNativeGeminiApi') },
   },
   {
     id: 'siliconflow',
-    get name() { return uiText('硅基流动 SiliconFlow') },
+    get name() { return uiText('llm.siliconflow') },
     protocol: 'openai-chat',
     baseUrl: 'https://api.siliconflow.cn/v1',
     models: ['deepseek-ai/DeepSeek-V3', 'Qwen/Qwen2.5-72B-Instruct'],
     region: 'cn',
-    get hint() { return uiText('cloud.siliconflow.cn · 国内高速开源模型聚合') },
+    get hint() { return uiText('llm.cloudSiliconflowCnHostedOpenModels') },
   },
   {
     id: 'dashscope',
-    get name() { return uiText('阿里云百炼') },
+    get name() { return uiText('llm.alibabaCloudModelStudio') },
     protocol: 'openai-chat',
     baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
     models: ['qwen-max', 'qwen-plus', 'qwen-coder-plus'],
     region: 'cn',
-    get hint() { return uiText('bailian.console.aliyun.com · 通义千问兼容接口') },
+    get hint() { return uiText('llm.bailianConsoleAliyunComQwenCompatibleApi') },
   },
   {
     id: 'volcengine',
-    get name() { return uiText('火山方舟 (豆包)') },
+    get name() { return uiText('llm.volcengineArkDoubao') },
     protocol: 'openai-chat',
     baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
     models: ['doubao-seed-1-6-250615', 'deepseek-v3-250324'],
     region: 'cn',
-    get hint() { return uiText('console.volcengine.com/ark · 支持推理接入点 ID') },
+    get hint() { return uiText('llm.consoleVolcengineComArkInferenceEndpointIds') },
   },
   {
     id: 'moonshot',
@@ -124,7 +124,7 @@ export const THIRD_PARTY_PRESETS: ThirdPartyPreset[] = [
     baseUrl: 'https://api.moonshot.cn/v1',
     models: ['kimi-k2-0711-preview', 'moonshot-v1-32k'],
     region: 'cn',
-    get hint() { return uiText('platform.moonshot.cn · 长上下文与工具调用') },
+    get hint() { return uiText('llm.platformMoonshotCnLongContextAndTool') },
   },
   {
     id: 'openrouter',
@@ -133,17 +133,17 @@ export const THIRD_PARTY_PRESETS: ThirdPartyPreset[] = [
     baseUrl: 'https://openrouter.ai/api/v1',
     models: ['anthropic/claude-sonnet-4', 'openai/gpt-4.1', 'google/gemini-2.5-pro'],
     region: 'global',
-    get hint() { return uiText('openrouter.ai · 单密钥聚合全球模型') },
+    get hint() { return uiText('llm.openrouterAiMultipleModelsWithOneKey') },
   },
   {
     id: 'ollama',
-    get name() { return uiText('Ollama 本地模型') },
+    get name() { return uiText('llm.ollamaLocal') },
     protocol: 'openai-chat',
     baseUrl: 'http://127.0.0.1:11434/v1',
     models: ['qwen2.5-coder:7b', 'llama3.1:8b'],
     region: 'local',
     keyOptional: true,
-    get hint() { return uiText('本机 11434 端口 · 无需填写 API 密钥') },
+    get hint() { return uiText('llm.localPort11434NoApiKeyNeeded') },
   },
 ]
 

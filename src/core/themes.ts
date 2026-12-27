@@ -5,11 +5,11 @@ interface Palette { id: string; name: string; dark: boolean; bg: string; fg: str
 
 // 16 ANSI colors: black red green yellow blue magenta cyan white + bright variants.
 const palettes: Palette[] = [
-  { id: 'midnight', get name() { return uiText('跟随界面（默认）') }, dark: true, bg: '#00000000', fg: '#eae8e3', cursor: '#e08365', selection: '#e0836538',
+  { id: 'midnight', get name() { return uiText('theme.matchAppDefault') }, dark: true, bg: '#00000000', fg: '#eae8e3', cursor: '#e08365', selection: '#e0836538',
     colors: ['#383632', '#e06c65', '#68b984', '#dfb864', '#7aa4d8', '#c48cb8', '#68b8bc', '#eae8e3', '#8c8983', '#f07f78', '#7ecf99', '#ecd084', '#94bcf0', '#d8a6cc', '#82d0d4', '#f9f8f6'] },
-  { id: 'claude-light', get name() { return uiText('Claude 暖白') }, dark: false, bg: '#f9f8f6', fg: '#1f1e1d', cursor: '#d97757', selection: '#d9775730',
+  { id: 'claude-light', get name() { return uiText('theme.claudeWarmLight') }, dark: false, bg: '#f9f8f6', fg: '#1f1e1d', cursor: '#d97757', selection: '#d9775730',
     colors: ['#1f1e1d', '#b83c34', '#2b7a4b', '#9a6700', '#2b6cb0', '#8b4c89', '#1e767b', '#6b6a68', '#6b6a68', '#cc483f', '#368f5a', '#b07808', '#387ec7', '#a05d9e', '#288b91', '#1f1e1d'] },
-  { id: 'claude-dark', get name() { return uiText('Claude 暖炭') }, dark: true, bg: '#21201e', fg: '#eae8e3', cursor: '#e08365', selection: '#e0836538',
+  { id: 'claude-dark', get name() { return uiText('theme.claudeWarmDark') }, dark: true, bg: '#21201e', fg: '#eae8e3', cursor: '#e08365', selection: '#e0836538',
     colors: ['#383632', '#e06c65', '#68b984', '#dfb864', '#7aa4d8', '#c48cb8', '#68b8bc', '#eae8e3', '#8c8983', '#f07f78', '#7ecf99', '#ecd084', '#94bcf0', '#d8a6cc', '#82d0d4', '#f9f8f6'] },
   { id: 'dracula', name: 'Dracula', dark: true, bg: '#282a36', fg: '#f8f8f2', cursor: '#f8f8f2', selection: '#44475a',
     colors: ['#21222c', '#ff5555', '#50fa7b', '#f1fa8c', '#bd93f9', '#ff79c6', '#8be9fd', '#f8f8f2', '#6272a4', '#ff6e6e', '#69ff94', '#ffffa5', '#d6acff', '#ff92df', '#a4ffff', '#ffffff'] },
@@ -87,12 +87,12 @@ const keyMap: Record<string, string> = {
 }
 /** Accepts iTerm2 .itermcolors-style JSON or Windows Terminal colorScheme JSON. Colors only; no font settings are imported. */
 export function parseCustomTheme(text: string): { id: string; name: string; theme: ITheme } {
-  if (text.length > 128 * 1024) throw new Error(uiText('配色文件过大'))
+  if (text.length > 128 * 1024) throw new Error(uiText('theme.colorSchemeFileIsTooLarge'))
   let data: unknown
-  try { data = JSON.parse(text) } catch { throw new Error(uiText('文件不是有效的 JSON')) }
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(uiText('请选择 iTerm2 或 Windows Terminal 风格的配色 JSON'))
+  try { data = JSON.parse(text) } catch { throw new Error(uiText('theme.invalidJsonFile')) }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(uiText('theme.chooseAnIterm2OrWindowsTerminalColor'))
   const src = data as Record<string, unknown>
-  const name = (typeof src.name === 'string' && src.name.trim().slice(0, 40)) || uiText('自定义配色')
+  const name = (typeof src.name === 'string' && src.name.trim().slice(0, 40)) || uiText('theme.customTheme')
   const out: Record<string, string> = {}
   for (const [k, v] of Object.entries(src)) {
     if (!(k in keyMap) || typeof v !== 'string' || !hex.test(v)) continue
@@ -100,6 +100,6 @@ export function parseCustomTheme(text: string): { id: string; name: string; them
   }
   const required = ['background', 'foreground', 'black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
   const missing = required.filter(k => !(k in out))
-  if (missing.length) throw new Error(uiText('配色 JSON 缺少颜色字段：') + missing.join(', '))
+  if (missing.length) throw new Error(uiText('theme.missingColorFieldInJson') + missing.join(', '))
   return { id: 'custom-' + name + '-' + Object.keys(out).length + Math.min(9, Math.floor(out.background.length)), name, theme: out as unknown as ITheme }
 }

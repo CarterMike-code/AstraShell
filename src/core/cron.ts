@@ -5,16 +5,16 @@ import { redactForChat } from './privacy'
  * workstation timezone, no eval, and no unbounded minute-by-minute iteration. */
 export function cronPreview(input:string,now=new Date()){
   const parts=input.trim().split(/\s+/)
-  if(parts.length!==5||input.length>128)throw Error(uiText('输入五段数字表达式，依次为分、时、日、月、星期'))
+  if(parts.length!==5||input.length>128)throw Error(uiText('cron.enterFiveNumericFieldsForMinuteHour'))
   const groups=parts.map((field,i)=>{
     const [low,high]=[[0,59],[0,23],[1,31],[1,12],[0,7]][i]
     const set=new Set<number>()
     for(const atom of field.split(',')){
       const match=/^(\*|\d{1,2})(?:-(\d{1,2}))?(?:\/([1-9]\d?))?$/.exec(atom)
-      if(!match||match[1]==='*'&&match[2]||match[3]&&match[1]!=='*'&&!match[2])throw Error(uiText('仅支持数字、*、列表、范围和步长'))
+      if(!match||match[1]==='*'&&match[2]||match[3]&&match[1]!=='*'&&!match[2])throw Error(uiText('cron.useNumbersListsRangesAndStepsOnly'))
       const start=match[1]==='*'?low:Number(match[1])
       const end=match[1]==='*'?high:Number(match[2]??match[1])
-      if(start<low||end>high||start>end)throw Error(uiText('第 ')+(i+1)+uiText(' 段超出范围'))
+      if(start<low||end>high||start>end)throw Error(uiText('cron.field')+(i+1)+uiText('cron.isOutOfRange'))
       for(let v=start;v<=end;v+=Number(match[3]??1))set.add(i===4&&v===7?0:v)
     }
     return Array.from(set).sort((a,b)=>a-b)
@@ -33,9 +33,9 @@ export function cronPreview(input:string,now=new Date()){
       if(t>now.getTime()&&next.length<3)next.push(new Date(t).toISOString().slice(0,16).replace('T',' '))
     }
   }
-  if(!next.length)throw Error(uiText('未找到可执行日期'))
+  if(!next.length)throw Error(uiText('cron.noMatchingDate'))
   const [m,h,d,mo,w]=parts
-  const summary=(mo==='*'?uiText('每月'):mo+uiText(' 月'))+(d==='*'&&w==='*'?uiText('每天'):(d==='*'?'':d+uiText(' 日'))+(!both?uiText('或'):'')+(w==='*'?'':uiText('星期 ')+w))+' · '+(h==='*'?uiText('每小时'):h+uiText(' 时'))+' · '+(m==='*'?uiText('每分钟'):m+uiText(' 分'))
+  const summary=(mo==='*'?uiText('cron.everyMonth'):mo+uiText('cron.month'))+(d==='*'&&w==='*'?uiText('cron.everyDay'):(d==='*'?'':d+uiText('cron.day'))+(!both?uiText('cron.or'):'')+(w==='*'?'':uiText('cron.weekday')+w))+' · '+(h==='*'?uiText('cron.everyHour'):h+uiText('cron.hour'))+' · '+(m==='*'?uiText('cron.everyMinute'):m+uiText('cron.minute'))
   return {summary,next}
 }
 
@@ -50,14 +50,14 @@ export interface CronEntry {
 export function validateCronCommand(command: string, token = ''): string {
   const trimmed = command.trim()
   if (!trimmed || trimmed.length > 500 || /[\x00-\x1f\x7f%]/.test(trimmed) || redactForChat(trimmed, token) !== trimmed) {
-    throw Error(uiText('请输入非敏感单行命令，暂不支持 %'))
+    throw Error(uiText('cron.enterANonSensitiveSingleLineCommand'))
   }
   return trimmed
 }
 
 /** Parse numeric 5-field cron tasks from raw crontab text while skipping comments and env lines. */
 export function parseCrontab(raw: string, token = ''): CronEntry[] {
-  if (/[\x00\r]/.test(raw) || raw.length > 12000) throw Error(uiText('crontab 内容格式不支持安全解析'))
+  if (/[\x00\r]/.test(raw) || raw.length > 12000) throw Error(uiText('cron.cannotParseThisCrontabSafely'))
   const entries: CronEntry[] = []
   const lines = raw.split('\n')
   for (let i = 0; i < lines.length; i++) {
@@ -73,18 +73,18 @@ export function parseCrontab(raw: string, token = ''): CronEntry[] {
 
 /** Edit a single cron task line with optimistic concurrency check against expectedRaw. */
 export function editCronEntry(currentRaw: string, expectedRaw: string, lineIndex: number, nextExpr: string, nextCmd: string, token = '') {
-  if (currentRaw !== expectedRaw) throw Error(uiText('crontab 已变化，请刷新后再修改'))
-  if (/[\x00\r]/.test(currentRaw) || currentRaw.length > 12000) throw Error(uiText('无法安全修改现有 crontab'))
+  if (currentRaw !== expectedRaw) throw Error(uiText('cron.crontabChangedRefreshBeforeEditing'))
+  if (/[\x00\r]/.test(currentRaw) || currentRaw.length > 12000) throw Error(uiText('cron.cannotSafelyEditThisCrontab'))
   cronPreview(nextExpr)
   const cleanCmd = validateCronCommand(nextCmd, token)
   const lines = currentRaw.split('\n')
-  if (!Number.isInteger(lineIndex) || lineIndex < 0 || lineIndex >= lines.length) throw Error(uiText('目标定时任务不存在'))
+  if (!Number.isInteger(lineIndex) || lineIndex < 0 || lineIndex >= lines.length) throw Error(uiText('cron.cronJobNotFound'))
   const oldLine = lines[lineIndex]
   if (!oldLine.trim() || oldLine.trim().startsWith('#') || redactForChat(oldLine, token) !== oldLine) {
-    throw Error(uiText('不能修改注释行或包含敏感信息的定时任务'))
+    throw Error(uiText('cron.commentsAndJobsContainingSensitiveDataCannot'))
   }
   const replacement = nextExpr.trim().split(/\s+/).join(' ') + ' ' + cleanCmd
-  if (replacement === oldLine.trim()) throw Error(uiText('定时任务内容未变化'))
+  if (replacement === oldLine.trim()) throw Error(uiText('cron.cronJobIsUnchanged'))
   const updated = [...lines]
   updated[lineIndex] = replacement
   const nextRaw = updated.join('\n').replace(/\n*$/, '\n')
@@ -93,13 +93,13 @@ export function editCronEntry(currentRaw: string, expectedRaw: string, lineIndex
 
 /** Delete a single cron task line with optimistic concurrency check against expectedRaw. */
 export function deleteCronEntry(currentRaw: string, expectedRaw: string, lineIndex: number, token = '') {
-  if (currentRaw !== expectedRaw) throw Error(uiText('crontab 已变化，请刷新后再删除'))
-  if (/[\x00\r]/.test(currentRaw) || currentRaw.length > 12000) throw Error(uiText('无法安全修改现有 crontab'))
+  if (currentRaw !== expectedRaw) throw Error(uiText('cron.crontabChangedRefreshBeforeDeleting'))
+  if (/[\x00\r]/.test(currentRaw) || currentRaw.length > 12000) throw Error(uiText('cron.cannotSafelyEditThisCrontab'))
   const lines = currentRaw.split('\n')
-  if (!Number.isInteger(lineIndex) || lineIndex < 0 || lineIndex >= lines.length) throw Error(uiText('目标定时任务不存在'))
+  if (!Number.isInteger(lineIndex) || lineIndex < 0 || lineIndex >= lines.length) throw Error(uiText('cron.cronJobNotFound'))
   const oldLine = lines[lineIndex]
   if (!oldLine.trim() || oldLine.trim().startsWith('#') || redactForChat(oldLine, token) !== oldLine) {
-    throw Error(uiText('不能删除注释行或包含敏感信息的定时任务'))
+    throw Error(uiText('cron.commentsAndJobsContainingSensitiveDataCannot2'))
   }
   const updated = lines.filter((_, i) => i !== lineIndex)
   const nextRaw = updated.filter((l, idx) => idx < updated.length - 1 || l.length > 0).join('\n')

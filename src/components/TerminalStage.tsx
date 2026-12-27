@@ -37,7 +37,7 @@ function SearchBar({ws, session}: UI & {session: Session}) {
       } catch {
         search.clearDecorations()
         session.terminal.clearSelection()
-        setError(uiText('请输入有效、非空且长度不超过 256 的正则表达式，避免嵌套重复。'))
+        setError(uiText('terminal.enterAValidRegexWith1256'))
         return
       }
     }
@@ -58,18 +58,18 @@ function SearchBar({ws, session}: UI & {session: Session}) {
   }, [term,sensitive,regex,wholeWord])
   return <div className="terminal-search glass" onPointerDown={e => e.stopPropagation()}>
     <Search size={15}/>
-    <input autoFocus placeholder={uiText('查找终端内容')} aria-label={uiText('查找终端内容')} aria-invalid={!!error} value={term} onChange={e => setTerm(e.target.value)}
+    <input autoFocus placeholder={uiText('settings.findInTerminal')} aria-label={uiText('settings.findInTerminal')} aria-invalid={!!error} value={term} onChange={e => setTerm(e.target.value)}
       onKeyDown={e => { if (!e.nativeEvent.isComposing) {
         if (e.key==='Escape') { e.preventDefault(); ws.toggleSearch() }
         if (e.key==='Enter') find(e.shiftKey)
       } }}/>
-    <small aria-live="polite" title={error}>{error?uiText('格式错误'):term && count}</small>
-    <Tool icon={CaseSensitive} label={uiText('区分大小写')} active={sensitive} onClick={() => setSensitive(!sensitive)} />
-    <Tool icon={Regex} label={uiText('正则表达式')} active={regex} onClick={() => setRegex(!regex)} />
-    <Tool icon={WholeWord} label={uiText('全词匹配')} active={wholeWord} onClick={() => setWholeWord(!wholeWord)} />
-    <Tool icon={ChevronUp} label={uiText('上一处')} disabled={!term} onClick={() => find(true)}/>
-    <Tool icon={ChevronDown} label={uiText('下一处')} disabled={!term} onClick={() => find()}/>
-    <Tool icon={X} label={uiText('关闭查找')} onClick={() => ws.toggleSearch()}/>
+    <small aria-live="polite" title={error}>{error?uiText('terminal.invalidFormat'):term && count}</small>
+    <Tool icon={CaseSensitive} label={uiText('rules.caseSensitive')} active={sensitive} onClick={() => setSensitive(!sensitive)} />
+    <Tool icon={Regex} label={uiText('terminal.regularExpression')} active={regex} onClick={() => setRegex(!regex)} />
+    <Tool icon={WholeWord} label={uiText('terminal.wholeWords')} active={wholeWord} onClick={() => setWholeWord(!wholeWord)} />
+    <Tool icon={ChevronUp} label={uiText('terminal.previousMatch')} disabled={!term} onClick={() => find(true)}/>
+    <Tool icon={ChevronDown} label={uiText('terminal.nextMatch')} disabled={!term} onClick={() => find()}/>
+    <Tool icon={X} label={uiText('terminal.closeSearch')} onClick={() => ws.toggleSearch()}/>
   </div>
 }
 function TerminalPane({ws,session:s,dark}: UI & {session:Session;dark:boolean}) {
@@ -82,9 +82,10 @@ function TerminalPane({ws,session:s,dark}: UI & {session:Session;dark:boolean}) 
   const [probe,probing]=useState(false)
   const clipboardPaste=async()=>{
     try{ws.paste(window.astra?.readClipboardText?await window.astra.readClipboardText():await navigator.clipboard.readText(),s)}
-    catch{ws.notify(uiText('请使用 ')+mod+uiText('V 粘贴'),'info')}
+    catch{ws.notify(uiText('terminal.press')+mod+uiText('terminal.vToPaste'),'info')}
   }
   useLayoutEffect(()=>{s.apply(ws.prefs,dark)},[s,ws.prefs,dark,mounted])
+  useEffect(()=>{ s.setVisible(visible) },[s,visible])
   useEffect(()=>{
     if (!visible || !mounted || ws.prefs.webgl===false) return
     void s.graphics.enable()
@@ -103,7 +104,7 @@ function TerminalPane({ws,session:s,dark}: UI & {session:Session;dark:boolean}) 
       clearTimeout(timer)
       timer=window.setTimeout(()=>{
         const text=term.getSelection()
-        if(text)void (window.astra?window.astra.writeClipboardText(text):navigator.clipboard.writeText(text)).catch(()=>ws.notify(uiText('复制失败，请使用 Ctrl+C'),'error'))
+        if(text)void (window.astra?window.astra.writeClipboardText(text):navigator.clipboard.writeText(text)).catch(()=>ws.notify(uiText('terminal.copyFailedPressCtrlC'),'error'))
       },180)
     })
     return ()=>{change.dispose();clearTimeout(timer)}
@@ -182,94 +183,94 @@ function TerminalPane({ws,session:s,dark}: UI & {session:Session;dark:boolean}) 
       if(ws.prefs.rightPaste&&!e.shiftKey&&s.state==='connected'){void clipboardPaste();return}
       const selection=term.getSelection()
       ws.openMenu({x:e.clientX,y:e.clientY},[
-        {label:uiText('复制'), icon: Copy, disabled:!term.hasSelection(), run:() => ws.copy(term.getSelection())},
-        {label:uiText('粘贴'), icon:Clipboard, disabled:s.state!=='connected', run:clipboardPaste},
-        {label:uiText('问 AI · 解释选中内容或排查报错'),disabled:!selection,run:()=>ws.askAi(uiText('请解释这段终端输出并排查报错，只做分析。\n\n')+redactForChat(selection,ws.aiStatus.token).slice(0,6000))},
-        {label:uiText('全选'),icon:Check,run:() => term.selectAll()},
-        {label:uiText('查找'), icon:Search, shortcut:appMod+'F',run:() => ws.toggleSearch()},
-        {label:uiText('上一条命令'), shortcut:'Ctrl Shift ↑', run:() => ws.jumpCommand(-1)},
-        {label:uiText('下一条命令'), shortcut:'Ctrl Shift ↓', run:() => ws.jumpCommand(1)},
-        {label:uiText('复制当前命令'), run:() => void ws.copyCurrentCommand()},
-        {label:uiText('复制当前输出'), run:() => void ws.copyCurrentOutput()},
-        {label:uiText('清空终端'), icon:Eraser, run:() => {s.blocks.clear();term.clear();ws.update();s.focus()}},
-        {label:ws.prefs.showCommandBar===false?uiText('显示底部命令栏'):uiText('隐藏底部命令栏'),icon:SquareTerminal,run:()=>ws.preference('showCommandBar',ws.prefs.showCommandBar===false)},
-        {label: s.recording ? uiText('停止录制会话日志') : uiText('开始录制会话日志'), icon: SquareTerminal, separate:true, run:() => {
+        {label:uiText('terminal.copy'), icon: Copy, disabled:!term.hasSelection(), run:() => ws.copy(term.getSelection())},
+        {label:uiText('terminal.paste'), icon:Clipboard, disabled:s.state!=='connected', run:clipboardPaste},
+        {label:uiText('terminal.askAiToExplainTheSelectionOr'),disabled:!selection,run:()=>ws.askAi(uiText('terminal.explainThisTerminalOutputAndDiagnoseThe')+redactForChat(selection,ws.aiStatus.token).slice(0,6000))},
+        {label:uiText('import.selectAll'),icon:Check,run:() => term.selectAll()},
+        {label:uiText('terminal.find'), icon:Search, shortcut:appMod+'F',run:() => ws.toggleSearch()},
+        {label:uiText('error.previousCommand'), shortcut:'Ctrl Shift ↑', run:() => ws.jumpCommand(-1)},
+        {label:uiText('error.nextCommand'), shortcut:'Ctrl Shift ↓', run:() => ws.jumpCommand(1)},
+        {label:uiText('error.copyCurrentCommand'), run:() => void ws.copyCurrentCommand()},
+        {label:uiText('error.copyCurrentOutput'), run:() => void ws.copyCurrentOutput()},
+        {label:uiText('chrome.clearTerminal'), icon:Eraser, run:() => {s.blocks.clear();term.clear();ws.update();s.focus()}},
+        {label:ws.prefs.showCommandBar===false?uiText('terminal.showCommandBar'):uiText('terminal.hideCommandBar'),icon:SquareTerminal,run:()=>ws.preference('showCommandBar',ws.prefs.showCommandBar===false)},
+        {label: s.recording ? uiText('terminal.stopRecordingTheSessionLog') : uiText('chrome.recordSession'), icon: SquareTerminal, separate:true, run:() => {
           const on = s.toggleRecording()
-          ws.notify(on ? uiText('已开始录制会话日志') : uiText('已暂停录制，可随时导出日志'), 'info')
+          ws.notify(on ? uiText('chrome.sessionRecordingStarted') : uiText('terminal.recordingPausedYouCanStillExportThe'), 'info')
         }},
-        {label:s.macroRecording?uiText('停止录制命令宏'):uiText('录制命令宏 · OSC 133'),run:()=>{
+        {label:s.macroRecording?uiText('terminal.stopRecordingMacro'):uiText('terminal.recordMacroOsc133'),run:()=>{
           if(!s.macroRecording){s.macro=[];s.macroSource='blocks'}
           s.macroRecording=!s.macroRecording
-          ws.notify(s.macroRecording?uiText('只录制 OSC 133 已回显的非敏感单行命令，最多 32 条'):uiText('已录制 ')+s.macro.length+uiText(' 条命令'),'info')
+          ws.notify(s.macroRecording?uiText('terminal.recordUpTo32NonSensitiveSingle'):uiText('terminal.recorded')+s.macro.length+uiText('terminal.commands'),'info')
         }},
-        ...(!s.macroRecording&&ws.prefs.showCommandBar!==false?[{label:uiText('录制命令宏 · 命令栏'),run:()=>{
+        ...(!s.macroRecording&&ws.prefs.showCommandBar!==false?[{label:uiText('terminal.recordMacroCommandBar'),run:()=>{
           s.macro=[];s.macroSource='bar';s.macroRecording=true
-          ws.notify(uiText('仅录制从命令栏单独发送的非敏感命令，最多 32 条'),'info')
+          ws.notify(uiText('terminal.recordUpTo32NonSensitiveCommands'),'info')
         }}]:[]),
-        {label:uiText('回放命令宏'),disabled:!s.macro.length||s.macroRecording||s.state!=='connected',run:()=>{
+        {label:uiText('terminal.replayMacro'),disabled:!s.macro.length||s.macroRecording||s.state!=='connected',run:()=>{
           const text=s.macro.join('\n')
-          ws.show({type:'confirm',title:uiText('在 ')+s.label+uiText(' 回放命令宏？'),message:text,danger:true,confirm:uiText('确认回放'),action:()=>{
-            if(ws.active!==s||ws.broadcastInput||s.reconnectingInfo)throw Error(uiText('会话已改变或处于广播状态'))
+          ws.show({type:'confirm',title:uiText('terminal.replayTheMacroOn')+s.label+uiText('terminal.text'),message:text,danger:true,confirm:uiText('terminal.confirmReplay'),action:()=>{
+            if(ws.active!==s||ws.broadcastInput||s.reconnectingInfo)throw Error(uiText('terminal.theSessionChangedOrBroadcastingIsActive'))
             s.sendRaw(text.replaceAll('\n','\r'),true)
           }})
         }},
-        {label:uiText('导出会话日志 (.log)'), icon: Copy, run:() => ws.run(() => ws.saveSessionLog(s))},
-        {label:uiText('快捷命令'),icon:Keyboard, separate:true, run:() => ws.switchDrawer('snippets')},
-        {label:uiText('终端设置'), icon:Settings2,run:() => ws.show({type:'settings',page:'terminal'})},
-        ...(s.state === 'connected' ? [{label:uiText('断开连接'),icon:LogOut,danger:true,separate:true,run:() => s.disconnect()}] : []),
+        {label:uiText('chrome.exportSessionLogLog'), icon: Copy, run:() => ws.run(() => ws.saveSessionLog(s))},
+        {label:uiText('palette.snippets'),icon:Keyboard, separate:true, run:() => ws.switchDrawer('snippets')},
+        {label:uiText('chrome.terminalSettings'), icon:Settings2,run:() => ws.show({type:'settings',page:'terminal'})},
+        ...(s.state === 'connected' ? [{label:uiText('chrome.disconnect'),icon:LogOut,danger:true,separate:true,run:() => s.disconnect()}] : []),
       ])
     }}>
     {ws.split && <div className="pane-caption"><span className={'led ' + s.state}/>{s.host.name}<span className="space"/><span>{s.host.user}@{s.host.address}</span></div>}
     {s.demo&&s.state==='connected'&&<div className="practice-strip"><span>{t(ws.prefs.locale,'welcome.sandboxBanner')}</span><button className="link" onClick={()=>ws.show({type:'host'})}>{t(ws.prefs.locale,'welcome.connectMine')}</button><button className="link" onClick={()=>ws.preference('showDemo',false)}>{t(ws.prefs.locale,'welcome.hideDemo')}</button></div>}
-    {!s.demo && s.state==='connected'&&!ws.hosts.some(h=>h.id===s.host.id)&&<div className="practice-strip"><span>{uiText('临时连接 ·')} {s.host.user}@{s.host.address}</span><button className="link" onClick={()=>{ws.setHost(s.host);ws.notify(uiText('已保存为主机'))}}>{uiText('保存为主机')}</button></div>}
+    {!s.demo && s.state==='connected'&&!ws.hosts.some(h=>h.id===s.host.id)&&<div className="practice-strip"><span>{uiText('terminal.temporaryConnection')} {s.host.user}@{s.host.address}</span><button className="link" onClick={()=>{ws.setHost(s.host);ws.notify(uiText('terminal.savedAsHost'))}}>{uiText('terminal.saveAsHost')}</button></div>}
     {ws.prefs.bgImage && <div className="terminal-bg" aria-hidden="true" style={{ backgroundImage: 'url("' + ws.prefs.bgImage.replace(/["\\\n\r]/g, '') + '")', opacity: Math.min(ws.prefs.bgOpacity,dark?.42:.24), filter: ws.prefs.bgBlur ? 'blur(' + ws.prefs.bgBlur + 'px)' : undefined }} />}
-    <div className="xterm-mount" data-ligatures={!!ws.prefs.ligatures} ref={element} aria-label={s.host.name+uiText(' 终端')} />
+    <div className="xterm-mount" data-ligatures={!!ws.prefs.ligatures} ref={element} aria-label={s.host.name+uiText('terminal.terminal')} />
     {active && mounted && s.state==='connected' && !s.reconnectingInfo && ws.searchSession!==s.id &&
       <TerminalActions ws={ws} s={s}/>}
     {ws.searchSession === s.id && mounted && <SearchBar ws={ws} session={s}/>}
     {s.state === 'connecting' && <div className="connection-notice">
-      <Spinner/>{uiText('正在连接')} {s.host.address}…
-      <button className="link" onClick={() => ws.close(s)}>{uiText('取消')}</button>
+      <Spinner/>{uiText('terminal.connecting')} {s.host.address}…
+      <button className="link" onClick={() => ws.close(s)}>{uiText('settings.cancel')}</button>
     </div>}
     {s.state === 'connected' && s.reconnectingInfo && <div className="connection-notice reconnecting" role="status">
-      <Spinner/>{uiText('连接中断，')}{Math.round(s.reconnectingInfo.delayMs / 1000)} {uiText('秒后重连（第')} {s.reconnectingInfo.attempt} {uiText('次）')}
-      {s.reconnectingInfo.hop && <span>{uiText('失败位置：')}{s.reconnectingInfo.hop}</span>}
-      <button className="link" onClick={() => s.retryNow()}>{uiText('立即重试')}</button>
-      <button className="link" onClick={() => s.disconnect()}>{uiText('停止重连')}</button>
+      <Spinner/>{uiText('terminal.connectionLostRetryingIn')}{Math.round(s.reconnectingInfo.delayMs / 1000)} {uiText('terminal.sAttempt')} {s.reconnectingInfo.attempt} {uiText('terminal.text2')}
+      {s.reconnectingInfo.hop && <span>{uiText('error.failedHop')}{s.reconnectingInfo.hop}</span>}
+      <button className="link" onClick={() => s.retryNow()}>{uiText('error.retryNow')}</button>
+      <button className="link" onClick={() => s.disconnect()}>{uiText('terminal.stopRetrying')}</button>
     </div>}
     {s.state === 'disconnected' && <div className="disconnect">
       <div className="disconnect-main">
         <Unplug size={17}/>
         <span>{uiNotice(parseIpcError(s.reason).message)}{s.failHop && connectionFailureKind(s.reason) === 'jump' ? ' · ' + s.failHop : ''}</span>
-        <button className="small-button" onClick={() => void ws.reconnect(s)}><RefreshCw size={14}/>{uiText('重新连接')}</button>
-        {!s.demo&&<button className="small-button" onClick={() => void ws.reconnect(s, true)}>{uiText('更换登录凭据')}</button>}
-        {!s.demo&&<button className="small-button" onClick={() => ws.show({type:'host', host:s.host})}>{uiText('编辑连接')}</button>}
+        <button className="small-button" onClick={() => void ws.reconnect(s)}><RefreshCw size={14}/>{uiText('chrome.reconnect')}</button>
+        {!s.demo&&<button className="small-button" onClick={() => void ws.reconnect(s, true)}>{uiText('chrome.changeLoginCredentials')}</button>}
+        {!s.demo&&<button className="small-button" onClick={() => ws.show({type:'host', host:s.host})}>{uiText('chrome.editConnection')}</button>}
         {!s.demo&&<button className="small-button" disabled={probe} onClick={()=>ws.run(async()=>{
           probing(true)
-          try{const r=await window.astra!.probeSsh(s.host);ws.notify(uiText('SSH 握手成功 · ')+r.elapsedMs+' ms · '+(r.verified?uiText('指纹匹配'):uiText('请核对首次指纹')))}finally{probing(false)}
-        })}>{probe?uiText('测试中…'):uiText('一键测试握手')}</button>}
-        <Tool icon={X} label={uiText('关闭会话')} onClick={() => ws.close(s)}/>
+          try{const r=await window.astra!.probeSsh(s.host);ws.notify(uiText('hosts.sshHandshakeComplete')+r.elapsedMs+' ms · '+(r.verified?uiText('hosts.fingerprintMatches'):uiText('terminal.verifyTheHostFingerprintBeforeConnecting')))}finally{probing(false)}
+        })}>{probe?uiText('hosts.testing'):uiText('terminal.testHandshake')}</button>}
+        <Tool icon={X} label={uiText('terminal.closeSession')} onClick={() => ws.close(s)}/>
       </div>
       {!s.demo && !isCleanDisconnect(s.reason) && <ul className="disconnect-tips">
         {diagnoseConnectionError(s.reason).map(tip => <li key={tip}>{tip}</li>)}
       </ul>}
     </div>}
     {s.trigger&&active&&s.state==='connected'&&<div className="output-action" role="status">
-      <span>{uiText('命中终端规则')}</span>
+      <span>{uiText('terminal.terminalRuleMatched')}</span>
       {s.trigger==='diagnose'?<button className="link" onClick={()=>{
         s.dismissTrigger()
-        ws.askAi(uiText('当前会话命中自定义提醒。请提供只读排查建议。请勿主动读取屏幕或敏感文件。'))
-      }}>{uiText('准备排查草稿')}</button>:<button className="link" disabled={ws.broadcastInput} onClick={()=>{
+        ws.askAi(uiText('terminal.aCustomAlertFiredInThisSession'))
+      }}>{uiText('terminal.draftADiagnosticRequest')}</button>:<button className="link" disabled={ws.broadcastInput} onClick={()=>{
         const suggested=s.triggerReply??''
         s.dismissTrigger()
-        ws.show({type:'prompt',title:uiText('在 ')+s.label+uiText(' 应答'),initial:suggested,placeholder:suggested?uiText('请核对后发送受控应答，禁止凭据'):uiText('仅限 yes、no、y、n，请先核实当前提示'),confirm:uiText('确认发送'),action:value=>{
-          if(ws.active!==s||ws.broadcastInput||s.state!=='connected'||s.reconnectingInfo||s.terminal.buffer.active.type!=='normal')throw Error(uiText('会话已改变'))
+        ws.show({type:'prompt',title:uiText('terminal.replayTheMacroOn')+s.label+uiText('terminal.response'),initial:suggested,placeholder:suggested?uiText('terminal.reviewThePromptBeforeReplyingNeverSend'):uiText('terminal.verifyTheCurrentPromptOnlyYesNo'),confirm:uiText('terminal.confirmAndSend'),action:value=>{
+          if(ws.active!==s||ws.broadcastInput||s.state!=='connected'||s.reconnectingInfo||s.terminal.buffer.active.type!=='normal')throw Error(uiText('terminal.theSessionChanged'))
           if(suggested)validateExpectReply(value,ws.aiStatus.token)
-          else if(!/^(?:yes|no|y|n)$/i.test(value))throw Error(uiText('仅允许 yes、no、y、n'))
+          else if(!/^(?:yes|no|y|n)$/i.test(value))throw Error(uiText('terminal.onlyYesNoYAndNAre'))
           s.sendRaw(value)
         }})
-      }}>{uiText('核对应答')}</button>}
-      <button className="link" onClick={()=>s.dismissTrigger()}>{uiText('忽略')}</button>
+      }}>{uiText('terminal.reviewResponse')}</button>}
+      <button className="link" onClick={()=>s.dismissTrigger()}>{uiText('terminal.dismiss')}</button>
     </div>}
     {s.state === 'connected' && active && <div className="terminal-bottom-row">
       {(ws.prefs.showCommandBar!==false || ws.batchSelected.size>0) && <CommandBar ws={ws} s={s}/>}
@@ -288,7 +289,7 @@ export function TerminalStage({ws,dark}: UI & {dark:boolean}) {
     {ws.split && <PaneHandles ws={ws}/>}
     {!current&&<Empty icon={SquareTerminal} title={t(loc,'welcome.title')} detail={t(loc,'welcome.detail')}>
       <form className="quick-connect" onSubmit={e=>{e.preventDefault();ws.run(()=>ws.quickConnect(address))}}>
-        <input aria-label={uiText('一行极速连接')} autoComplete="off" spellCheck={false} placeholder={t(loc,'welcome.placeholder')} value={address} onChange={e=>edit(e.target.value)}/>
+        <input aria-label={uiText('terminal.quickConnect')} autoComplete="off" spellCheck={false} placeholder={t(loc,'welcome.placeholder')} value={address} onChange={e=>edit(e.target.value)}/>
         <button className="primary" type="submit" disabled={!address.trim()}>{t(loc,'welcome.quickConnect')}</button>
       </form>
       <div className="button-group">

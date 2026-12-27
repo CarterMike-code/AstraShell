@@ -19,6 +19,7 @@ export const IPC_ERROR_CODES = [
   'SSH_CONFIG_UNSAFE_INCLUDE',
   'KNOWN_HOSTS_UNREADABLE',
   'RETRY_UNAVAILABLE',
+  'IPC_INVALID',
 ] as const
 
 export type IpcErrorCode = typeof IPC_ERROR_CODES[number]

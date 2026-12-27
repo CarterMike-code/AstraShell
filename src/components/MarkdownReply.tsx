@@ -31,29 +31,29 @@ function CodeBlock({ctx,code,language}:{ctx:RenderContext;code:string;language?:
       return
     }
     const risk=detectRisk(code)
-    ws.show({type:'confirm',title:uiText('发送到 ')+s.host.name+'？',confirm:uiText('确认执行'),danger:risk.level!=='safe',
-      message:uiText('将向当前终端发送命令和回车，请先确认终端已回到命令提示符。')+ '\n\n'+code,
+    ws.show({type:'confirm',title:uiText('markdown.sendTo')+s.host.name+'？',confirm:uiText('markdown.confirmExecution'),danger:risk.level!=='safe',
+      message:uiText('markdown.thisSendsACommandAndPressesEnter')+ '\n\n'+code,
       action:()=>{
-        if(ws.active!==s || ws.chatRunning || s.state!=='connected'||s.reconnectingInfo||ws.broadcastInput||s.terminal.buffer.active.type!=='normal')throw new Error(uiText('会话已变化，已取消执行'))
+        if(ws.active!==s || ws.chatRunning || s.state!=='connected'||s.reconnectingInfo||ws.broadcastInput||s.terminal.buffer.active.type!=='normal')throw new Error(uiText('markdown.sessionChangedExecutionCanceled'))
         s.sendRaw(code,true)
-        ws.notify(uiText('命令已发送，请在终端核对结果'),'info')
+        ws.notify(uiText('markdown.commandSentCheckTheResultInThe'),'info')
       }})
   }
   return <div className="ai-code">
     <div className="ai-code-bar">
       <span>{lang}</span>
-      <Tool label={uiText('复制代码')} icon={Copy} size={13} onClick={()=>void ws.copy(code)}/>
-      {shell && safe && <Tool label={uiText('存为快捷命令')} icon={BookmarkPlus} size={13} onClick={()=>ws.show({
-        type:'prompt',title:uiText('存为快捷命令'),initial:'',placeholder:uiText('快捷命令名称'),confirm:uiText('保存'),
+      <Tool label={uiText('markdown.copyCode')} icon={Copy} size={13} onClick={()=>void ws.copy(code)}/>
+      {shell && safe && <Tool label={uiText('markdown.saveAsSnippet')} icon={BookmarkPlus} size={13} onClick={()=>ws.show({
+        type:'prompt',title:uiText('markdown.saveAsSnippet'),initial:'',placeholder:uiText('markdown.snippetName'),confirm:uiText('dialogs.save'),
         action:name=>{
-          if(containsSecretLike(name) || ws.aiStatus.token && name.includes(ws.aiStatus.token))throw new Error(uiText('请去掉敏感信息'))
+          if(containsSecretLike(name) || ws.aiStatus.token && name.includes(ws.aiStatus.token))throw new Error(uiText('markdown.removeSensitiveInformation'))
           ws.saveSnippets([{id:id(),name:name.slice(0,60),command:code},...ws.snippets])
-          ws.notify(uiText('快捷命令已保存'))
+          ws.notify(uiText('dialogs.snippetSaved'))
         },
       })}/>}
       {sendable && <>
-        <Tool label={uiText('填入命令栏')} icon={PanelBottomOpen} size={14} onClick={()=>send(false)}/>
-        <Tool label={uiText('在当前终端执行')} icon={Play} size={13} onClick={()=>send(true)}/>
+        <Tool label={uiText('markdown.insertIntoCommandBar')} icon={PanelBottomOpen} size={14} onClick={()=>send(false)}/>
+        <Tool label={uiText('markdown.runInCurrentTerminal')} icon={Play} size={13} onClick={()=>send(true)}/>
       </>}
     </div>
     <pre><code>{syntax(code)}</code></pre>
@@ -64,9 +64,9 @@ function followLink(ws:UI['ws'],href:string) {
   try {
     const url=new URL(href)
     if(!/^https?:$/.test(url.protocol) || url.username || url.password || containsSecretLike(href)) throw new Error()
-    ws.show({type:'confirm',title:uiText('在浏览器中打开？'),message:url.href,confirm:window.astra?uiText('打开'):uiText('复制网址'),
+    ws.show({type:'confirm',title:uiText('markdown.openInBrowser'),message:url.href,confirm:window.astra?uiText('palette.open'):uiText('markdown.copyUrl'),
       action:()=>window.astra ? window.astra.openHttp(url.href) : ws.copy(url.href)})
-  } catch {ws.notify(uiText('链接无效或包含敏感信息'),'error')}
+  } catch {ws.notify(uiText('markdown.theLinkIsInvalidOrContainsSensitive'),'error')}
 }
 
 // Build a limited React tree. Reply HTML stays text and remote media are never fetched.

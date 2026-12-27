@@ -27,24 +27,24 @@ export function OperationTools({s,ws,mode,disabled,data,run,refresh}:Props){
   const confirm=(label:string,preview:string,apply:()=>Promise<void>)=>{
     if(!s)return
     const start=s.started
-    ws.show({type:'confirm',title:label+' · '+s.label,message:preview,danger:true,confirm:uiText('确认变更'),action:async()=>{
-      if(ws.active!==s||s.started!==start||s.state!=='connected'||s.reconnectingInfo)throw Error(uiText('会话已变化'))
+    ws.show({type:'confirm',title:label+' · '+s.label,message:preview,danger:true,confirm:uiText('ops.confirmChange'),action:async()=>{
+      if(ws.active!==s||s.started!==start||s.state!=='connected'||s.reconnectingInfo)throw Error(uiText('ops.sessionChanged'))
       await apply()
     }})
   }
   if(mode==='Cron'){
     let hint=''
-    try{const result=cronPreview(expression);hint=result.summary+uiText(' · 下三次 UTC 预览 ')+result.next.join('、')}
+    try{const result=cronPreview(expression);hint=result.summary+uiText('ops.next3RunsInUtc')+result.next.join('、')}
     catch(e){hint=(e as Error).message}
     const readSafe=async()=>{
-      if(!s)throw Error(uiText('当前 SSH 会话不可用'))
+      if(!s)throw Error(uiText('ops.sshSessionUnavailable'))
       const res=await s.execCommand('crontab -l',10000)
-      if(res.exitCode!==0||res.stderr||res.stdout.length>12000||redactForChat(res.stdout,ws.aiStatus.token)!==res.stdout||/[\x00\r]/.test(res.stdout))throw Error(uiText('无法安全核对现有 crontab，未修改'))
+      if(res.exitCode!==0||res.stderr||res.stdout.length>12000||redactForChat(res.stdout,ws.aiStatus.token)!==res.stdout||/[\x00\r]/.test(res.stdout))throw Error(uiText('ops.cannotSafelyVerifyTheCurrentCrontabNothing'))
       return res.stdout
     }
     const applyUpdate=async(title:string,diff:string,expectedRaw:string,nextRaw:string)=>{
-      confirm(title,diff+uiText('\n按远程 cron 的时区执行。将校验并发变更后再更新。'),async()=>{
-        if(await readSafe()!==expectedRaw)throw Error(uiText('crontab 已变化，请刷新'))
+      confirm(title,diff+uiText('ops.runsInTheRemoteCronTimeZone'),async()=>{
+        if(await readSafe()!==expectedRaw)throw Error(uiText('ops.crontabChangedRefreshToContinue'))
         const b64=btoa(unescape(encodeURIComponent(nextRaw)))
         await run('printf %s '+shQuote(b64)+' | base64 -d | crontab -')
         setEditLine(null)
@@ -58,13 +58,13 @@ export function OperationTools({s,ws,mode,disabled,data,run,refresh}:Props){
       const current=await readSafe()
       if(editLine!==null){
         const {nextRaw,diff}=editCronEntry(current,current,editLine,expression,clean,ws.aiStatus.token)
-        await applyUpdate(uiText('修改定时任务'),diff,current,nextRaw)
+        await applyUpdate(uiText('ops.editCronJob'),diff,current,nextRaw)
         return
       }
       const line=expression.trim().split(/\s+/).join(' ')+' '+clean
-      if(current.split('\n').includes(line))throw Error(uiText('已存在相同任务'))
-      confirm(uiText('追加定时任务'),'+ '+line+uiText('\n按远程 cron 的时区执行。请确认命令可信。'),async()=>{
-        if(await readSafe()!==current)throw Error(uiText('crontab 已变化，请刷新'))
+      if(current.split('\n').includes(line))throw Error(uiText('ops.thisJobAlreadyExists'))
+      confirm(uiText('ops.addCronJob'),'+ '+line+uiText('ops.runsInTheRemoteCronTimeZone2'),async()=>{
+        if(await readSafe()!==current)throw Error(uiText('ops.crontabChangedRefreshToContinue'))
         // Existing tasks may contain private data. Do not put the original
         // crontab in process arguments or forward it to another command host.
         await run("old=$(crontab -l) && printf '%s\\n%s\\n' \"$old\" "+shQuote(line)+' | crontab -')
@@ -74,22 +74,22 @@ export function OperationTools({s,ws,mode,disabled,data,run,refresh}:Props){
     const removeEntry=async(lineIndex:number)=>{
       const current=await readSafe()
       const {nextRaw,diff}=deleteCronEntry(current,current,lineIndex,ws.aiStatus.token)
-      await applyUpdate(uiText('删除定时任务'),diff,current,nextRaw)
+      await applyUpdate(uiText('ops.deleteCronJob'),diff,current,nextRaw)
     }
     let parsed:ReturnType<typeof parseCrontab>=[]
     try{if(data)parsed=parseCrontab(data,ws.aiStatus.token)}catch{/* non-standard crontab output */}
     return <div className="ops-edit">
-      <input aria-label={uiText('Cron 表达式')} value={expression} maxLength={128} onChange={e=>update(e.target.value)}/>
-      <input placeholder={editLine!==null?uiText('修改后的命令'):uiText('追加的命令')} aria-label={uiText('Cron 命令')} value={a} autoComplete="off" onChange={e=>edit(e.target.value)}/>
-      <button className="small-button" disabled={disabled||!a.trim()} onClick={()=>ws.run(submit)}>{editLine!==null?uiText('预览修改'):uiText('预览追加')}</button>
-      {editLine!==null&&<button className="small-button" onClick={()=>{setEditLine(null);edit('')}}>{uiText('取消编辑')}</button>}
-      <small>{hint}{uiText('。按远端时区执行。')}</small>
+      <input aria-label={uiText('ops.cronExpression')} value={expression} maxLength={128} onChange={e=>update(e.target.value)}/>
+      <input placeholder={editLine!==null?uiText('ops.updatedCommand'):uiText('ops.commandToAppend')} aria-label={uiText('ops.cronCommand')} value={a} autoComplete="off" onChange={e=>edit(e.target.value)}/>
+      <button className="small-button" disabled={disabled||!a.trim()} onClick={()=>ws.run(submit)}>{editLine!==null?uiText('ops.previewChanges'):uiText('ops.previewAddition')}</button>
+      {editLine!==null&&<button className="small-button" onClick={()=>{setEditLine(null);edit('')}}>{uiText('ops.cancelEditing')}</button>}
+      <small>{hint}{uiText('ops.runsInTheRemoteTimeZone')}</small>
       {!!parsed.length&&<div className="cron-entries">
         {parsed.map(entry=><div className="container-row" key={entry.lineIndex}>
-          <code>{entry.expression}</code><span>{entry.sensitive?uiText('[含敏感内容已隐藏]'):entry.command}</span>
+          <code>{entry.expression}</code><span>{entry.sensitive?uiText('ops.sensitiveContentHidden'):entry.command}</span>
           {!entry.sensitive&&<>
-            <button className="small-button" disabled={disabled} onClick={()=>{setEditLine(entry.lineIndex);update(entry.expression);edit(entry.command)}}>{uiText('编辑')}</button>
-            <button className="small-button" disabled={disabled} onClick={()=>ws.run(()=>removeEntry(entry.lineIndex))}>{uiText('删除')}</button>
+            <button className="small-button" disabled={disabled} onClick={()=>{setEditLine(entry.lineIndex);update(entry.expression);edit(entry.command)}}>{uiText('ai.edit2')}</button>
+            <button className="small-button" disabled={disabled} onClick={()=>ws.run(()=>removeEntry(entry.lineIndex))}>{uiText('sftp.delete')}</button>
           </>}
         </div>)}
       </div>}
@@ -97,13 +97,13 @@ export function OperationTools({s,ws,mode,disabled,data,run,refresh}:Props){
   }
   const [actions,first,second]=config!
   return <div className="ops-edit">
-    <select aria-label={uiText('操作种类')} value={action} onChange={e=>setAction(e.target.value)}>{actions.map(x=><option key={x} value={x}>{uiLabel(x)}</option>)}</select>
+    <select aria-label={uiText('ops.actionType')} value={action} onChange={e=>setAction(e.target.value)}>{actions.map(x=><option key={x} value={x}>{uiLabel(x)}</option>)}</select>
     <input aria-label={uiLabel(first)} placeholder={uiLabel(first)} maxLength={512} value={a} onChange={e=>edit(e.target.value)}/>
     {second&&<input aria-label={uiLabel(second)} placeholder={uiLabel(second)} maxLength={16} value={b} onChange={e=>change(e.target.value)}/>}
     <button className="small-button" disabled={disabled||!a||Boolean(second&&!b)} onClick={()=>ws.run(()=>{
       const {command,write}=changeCommand(action,a,b,s?.host.port)
       if(write)confirm(uiLabel(action),command,()=>run(command))
       else return run(command)
-    })}>{uiText('检查操作')}</button>
+    })}>{uiText('ops.inspect')}</button>
   </div>
 }

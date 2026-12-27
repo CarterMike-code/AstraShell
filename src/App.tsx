@@ -197,7 +197,7 @@ export function App({ws}:UI) {
         </div>
         <StatusBar ws={ws}/>
       </main>
-      {overlay && <button className="scrim" aria-label={uiText('收起面板')} onClick={() => ws.toggle(ws.narrow && side?'side':'monitor')}/>}
+      {overlay && <button className="scrim" aria-label={uiText('app.collapsePanel')} onClick={() => ws.toggle(ws.narrow && side?'side':'monitor')}/>}
     </div>
     <Dialogs ws={ws}/>
     {ws.challenges[0]&&<ChallengeDialog key={ws.challenges[0].id} ws={ws} request={ws.challenges[0]}/>}

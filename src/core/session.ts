@@ -14,6 +14,7 @@ import { detectZmodemTrigger, highlightTerminalText, updateAltScreenState } from
 import { DemoShell, demoMetric, type DemoFiles } from './demo'
 import { errorMessage, id, paths } from './shared'
 import { parseIpcError, type IpcErrorCode } from './ipc-errors'
+import { OutputCoalescer } from './output-coalesce'
 import type { ConnectionState, Credentials, FileAction, FileText, Host, Listing, Metrics, Preferences, RemoteEntry, TunnelStatus } from './types'
 
 export const font = '"Cascadia Mono", "Cascadia Mono Variable", "JetBrains Mono Variable", "LXGW WenKai", "SFMono-Regular", Consolas, "Liberation Mono", "Sarasa Mono SC", "Microsoft YaHei UI", "PingFang SC", "Noto Sans Mono CJK SC", monospace'
@@ -81,6 +82,11 @@ export class Session {
     this.notify()
   }
   private acknowledgements:(()=>void)[]=[]
+  private readonly coalescer = new OutputCoalescer((text, done) => this.paint(text, done))
+  setVisible(visible: boolean) {
+    this.coalescer.setHidden(!visible)
+    if (visible) this.refreshDisplay()
+  }
   private readonly rules=new OutputRules(text=>{
     const callbacks=this.acknowledgements.splice(0)
     this.terminal.write(text,()=>callbacks.forEach(fn=>fn()))
@@ -145,12 +151,12 @@ export class Session {
     const mac=window.astra?.platform==='darwin' || (!window.astra && /Mac/.test(navigator.platform))
     const modifier=(event:MouseEvent)=>mac ? event.metaKey : event.ctrlKey
     const hint=(label:string)=>{ if(this.terminal.element)this.terminal.element.title=label }
-    const click=mac?uiText('⌘ + 点击'):uiText('Ctrl + 点击')
+    const click=mac?uiText('session.click'):uiText('session.ctrlClick')
     this.terminal.loadAddon(new WebLinksAddon((event,uri)=>{
       if(!modifier(event) || !/^https?:\/\//i.test(uri))return
       if(window.astra)void window.astra.openHttp?.(uri).catch(()=>{})
       else window.open(uri,'_blank','noopener,noreferrer')
-    },{hover:()=>hint(click+uiText('打开网页')),leave:()=>hint('')}))
+    },{hover:()=>hint(click+uiText('session.openWebPage')),leave:()=>hint('')}))
     if (!localShellId) this.terminal.registerLinkProvider({provideLinks:(y,callback)=>{
       const line = this.terminal.buffer.active.getLine(y-1)
       if (!line || this.terminal.buffer.active.type!=='normal') return callback(undefined)
@@ -166,7 +172,7 @@ export class Session {
       }
       callback(locations.map(({path,raw,start,line:row,column})=>({
         text:raw,range:{start:{x:cells[start],y},end:{x:cells[start+raw.length-1],y}},
-        hover:()=>hint(click+uiText('在远程编辑器打开')),leave:()=>hint(''),
+        hover:()=>hint(click+uiText('session.openInRemoteEditor')),leave:()=>hint(''),
         activate:event=>{
           if (modifier(event) && this.state==='connected' && (path.startsWith('/') || this.path!=='.'))
             this.onFileLink?.(paths.join(this.path,path), {line:row,column})
@@ -273,14 +279,14 @@ export class Session {
     this.initialized = true
     if (this.restored) {
       this.state = 'disconnected'
-      this.reason = uiText('已恢复上次会话，请重新连接')
+      this.reason = uiText('error.previousSessionRestoredReconnectToContinue')
       this.notify()
       return
     }
     const credentials = this.credentials ?? {}
     this.credentials = undefined
     if (this.localShellId) {
-      if (!window.astra?.localShellOpen) { this.closed(uiText('本地终端仅在桌面应用中可用')); return }
+      if (!window.astra?.localShellOpen) { this.closed(uiText('workspace.localTerminalIsAvailableInTheDesktop')); return }
       try {
         await window.astra.localShellOpen(this.id, this.localShellId, this.dimensions)
         if(!this.disposed)window.astra.localShellResize?.(this.id,this.dimensions)
@@ -293,7 +299,7 @@ export class Session {
     }
     if (this.shell) this.shell.start(this.terminal.cols, this.terminal.rows)
     else {
-      if (!window.astra) { this.closed(uiText('请在桌面应用中连接真实主机')); return }
+      if (!window.astra) { this.closed(uiText('session.useTheDesktopAppToConnectTo')); return }
       try {
         await window.astra.connect(this.id, this.host, credentials, this.dimensions, this.chain)
         if (this.disposed || this.state === 'disconnected') { window.astra.disconnect(this.id); return }
@@ -403,7 +409,7 @@ export class Session {
     return this.go(path)
   }
   async change(action: FileAction) {
-    if (this.state !== 'connected') throw new Error(uiText('会话已结束'))
+    if (this.state !== 'connected') throw new Error(uiText('session.sessionEnded'))
     if (this.demo) this.demo.change(action)
     else await window.astra!.change(this.id, action)
     await this.refresh()
@@ -429,6 +435,9 @@ export class Session {
       }
     }
     this.onActivity?.()
+    this.coalescer.push(text, ack)
+  }
+  private paint(text: string, ack?: () => void) {
     if (!this.rules.active && !this.highlightKeywords && !this.recording) {
       this.terminal.write(text, ack)
       return
@@ -449,16 +458,16 @@ export class Session {
     return { sessionId: this.id, lines, text: lines.join('\n') }
   }
   sendRaw(text: string, appendEnter = true) {
-    if (this.disposed || this.state !== 'connected') throw new Error(uiText('会话未连接'))
+    if (this.disposed || this.state !== 'connected') throw new Error(uiText('ops.sessionDisconnected'))
     const payload = appendEnter ? text + '\r' : text
     if (this.localShellId) window.astra?.localShellInput?.(this.id, payload)
     else if (this.shell) this.shell.input(payload)
     else window.astra?.input(this.id, payload)
   }
   async execCommand(command: string, timeoutMs = 30000): Promise<{ stdout: string; stderr: string; exitCode: number | null; durationMs: number }> {
-    if (this.disposed || this.state !== 'connected') throw new Error(uiText('会话未连接'))
+    if (this.disposed || this.state !== 'connected') throw new Error(uiText('ops.sessionDisconnected'))
     if (this.shell) return this.shell.exec(command)
-    if (!window.astra) throw new Error(uiText('桌面通道未连接'))
+    if (!window.astra) throw new Error(uiText('session.desktopChannelDisconnected'))
     return window.astra.exec(this.id, command, timeoutMs)
   }
   jumpCommand(direction: -1 | 1) {
@@ -471,7 +480,7 @@ export class Session {
   disconnect() {
     if (this.localShellId) window.astra?.localShellClose?.(this.id)
     else if (!this.demo) window.astra?.disconnect(this.id)
-    this.closed(uiText('连接已断开'))
+    this.closed(uiText('terminal.disconnected'))
   }
   closed(reason: string, hop?: string) {
     if (this.disposed) return
@@ -492,7 +501,7 @@ export class Session {
     this.reconnectingInfo = { attempt, delayMs, hop, reason }
     this.failHop = hop
     this.rules.reset();this.dismissTrigger()
-    this.reason = uiText('连接中断，正在重连（第 ') + attempt + uiText(' 次）')
+    this.reason = uiText('session.connectionLostReconnectingAttempt') + attempt + uiText('session.text')
     this.notify()
   }
   retryNow() {
@@ -517,6 +526,7 @@ export class Session {
     void this.sample()
   }
   dispose() {
+    this.coalescer.dispose()
     this.rules.reset()
     clearTimeout(this.triggerExpiry)
     this.disposed = true

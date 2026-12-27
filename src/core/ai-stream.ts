@@ -6,8 +6,8 @@ type Row = Record<string, unknown>
 const object = (v: unknown): Row => v && typeof v === 'object' && !Array.isArray(v) ? v as Row : {}
 const rows = (v: unknown): Row[] => Array.isArray(v) ? v.map(object) : []
 const str = (v: unknown) => typeof v === 'string' ? v : ''
-const invalid = () => new Error(uiText('模型流格式无效，未执行任何未完成的工具请求'))
-const interrupted = () => new Error(uiText('模型流未正常结束，请检查连接后重试'))
+const invalid = () => new Error(uiText('demo.invalidModelStreamIncompleteToolRequestsWere'))
+const interrupted = () => new Error(uiText('demo.modelStreamEndedUnexpectedlyCheckTheConnection'))
 function decode(value: string): Row {
   try {
     const record = JSON.parse(value)
@@ -52,7 +52,7 @@ async function* messages(res: Response, signal?: AbortSignal) {
       const {done, value} = await reader.read()
       signal?.throwIfAborted()
       bytes += value?.length ?? 0
-      if (bytes > 8 * 1024 * 1024) throw new Error(uiText('模型流超过 8 MB，已中止'))
+      if (bytes > 8 * 1024 * 1024) throw new Error(uiText('demo.modelStreamExceeded8MbStreamStopped'))
       pending += decoder.decode(value, {stream: !done})
       const lines = pending.split(/\r\n|\n|\r(?!$)/)
       pending = lines.pop() ?? ''

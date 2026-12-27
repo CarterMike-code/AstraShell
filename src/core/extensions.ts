@@ -29,21 +29,21 @@ const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype', 'script
 const HEX_COLOR = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i
 
 function assertSafeTree(value: unknown, depth = 0): void {
-  if (depth > 8) throw new Error(uiText('扩展包嵌套层级过深'))
+  if (depth > 8) throw new Error(uiText('ext.extensionNestingIsTooDeep'))
   if (typeof value === 'string') {
     if (/(?:https?:\/\/|javascript:|data:text\/html|<script\b)/i.test(value)) {
-      throw new Error(uiText('声明式扩展包禁止包含外链地址或脚本片段'))
+      throw new Error(uiText('ext.declarativeExtensionsCannotContainExternalLinksO'))
     }
     return
   }
   if (!value || typeof value !== 'object') return
   if (Array.isArray(value)) {
-    if (value.length > 64) throw new Error(uiText('扩展包列表项超过上限'))
+    if (value.length > 64) throw new Error(uiText('ext.tooManyExtensionEntries'))
     for (const item of value) assertSafeTree(item, depth + 1)
     return
   }
   for (const [k, v] of Object.entries(value)) {
-    if (FORBIDDEN_KEYS.has(k.toLowerCase())) throw new Error(uiText('扩展包包含受禁止字段：') + k)
+    if (FORBIDDEN_KEYS.has(k.toLowerCase())) throw new Error(uiText('ext.prohibitedExtensionField') + k)
     assertSafeTree(v, depth + 1)
   }
 }
@@ -51,19 +51,19 @@ function assertSafeTree(value: unknown, depth = 0): void {
 export function validateExtensionPackage(raw: string | ExtensionManifest, token = ''): ExtensionManifest {
   const obj = typeof raw === 'string'
     ? (() => {
-        if (raw.length > 128 * 1024) throw new Error(uiText('扩展包超过 128 KB 限制'))
-        try { return JSON.parse(raw) as unknown } catch { throw new Error(uiText('扩展包不是有效的 JSON')) }
+        if (raw.length > 128 * 1024) throw new Error(uiText('ext.extensionExceeds128Kb'))
+        try { return JSON.parse(raw) as unknown } catch { throw new Error(uiText('ext.extensionIsInvalidJson')) }
       })()
     : raw
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error(uiText('扩展包格式无效'))
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error(uiText('ext.invalidExtensionFormat'))
   assertSafeTree(obj)
 
   const m = obj as Partial<ExtensionManifest>
-  if (!m.id || !/^[a-z0-9][a-z0-9._-]{1,62}$/.test(m.id)) throw new Error(uiText('扩展 ID 格式无效'))
-  if (!m.name || typeof m.name !== 'string' || m.name.trim().length > 80) throw new Error(uiText('扩展名称无效'))
-  if (!m.version || !/^\d+\.\d+\.\d+$/.test(m.version)) throw new Error(uiText('扩展版本号须为 semver（如 1.0.0）'))
-  if (!['theme', 'highlight-pack', 'runbook-skill'].includes(String(m.kind))) throw new Error(uiText('不支持的扩展类型'))
-  if (m.description && redactForChat(m.description, token) !== m.description) throw new Error(uiText('扩展描述包含敏感信息'))
+  if (!m.id || !/^[a-z0-9][a-z0-9._-]{1,62}$/.test(m.id)) throw new Error(uiText('ext.invalidExtensionId'))
+  if (!m.name || typeof m.name !== 'string' || m.name.trim().length > 80) throw new Error(uiText('ext.invalidExtensionName'))
+  if (!m.version || !/^\d+\.\d+\.\d+$/.test(m.version)) throw new Error(uiText('ext.useASemanticVersionEG1'))
+  if (!['theme', 'highlight-pack', 'runbook-skill'].includes(String(m.kind))) throw new Error(uiText('ext.unsupportedExtensionType'))
+  if (m.description && redactForChat(m.description, token) !== m.description) throw new Error(uiText('ext.extensionDescriptionContainsSensitiveData'))
 
   const base: ExtensionManifest = {
     id: m.id,
@@ -77,15 +77,15 @@ export function validateExtensionPackage(raw: string | ExtensionManifest, token 
   if (base.kind === 'theme') {
     const t = m.theme
     if (!t || !HEX_COLOR.test(t.background) || !HEX_COLOR.test(t.foreground) || !HEX_COLOR.test(t.cursor) || !HEX_COLOR.test(t.selectionBackground)) {
-      throw new Error(uiText('主题扩展配色必须为合法十六进制颜色'))
+      throw new Error(uiText('ext.useValidHexColorsInThemes'))
     }
     base.theme = { background: t.background, foreground: t.foreground, cursor: t.cursor, selectionBackground: t.selectionBackground }
   } else if (base.kind === 'highlight-pack') {
-    if (!Array.isArray(m.rules) || !m.rules.length || m.rules.length > 16) throw new Error(uiText('高亮规则包须含 1 到 16 条规则'))
+    if (!Array.isArray(m.rules) || !m.rules.length || m.rules.length > 16) throw new Error(uiText('ext.highlightPacksRequire116Rules'))
     for (const rule of m.rules) compileRule(rule, token)
     base.rules = m.rules.map(r => ({ ...r }))
   } else if (base.kind === 'runbook-skill') {
-    if (!m.runbook) throw new Error(uiText('Skill 扩展包缺少 runbook 定义'))
+    if (!m.runbook) throw new Error(uiText('ext.skillPackIsMissingARunbook'))
     base.runbook = validateRunbook(m.runbook, token)
   }
   return base
@@ -95,7 +95,7 @@ export class ExtensionRegistry {
   private map = new Map<string, ExtensionManifest>()
 
   install(raw: string | ExtensionManifest, token = ''): ExtensionManifest {
-    if (this.map.size >= 32) throw new Error(uiText('最多安装 32 个本地扩展包'))
+    if (this.map.size >= 32) throw new Error(uiText('ext.installUpTo32LocalExtensions'))
     const pkg = validateExtensionPackage(raw, token)
     this.map.set(pkg.id, pkg)
     return pkg
