@@ -74,6 +74,36 @@ try {
   const input=name=>page.getByRole('textbox',{name,exact:true})
   await expect(input('一行极速连接')).toBeVisible()
   await expect(page.locator('.terminal-pane')).toHaveCount(0)
+  // Check desktop-only strings against the actual preload, before opening a session.
+  await button('切换语言 (中 / EN)').click()
+  await expect(page.locator('html')).toHaveAttribute('lang','en-US')
+  await button('Settings').click()
+  const settings = page.locator('.settings-dialog')
+  for (const tab of ['Terminal','Security','Shortcuts']) {
+    await settings.getByRole('button',{name:tab,exact:true}).click()
+    if (tab === 'Security') {
+      await expect(settings.locator('.lock-prefs')).toBeVisible()
+      await expect(settings).toContainText('WebDAV')
+    }
+    const text = await settings.evaluate(root => [
+      root.innerText, ...Array.from(root.querySelectorAll('[placeholder],[aria-label]'), el =>
+        [el.getAttribute('placeholder'),el.getAttribute('aria-label')].join(' ')),
+    ].join('\n'))
+    expect(text).not.toMatch(/\p{Script=Han}/u)
+    if(process.env.ASTRA_PREVIEW_DIR) await settings.screenshot({
+      path:join(process.env.ASTRA_PREVIEW_DIR,'desktop-en-'+tab+'.png'),animations:'disabled',
+    })
+  }
+  await settings.getByRole('button',{name:'Done',exact:true}).click()
+  await page.locator('.side-mcp-main').click()
+  const bridge=page.locator('.mcp-dialog')
+  await expect(bridge).toContainText('Local MCP server')
+  await expect(bridge).not.toContainText(/\p{Script=Han}/u)
+  if(process.env.ASTRA_PREVIEW_DIR) await bridge.screenshot({
+    path:join(process.env.ASTRA_PREVIEW_DIR,'desktop-en-bridge.png'),animations:'disabled',
+  })
+  await bridge.getByRole('button',{name:'Done',exact:true}).click()
+  await button('Switch Language (ZH / EN)').click()
   await button('体验本地沙盒').click()
   await expect(output).toContainText('fastfetch')
   const probe=await page.evaluate(async()=>{
@@ -92,7 +122,7 @@ try {
   }
   expect(probe.path).toBe(resolve('scripts/mcp-server.mjs'))
   expect(probe.count).toBe(16)
-  expect((await callTool('status')).version).toBe('0.2.8')
+  expect((await callTool('status')).version).toBe('0.2.9')
   expect(await page.evaluate(()=>[window.astra.platform,typeof window.require,typeof window.process])).toEqual([process.platform,'undefined','undefined'])
   await button('新建连接 · 生产环境').click()
   await input('连接名称').fill('Local Test')

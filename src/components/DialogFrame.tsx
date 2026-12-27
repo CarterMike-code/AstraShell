@@ -1,3 +1,4 @@
+import { uiText } from '../core/ui-text'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
@@ -41,7 +42,7 @@ export function Frame({ws,title,children,icon:Icon,className='',close,hideTitle,
       {!hideTitle && <header className="dialog-header">
         {Icon && <span className="dialog-symbol"><Icon size={19}/></span>}
         <h2>{title}</h2><span className="space"/>
-        <Tool icon={X} label="关闭对话框" onClick={cancel} disabled={busy} size={17}/>
+        <Tool icon={X} label={uiText('关闭对话框')} onClick={cancel} disabled={busy} size={17}/>
       </header>}
       {children}
     </div>

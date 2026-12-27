@@ -1,3 +1,5 @@
+import { groupCaption } from '../core/host-groups'
+import { uiNotice, uiText } from '../core/ui-text'
 import {logFormats,type LogFormat} from '../core/session-log'
 import { LOCALES, normalizeLocale, t } from '../core/i18n'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -16,18 +18,21 @@ import { OSIcon, Tool, type UI } from './common'
 function hostOptions(ws: Workspace, host: Host, anchor: Anchor) {
   const current = ws.sessions.find(s => s.host.id === host.id && s.state === 'connected')
   ws.openMenu(anchor, [
-    {label: current ? '切换到会话' : '连接主机', icon: SquareTerminal, run:() => ws.open(host)},
-    ...(current ? [{label:'在新标签页中打开', icon:Plus, run:() => ws.open(host,true)}] : []),
-    {label:ws.isFavorite(host) ? '取消收藏' : '收藏主机', icon: Star, run:() => ws.favorite(host)},
-    {label:'复制地址', icon: Copy, run:() => ws.copy(target(host))},
-    ...(!host.demo ? [{label:'编辑连接', icon:Pencil, run:() => ws.show({type:'host',host})}] : []),
-    {label:'复制为新连接', icon: Plus, run:() => ws.show({type:'host', host, duplicate:true})},
-    {label:'移除主机', separate:true, danger:true, icon: Trash2, run:() => ws.removeHost(host)},
+    {label: current ? uiText('切换到会话') : uiText('连接主机'), icon: SquareTerminal, run:() => ws.open(host)},
+    ...(current ? [{label:uiText('在新标签页中打开'), icon:Plus, run:() => ws.open(host,true)}] : []),
+    {label:ws.isFavorite(host) ? uiText('取消收藏') : uiText('收藏主机'), icon: Star, run:() => ws.favorite(host)},
+    {label:uiText('复制地址'), icon: Copy, run:() => ws.copy(target(host))},
+    ...(!host.demo ? [{label:uiText('编辑连接'), icon:Pencil, run:() => ws.show({type:'host',host})}] : []),
+    {label:uiText('复制为新连接'), icon: Plus, run:() => ws.show({type:'host', host, duplicate:true})},
+    {label:uiText('移除主机'), separate:true, danger:true, icon: Trash2, run:() => ws.removeHost(host)},
   ])
 }
 function Group({ws, name, hosts, favorite = false, prefix=''}: UI & {name: string; hosts: Host[]; favorite?: boolean;prefix?:string}) {
   const [collapsed, fold] = useState(false)
+  // Match and edit the stored path verbatim. Only the root caption is localized.
   const full=prefix+name
+  const displayName = favorite || prefix ? name : groupCaption(name)
+  const caption = groupCaption(full)
   const own=favorite?hosts:hosts.filter(h=>h.group===full)
   const children=favorite?[]:[...new Set(hosts.filter(h=>h.group.startsWith(full+'/')).map(h=>h.group.slice(full.length+1).split('/')[0]))]
   const onlineCount = hosts.filter(h => ws.sessions.some(s => s.host.id === h.id && s.state === 'connected')).length
@@ -40,17 +45,17 @@ function Group({ws, name, hosts, favorite = false, prefix=''}: UI & {name: strin
       <button aria-expanded={!collapsed} onClick={() => fold(!collapsed)}>
         <ChevronDown size={13} strokeWidth={2.25}/>
         {favorite && <Star size={13} fill="currentColor"/>}
-        <span>{name}</span>
+        <span>{displayName}</span>
         <small>{onlineCount > 0 ? `${onlineCount}/${hosts.length}` : hosts.length}</small>
       </button>
-      {!favorite&&hosts.some(h=>!h.demo)&&<Tool label={'批量编辑 · '+full} className="new-host" icon={Ellipsis} size={15} onClick={e=>{
+      {!favorite&&hosts.some(h=>!h.demo)&&<Tool label={uiText('批量编辑 · ')+caption} className="new-host" icon={Ellipsis} size={15} onClick={e=>{
         const count=hosts.filter(h=>!h.demo).length
         ws.openMenu(below(e.currentTarget),(['group','keepalive','port'] as const).map((field,i)=>{
-          const label=['更换分组','设置心跳秒数','设置连接端口'][i]
-          return {label,run:()=>ws.show({type:'prompt',title:label+' · '+count+' 台（含子组）',initial:'',placeholder:'仅影响后续新连接',confirm:'应用到 '+count+' 台',action:value=>ws.batchHosts(hosts,field,value)})}
+          const label=[uiText('更换分组'),uiText('设置心跳秒数'),uiText('设置连接端口')][i]
+          return {label,run:()=>ws.show({type:'prompt',title:label+' · '+count+uiText(' 台（含子组）'),initial:'',placeholder:uiText('仅影响后续新连接'),confirm:uiText('应用到 ')+count+uiText(' 台'),action:value=>ws.batchHosts(hosts,field,value)})}
         }))
       }}/>}
-      {!favorite && <Tool className="new-host" label={'新建连接 · ' + full} size={16} icon={Plus} onClick={() => ws.show({type:'host', group:full})} />}
+      {!favorite && <Tool className="new-host" label={uiText('新建连接 · ') + caption} size={16} icon={Plus} onClick={() => ws.show({type:'host', group:full})} />}
     </div>
     <div className="group-grid" inert={collapsed}><div>
       {children.map(child=><Group key={'group:'+child} ws={ws} prefix={full+'/'} name={child} hosts={hosts.filter(h=>h.group===full+'/'+child||h.group.startsWith(full+'/'+child+'/'))}/>)}
@@ -63,9 +68,9 @@ function Group({ws, name, hosts, favorite = false, prefix=''}: UI & {name: strin
           <button className="host-main" onClick={() => ws.open(host)} aria-current={active || undefined}>
             <OSIcon kind={host.os} size={20} />
             <span className="host-description"><strong>{host.name}{host.production&&<em className="prod-tag">{t(ws.prefs.locale,'sidebar.prodTag')}</em>}</strong><small title={host.tags?.join(" · ")}>{host.demo && (ws.prefs.locale==='en-US'?'Demo · ':'示例 · ')}{host.address}{host.port !== 22 ? ':' + host.port : ''}</small></span>
-            <span className={'led ' + (session?.state ?? '')} aria-label={session?.state==='connected'?'已连接':session?'连接中':'未连接'} />
+            <span className={'led ' + (session?.state ?? '')} aria-label={session?.state==='connected'?uiText('已连接'):session?uiText('连接中'):uiText('未连接')} />
           </button>
-          <Tool className="host-more" label={'管理 ' + host.name} icon={Ellipsis} onClick={e => hostOptions(ws,host,below(e.currentTarget))} />
+          <Tool className="host-more" label={uiText('管理 ') + host.name} icon={Ellipsis} onClick={e => hostOptions(ws,host,below(e.currentTarget))} />
         </div>
       })}
     </div></div>
@@ -248,20 +253,19 @@ export function Sidebar({ws, dark}: UI & {dark:boolean}) {
         <Search size={16}/><span>{t(loc,'sidebar.search')}</span><kbd>{mod}K</kbd>
       </button>
     </div>
-    <nav className="host-list" aria-label="主机分组">
+    <nav className="host-list" aria-label={uiText('主机分组')}>
       {favorite.length > 0 && <Group ws={ws} hosts={favorite} name={t(loc,'sidebar.favorites')} favorite/>}
       {groups.map(name => {
-        const displayName = loc === 'en-US' ? ({ '我的主机': 'My Hosts', '生产环境': 'Production', '开发环境': 'Development', '个人设备': 'Personal', '默认': 'Default' }[name] ?? name) : name
-        return <Group key={name} ws={ws} hosts={hosts.filter(h => h.group === name||h.group.startsWith(name+"/"))} name={displayName}/>
+        return <Group key={name} ws={ws} hosts={hosts.filter(h => h.group === name||h.group.startsWith(name+"/"))} name={name}/>
       })}
       {!hosts.length && <section className="group">
         <div className="group-title">
           <span className="empty-group-name">{t(loc,'sidebar.myHosts')}</span>
-          <Tool className="new-host" label="新建连接 · 我的主机" size={16} icon={Plus} onClick={() => ws.show({type:'host'})}/>
+          <Tool className="new-host" label={uiText('新建连接 · 我的主机')} size={16} icon={Plus} onClick={() => ws.show({type:'host'})}/>
         </div>
         <div className="no-hosts">{t(loc,'sidebar.noHosts')}</div>
       </section>}
-      {showQuickGuide && <div className="side-quick-guide" aria-label="快捷入口">
+      {showQuickGuide && <div className="side-quick-guide" aria-label={uiText('快捷入口')}>
         <button type="button" className="side-guide-btn" onClick={() => ws.show({ type: 'import-hosts' })}>
           <Import size={13} />
           <span>{t(loc, 'sidebar.importSshConfig')}</span>
@@ -306,18 +310,18 @@ export function Sidebar({ws, dark}: UI & {dark:boolean}) {
 }
 function sessionOptions(ws: Workspace, session: Session, point: Anchor) {
   ws.openMenu(point, [
-    {label:'新建相同会话', icon:Plus, run:() => ws.open(session.host,true)},
-    {label:session.pinned?'取消固定':'固定标签',icon:Pin,run:()=>ws.togglePin(session)},
-    {label:'重命名标签',icon:Pencil,run:()=>ws.show({type:'prompt',title:'重命名标签',initial:session.label,placeholder:'标签名称',confirm:'应用',action:value=>{session.tabName=value.slice(0,40);ws.update()}})},
-    {label:'标签颜色',run:()=>ws.openMenu(point, [['无',''],['蓝色','#5296e5'],['绿色','#44ab78'],['橙色','#d88438'],['紫色','#a378cd']].map(([label,color])=>({label,active:session.tabColor===color,run:()=>{session.tabColor=color;ws.update()}})))},
-    {label:'关闭右侧标签',run:()=>ws.closeOthers(session,true)},
-    {label:'关闭其他标签',run:()=>ws.closeOthers(session)},
-    {label:'复制连接信息', icon:Copy, run:() => ws.copy(session.host.user+'@'+target(session.host))},
-    {label:'清空终端', icon:SquareTerminal, run:() => session.terminal.clear()},
+    {label:uiText('新建相同会话'), icon:Plus, run:() => ws.open(session.host,true)},
+    {label:session.pinned?uiText('取消固定'):uiText('固定标签'),icon:Pin,run:()=>ws.togglePin(session)},
+    {label:uiText('重命名标签'),icon:Pencil,run:()=>ws.show({type:'prompt',title:uiText('重命名标签'),initial:session.label,placeholder:uiText('标签名称'),confirm:uiText('应用'),action:value=>{session.tabName=value.slice(0,40);ws.update()}})},
+    {label:uiText('标签颜色'),run:()=>ws.openMenu(point, [[uiText('无'),''],[uiText('蓝色'),'#5296e5'],[uiText('绿色'),'#44ab78'],[uiText('橙色'),'#d88438'],[uiText('紫色'),'#a378cd']].map(([label,color])=>({label,active:session.tabColor===color,run:()=>{session.tabColor=color;ws.update()}})))},
+    {label:uiText('关闭右侧标签'),run:()=>ws.closeOthers(session,true)},
+    {label:uiText('关闭其他标签'),run:()=>ws.closeOthers(session)},
+    {label:uiText('复制连接信息'), icon:Copy, run:() => ws.copy(session.host.user+'@'+target(session.host))},
+    {label:uiText('清空终端'), icon:SquareTerminal, run:() => session.terminal.clear()},
     session.state === 'disconnected'
-      ? {label:'重新连接', icon: RefreshCw, run:() => ws.reconnect(session)}
-      : {label:'断开连接', icon:Unplug, separate:true, run:() => session.disconnect()},
-    {label:'关闭标签页', icon: X, danger:true, run:() => ws.askClose(session)},
+      ? {label:uiText('重新连接'), icon: RefreshCw, run:() => ws.reconnect(session)}
+      : {label:uiText('断开连接'), icon:Unplug, separate:true, run:() => session.disconnect()},
+    {label:uiText('关闭标签页'), icon: X, danger:true, run:() => ws.askClose(session)},
   ])
 }
 function Tabs({ws}: UI) {
@@ -327,7 +331,7 @@ function Tabs({ws}: UI) {
     ref.current?.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest',inline:'nearest',behavior:ws.prefs.reducedMotion?'instant':'smooth'})
   },[ws,ws.activeId,ws.screen])
   return <div className="tab-scroll" ref={ref} onWheel={e => { if (e.deltaY) e.currentTarget.scrollLeft += e.deltaY }}>
-    <div className="tabs" role="tablist" aria-label="终端会话">
+    <div className="tabs" role="tablist" aria-label={uiText('终端会话')}>
       {ws.sessions.map(s => <div className={'tab' + (s.host.production?' production-tab':'') + (ws.activeId === s.id?' active':'') + (ws.panes.includes(s.id)?' paired':'') + (ws.batchSelected.has(s.id)?' batch-selected':'')}
         key={s.id} draggable
         onDragStart={e => {drag.current = s;e.dataTransfer.setData('application/x-astra-tab',s.id)}} onDragEnd={() => {drag.current = null}}
@@ -347,21 +351,21 @@ function Tabs({ws}: UI) {
             if (e.ctrlKey || e.metaKey || e.shiftKey) { ws.toggleBatchSelect(s.id, e.shiftKey); return }
             ws.activate(s)
           }}>
-           {s.pinned&&<Pin size={12} aria-label="已固定"/>}{s.tabColor&&<i className="tab-color" style={{background:s.tabColor}}/>}
-          <span className={'led ' + s.state+(s.unread?' unread':'')} aria-label={s.unread?'有新输出':undefined}/><span>{s.label}{s.host.production&&<em className="prod-tag">生产</em>}</span>
+           {s.pinned&&<Pin size={12} aria-label={uiText('已固定')}/>}{s.tabColor&&<i className="tab-color" style={{background:s.tabColor}}/>}
+          <span className={'led ' + s.state+(s.unread?' unread':'')} aria-label={s.unread?uiText('有新输出'):undefined}/><span>{s.label}{s.host.production&&<em className="prod-tag">{uiText('生产')}</em>}</span>
         </button>
-        <Tool label={'关闭 ' + s.label} icon={X} size={14} onClick={() => ws.askClose(s)} />
+        <Tool label={uiText('关闭 ') + s.label} icon={X} size={14} onClick={() => ws.askClose(s)} />
       </div>)}
     </div>
-    <Tool className="new-tab" label="新建会话" shortcut={appMod+'T'} icon={Plus} size={16} onClick={() => ws.show({type:'palette'})}/>
-    {window.astra?.localShellOpen && <Tool className="new-tab" label="本地终端" icon={Terminal} size={15} onClick={async e => {
+    <Tool className="new-tab" label={uiText('新建会话')} shortcut={appMod+'T'} icon={Plus} size={16} onClick={() => ws.show({type:'palette'})}/>
+    {window.astra?.localShellOpen && <Tool className="new-tab" label={uiText('本地终端')} icon={Terminal} size={15} onClick={async e => {
       const target = e.currentTarget
       const shells = await window.astra?.localShells?.().catch(() => []) ?? []
       if (shells.length <= 1) { void ws.openLocalShell(shells[0]?.id, shells[0]?.name); return }
       ws.openMenu(below(target), shells.map(sh => ({
-        label: sh.name,
+        label: uiNotice(sh.name),
         icon: Terminal,
-        run: () => void ws.openLocalShell(sh.id, sh.name),
+        run: () => void ws.openLocalShell(sh.id, uiNotice(sh.name)),
       })))
     }}/>}
   </div>
@@ -377,13 +381,13 @@ export function TopBar({ws}: UI) {
       <Tool icon={Search} label={t(loc,'topbar.searchTerminal')} shortcut={appMod+'F'} active={!!ws.searchSession} disabled={!ws.active} onClick={() => ws.toggleSearch()} />
       {!ws.mobile && <Tool icon={Columns2} label={ws.split ? t(loc,'topbar.endSplit') : t(loc,'topbar.split')} shortcut={mod+'⇧ D'} active={ws.split} disabled={!ws.active} onClick={() => ws.toggleSplit()} />}
       {!ws.mobile && <Tool icon={Grid2x2} label={t(loc,'topbar.splitLayout')} active={ws.split && ws.splitLayout !== 'horizontal'} disabled={!ws.active} onClick={e => ws.openMenu(below(e.currentTarget, true), [
-        { label: '左右分屏', icon: Columns2, active: ws.splitLayout === 'horizontal', run: () => ws.setSplitLayout('horizontal') },
-        { label: '上下分屏', icon: Rows2, active: ws.splitLayout === 'vertical', run: () => ws.setSplitLayout('vertical') },
-        { label: '四宫格分屏 (2×2)', icon: Grid2x2, active: ws.splitLayout === 'grid', run: () => ws.setSplitLayout('grid') },
-        {label:'当前格向右拆分',icon:Columns2,separate:true,run:()=>ws.splitPane(ws.activeId,'horizontal')},
-        {label:'当前格向下拆分',icon:Rows2,run:()=>ws.splitPane(ws.activeId,'vertical')},
-        ...(ws.split?[{label:ws.broadcastInput?'停止键盘广播':'广播到可见分屏',run:()=>ws.broadcastInput?ws.toggleBroadcast():ws.broadcastPanes()}]:[]),
-        ...(ws.split ? [{ label: '结束分屏', icon: X, separate: true, run: () => ws.setSplitLayout('none') }] : []),
+        { label: uiText('左右分屏'), icon: Columns2, active: ws.splitLayout === 'horizontal', run: () => ws.setSplitLayout('horizontal') },
+        { label: uiText('上下分屏'), icon: Rows2, active: ws.splitLayout === 'vertical', run: () => ws.setSplitLayout('vertical') },
+        { label: uiText('四宫格分屏 (2×2)'), icon: Grid2x2, active: ws.splitLayout === 'grid', run: () => ws.setSplitLayout('grid') },
+        {label:uiText('当前格向右拆分'),icon:Columns2,separate:true,run:()=>ws.splitPane(ws.activeId,'horizontal')},
+        {label:uiText('当前格向下拆分'),icon:Rows2,run:()=>ws.splitPane(ws.activeId,'vertical')},
+        ...(ws.split?[{label:ws.broadcastInput?uiText('停止键盘广播'):uiText('广播到可见分屏'),run:()=>ws.broadcastInput?ws.toggleBroadcast():ws.broadcastPanes()}]:[]),
+        ...(ws.split ? [{ label: uiText('结束分屏'), icon: X, separate: true, run: () => ws.setSplitLayout('none') }] : []),
       ])} />}
       {!ws.mobile && <Tool icon={ws.focused ? Minimize : Maximize} label={ws.focused ? t(loc,'topbar.exitFocus') : t(loc,'topbar.focus')} active={ws.focused} onClick={() => ws.toggle('focused')} />}
       <span className="divider"/>
@@ -396,9 +400,9 @@ export function TopBar({ws}: UI) {
       <Tool className="layout-toggle layout-right" icon={PanelRight} label={ws.monitor && !ws.focused?t(loc,'topbar.hideMonitor'):t(loc,'topbar.showMonitor')} active={ws.monitor && !ws.focused} onClick={() => ws.toggle('monitor')} />
     </div>
     {controls && <div className="window-actions">
-      <Tool icon={Minus} label="最小化" size={15} onClick={() => window.astra!.control('minimize')}/>
-      <Tool icon={ws.maximized?Copy:Square} label={ws.maximized?'还原':'最大化'} size={13} onClick={() => window.astra!.control('maximize')}/>
-      <Tool icon={X} label="关闭窗口" size={16} onClick={() => window.astra!.control('close')}/>
+      <Tool icon={Minus} label={uiText('最小化')} size={15} onClick={() => window.astra!.control('minimize')}/>
+      <Tool icon={ws.maximized?Copy:Square} label={ws.maximized?uiText('还原'):uiText('最大化')} size={13} onClick={() => window.astra!.control('maximize')}/>
+      <Tool icon={X} label={uiText('关闭窗口')} size={16} onClick={() => window.astra!.control('close')}/>
     </div>}
   </header>
 }
@@ -410,7 +414,7 @@ function Timer({session}: {session: Session}) {
     const timer = setInterval(update, 1000)
     return () => clearInterval(timer)
   },[session])
-  return <span className="timer" data-tip="连接时长">{duration(Math.max(0, seconds))}</span>
+  return <span className="timer" data-tip={uiText('连接时长')}>{duration(Math.max(0, seconds))}</span>
 }
 export function StatusBar({ws}: UI) {
   const s = ws.active
@@ -422,30 +426,30 @@ export function StatusBar({ws}: UI) {
         {connected ? <ShieldCheck size={14}/> : <Power size={13}/>}
         {connected ? 'SSH' : s.state === 'connecting' ? t(loc,'status.connecting') : t(loc,'status.disconnected')}
       </button>
-      <button className="endpoint" data-tip="复制连接信息" onClick={() => ws.copy(s.host.user+'@'+target(s.host))}>{s.host.user}@{s.host.address}:{s.host.port}</button>
-      {connected && s.latest && ws.prefs.monitorSeconds > 0 && !s.monitorError && <span className="latency" data-tip="SSH 通道响应时间"><Signal size={14}/>{s.latest.latency} ms</span>}
+      <button className="endpoint" data-tip={uiText('复制连接信息')} onClick={() => ws.copy(s.host.user+'@'+target(s.host))}>{s.host.user}@{s.host.address}:{s.host.port}</button>
+      {connected && s.latest && ws.prefs.monitorSeconds > 0 && !s.monitorError && <span className="latency" data-tip={uiText('SSH 通道响应时间')}><Signal size={14}/>{s.latest.latency} ms</span>}
       {connected && <Timer session={s}/>}
     </> : <span><CircleDot size={12}/>{t(loc,'statusbar.disconnected')}</span>}
     <span className="space"/>
-    {connected && s && <button className={'rec-pill' + (s.recording||s.diskLog ? ' on' : '')} disabled={s.logBusy} data-tip={s.diskLog?'正在持续写盘，点击停止':s.recording ? '正在录制日志，点击停止或导出' : '开始录制会话日志'} onClick={e => ws.openMenu(below(e.currentTarget, true), [
+    {connected && s && <button className={'rec-pill' + (s.recording||s.diskLog ? ' on' : '')} disabled={s.logBusy} data-tip={s.diskLog?uiText('正在持续写盘，点击停止'):s.recording ? uiText('正在录制日志，点击停止或导出') : uiText('开始录制会话日志')} onClick={e => ws.openMenu(below(e.currentTarget, true), [
       ...(!s.demo&&window.astra?.startLog?s.diskLog?
-        [{label:'停止写盘 · .'+s.diskLog,run:()=>ws.run(()=>ws.diskRecord(s))}]:
-        (Object.keys(logFormats) as LogFormat[]).map(format=>({label:'持续写入 '+logFormats[format]+' (.'+format+')',run:()=>ws.run(()=>ws.diskRecord(s,format))})):[]),
-      { separate:!!window.astra?.startLog&&!s.demo, label: s.recording ? '暂停内存录制' : '开始内存录制', run: () => { const on = s.toggleRecording(); ws.notify(on ? '已开始录制会话日志' : '已暂停录制日志', 'info') } },
-      { label: '导出会话日志 (.log)', run: () => ws.run(() => ws.saveSessionLog(s)) },
-      ...(s.logLength > 0 ? [{ label: '清空已录缓存', separate: true, run: () => { s.clearLog(); ws.notify('已清空录制缓存', 'info') } }] : []),
+        [{label:uiText('停止写盘 · .')+s.diskLog,run:()=>ws.run(()=>ws.diskRecord(s))}]:
+        (Object.keys(logFormats) as LogFormat[]).map(format=>({label:uiText('持续写入 ')+logFormats[format]+' (.'+format+')',run:()=>ws.run(()=>ws.diskRecord(s,format))})):[]),
+      { separate:!!window.astra?.startLog&&!s.demo, label: s.recording ? uiText('暂停内存录制') : uiText('开始内存录制'), run: () => { const on = s.toggleRecording(); ws.notify(on ? uiText('已开始录制会话日志') : uiText('已暂停录制日志'), 'info') } },
+      { label: uiText('导出会话日志 (.log)'), run: () => ws.run(() => ws.saveSessionLog(s)) },
+      ...(s.logLength > 0 ? [{ label: uiText('清空已录缓存'), separate: true, run: () => { s.clearLog(); ws.notify(uiText('已清空录制缓存'), 'info') } }] : []),
     ])}><span className="rec-dot"/>{s.diskLog?t(loc,'statusbar.diskLog'):s.recording ? t(loc,'statusbar.recording') : t(loc,'statusbar.log')}</button>}
     {s?.demo && <button className="demo-badge" onClick={() => ws.show({type:'demo'})}><FlaskConical size={13}/>{t(loc,'statusbar.demo')}</button>}
-    {ws.inProgress > 0 && <button onClick={() => ws.switchDrawer('transfers')}><Activity size={14}/>{ws.inProgress} 项传输</button>}
+    {ws.inProgress > 0 && <button onClick={() => ws.switchDrawer('transfers')}><Activity size={14}/>{ws.inProgress} {uiText('项传输')}</button>}
     {s && <>
-      <span className="size-info" data-tip="终端列数与行数">{s.terminal.cols} × {s.terminal.rows}</span>
+      <span className="size-info" data-tip={uiText('终端列数与行数')}>{s.terminal.cols} × {s.terminal.rows}</span>
       <span className="encoding">{s.host.encoding ? s.host.encoding.toUpperCase() : 'UTF-8'}</span>
       <button className="font-size" onClick={e => ws.openMenu(below(e.currentTarget,true),[
-        {label:'放大字号',icon:ZoomIn, shortcut:mod+'+',disabled:fontSize>=24,run:() => ws.preference('fontSize',fontSize+1)},
-        {label:'缩小字号',icon:ZoomOut, shortcut:mod+'−',disabled:fontSize<=11,run:() => ws.preference('fontSize',fontSize-1)},
-        {label:'默认字号',icon:Check,disabled:fontSize===14,run:() => ws.preference('fontSize',14)},
-        {label:'终端设置',icon:Settings2,separate:true,run:() => ws.show({type:'settings',page:'terminal'})},
-        {label:'专注模式',icon:Fullscreen,active:ws.focused,run:() => ws.toggle('focused')},
+        {label:uiText('放大字号'),icon:ZoomIn, shortcut:mod+'+',disabled:fontSize>=24,run:() => ws.preference('fontSize',fontSize+1)},
+        {label:uiText('缩小字号'),icon:ZoomOut, shortcut:mod+'−',disabled:fontSize<=11,run:() => ws.preference('fontSize',fontSize-1)},
+        {label:uiText('默认字号'),icon:Check,disabled:fontSize===14,run:() => ws.preference('fontSize',14)},
+        {label:uiText('终端设置'),icon:Settings2,separate:true,run:() => ws.show({type:'settings',page:'terminal'})},
+        {label:uiText('专注模式'),icon:Fullscreen,active:ws.focused,run:() => ws.toggle('focused')},
       ])}>{fontSize}px<ChevronDown size={11}/></button>
     </>}
   </footer>

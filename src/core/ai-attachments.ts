@@ -1,3 +1,4 @@
+import { uiText } from './ui-text'
 import type { LlmAttachment } from './llm-types'
 import { redactForChat, sensitiveFile } from './privacy'
 import { id } from './shared'
@@ -20,13 +21,13 @@ export function prepareImageAttachment(input: {
   dataUrl: string
 }): LlmAttachment {
   const name = input.name.trim() || 'image.png'
-  if (sensitiveFile(name)) throw new Error('拒绝附加敏感文件名：' + name)
-  if (!ALLOWED_IMAGE_TYPES.has(input.mimeType)) throw new Error('仅支持 PNG / JPEG / WebP 图片附件')
+  if (sensitiveFile(name)) throw new Error(uiText('拒绝附加敏感文件名：') + name)
+  if (!ALLOWED_IMAGE_TYPES.has(input.mimeType)) throw new Error(uiText('仅支持 PNG / JPEG / WebP 图片附件'))
   if (!Number.isFinite(input.size) || input.size <= 0 || input.size > MAX_IMAGE_ATTACHMENT_BYTES) {
-    throw new Error('图片附件请控制在 2 MB 以内')
+    throw new Error(uiText('图片附件请控制在 2 MB 以内'))
   }
   const parsed = parseImageDataUrl(input.dataUrl)
-  if (!parsed || parsed.mimeType !== input.mimeType) throw new Error('图片数据格式无效')
+  if (!parsed || parsed.mimeType !== input.mimeType) throw new Error(uiText('图片数据格式无效'))
   return {
     id: id(),
     kind: 'image',
@@ -44,11 +45,11 @@ export function prepareTextAttachment(input: {
   text: string
 }, secretToken = ''): LlmAttachment {
   const name = input.name.trim() || 'snippet.log'
-  if (sensitiveFile(name)) throw new Error('拒绝附加可能包含凭据的敏感文件：' + name)
+  if (sensitiveFile(name)) throw new Error(uiText('拒绝附加可能包含凭据的敏感文件：') + name)
   if (!Number.isFinite(input.size) || input.size < 0 || input.size > MAX_TEXT_ATTACHMENT_BYTES) {
-    throw new Error('文本/日志附件请控制在 64 KB 以内')
+    throw new Error(uiText('文本/日志附件请控制在 64 KB 以内'))
   }
-  if (input.text.includes('\0')) throw new Error('暂不支持二进制文件作为文本附件')
+  if (input.text.includes('\0')) throw new Error(uiText('暂不支持二进制文件作为文本附件'))
   const redacted = redactForChat(input.text, secretToken).slice(0, MAX_TEXT_ATTACHMENT_BYTES)
   return {
     id: id(),

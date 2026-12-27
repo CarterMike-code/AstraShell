@@ -1,3 +1,4 @@
+import { uiText } from '../core/ui-text'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileCode, Save, Search, X, Copy } from 'lucide-react'
 import { Compartment, EditorState } from '@codemirror/state'
@@ -114,7 +115,7 @@ export function Editor({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'editor'}>}) {
 
   const reloadEncoding = async (next: TextEncoding) => {
     if (next === encoding || busy) return
-    if (dirty) { fail('请先保存或放弃修改后再切换文件编码'); return }
+    if (dirty) { fail(uiText('请先保存或放弃修改后再切换文件编码')); return }
     saving(true); fail('')
     try {
       const fresh = await session.read(path, next)
@@ -133,7 +134,7 @@ export function Editor({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'editor'}>}) {
     saving(true)
     try {
       await session.change({op:'write',path,text:crlf ? text.replace(/\r?\n/g,'\r\n') : text, revision:docSource.revision})
-      ws.dismiss(); ws.notify(encoding === 'utf-8' ? '文件已保存' : '文件已按 UTF-8 保存')
+      ws.dismiss(); ws.notify(encoding === 'utf-8' ? uiText('文件已保存') : uiText('文件已按 UTF-8 保存'))
     } catch(e) { fail(errorMessage(e)); saving(false) }
   }
   const saveRef = useRef(save)
@@ -163,7 +164,7 @@ export function Editor({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'editor'}>}) {
           ...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, indentWithTab,
         ]),
         EditorView.updateListener.of(update => { if (update.docChanged) setText(update.state.doc.toString()) }),
-        EditorView.contentAttributes.of({ 'aria-label': '文件内容' }),
+        EditorView.contentAttributes.of({ 'aria-label': uiText('文件内容') }),
         EditorView.lineWrapping,
       ],
     })
@@ -192,29 +193,29 @@ export function Editor({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'editor'}>}) {
     if (v) { openSearchPanel(v); const input = v.dom.querySelector<HTMLInputElement>('.cm-search input[name=search]'); input?.focus() }
   }
   const lineCount = useMemo(() => n, [n])
-  return <Frame ws={ws} title={'编辑 '+paths.basename(path)} hideTitle className="editor" close={close} busy={busy}>
+  return <Frame ws={ws} title={uiText('编辑 ')+paths.basename(path)} hideTitle className="editor" close={close} busy={busy}>
     <header className="dialog-header">
       <FileCode size={19}/><div><h2>{paths.basename(path)}{dirty?' •':''}</h2><small>{session.host.name} · {path}</small></div><span className="space"/>
-      <Tool icon={Search} label="查找与替换" shortcut={mod+'F'} onClick={replaceAll}/>
-      <Tool icon={Copy} label="复制全文" onClick={() => void ws.copy(text)}/>
-      <Tool icon={X} label="关闭编辑器" onClick={close} disabled={busy}/>
+      <Tool icon={Search} label={uiText('查找与替换')} shortcut={mod+'F'} onClick={replaceAll}/>
+      <Tool icon={Copy} label={uiText('复制全文')} onClick={() => void ws.copy(text)}/>
+      <Tool icon={X} label={uiText('关闭编辑器')} onClick={close} disabled={busy}/>
     </header>
     <div className="edit-area">
-      <div ref={host} className="cm-host" aria-label="文件内容"/>
+      <div ref={host} className="cm-host" aria-label={uiText('文件内容')}/>
     </div>
     <FormError message={error}/>
     <footer className="dialog-actions">
       {warn ? <>
-        <span>放弃未保存的更改？</span><span className="space"/>
-        <button className="secondary" onClick={() => confirm(false)}>继续编辑</button>
-        <button className="destructive" onClick={() => ws.dismiss()}>放弃更改</button>
+        <span>{uiText('放弃未保存的更改？')}</span><span className="space"/>
+        <button className="secondary" onClick={() => confirm(false)}>{uiText('继续编辑')}</button>
+        <button className="destructive" onClick={() => ws.dismiss()}>{uiText('放弃更改')}</button>
       </> : <>
-        <small>{lineCount} 行 · {encoding.toUpperCase()} · {crlf?'CRLF':'LF'} · 支持语法高亮、折叠与 Ctrl+F/H 查找替换</small>
-        <select aria-label="文件编码" value={encoding} disabled={busy || Boolean(session.demo)} onChange={e => void reloadEncoding(e.target.value as TextEncoding)}>
+        <small>{lineCount} {uiText('行 ·')} {encoding.toUpperCase()} · {crlf?'CRLF':'LF'} {uiText('· 支持语法高亮、折叠与 Ctrl+F/H 查找替换')}</small>
+        <select aria-label={uiText('文件编码')} value={encoding} disabled={busy || Boolean(session.demo)} onChange={e => void reloadEncoding(e.target.value as TextEncoding)}>
           {TEXT_ENCODINGS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select><span className="space"/>
-        <button className="secondary" disabled={busy} onClick={close}>关闭</button>
-        <button className="primary" disabled={!dirty || busy} onClick={() => void save()}>{busy?<Spinner/>:<Save size={15}/>}保存</button>
+        <button className="secondary" disabled={busy} onClick={close}>{uiText('关闭')}</button>
+        <button className="primary" disabled={!dirty || busy} onClick={() => void save()}>{busy?<Spinner/>:<Save size={15}/>}{uiText('保存')}</button>
       </>}
     </footer>
   </Frame>

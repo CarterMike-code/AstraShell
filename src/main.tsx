@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
-import { Workspace } from './core/workspace'
+import { Workspace, restoreLockLocale } from './core/workspace'
 import '@xterm/xterm/css/xterm.css'
 import '@fontsource-variable/cascadia-mono/index.css'
 import './styles/tokens.css'
@@ -29,7 +29,8 @@ let current:LockState|undefined
 const render=(state?:LockState)=>{
   current=state
   if(!state?.locked)ws??=new Workspace()
-  else ws?.stopChat()
+  else if (ws) ws.stopChat()
+  else restoreLockLocale()
   root.render(<>
     <div className="desk-surface" inert={!!state?.locked} hidden={!!state?.locked}>
       {ws&&<App ws={ws}/>}

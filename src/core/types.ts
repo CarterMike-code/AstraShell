@@ -309,6 +309,7 @@ export interface DesktopAPI {
   stopWatch?(id:string):Promise<void>
   runSyncDir?(sessionId: string, ticket: string, watch?: boolean, confirmDelete?: boolean): Promise<{ uploaded: number; downloaded: number; skipped: number; deleted?: number }>
   newWindow?(): Promise<number>
+  setLocale?(locale: import('./i18n').Locale): Promise<void>
   setMinimizeToTray?(enabled: boolean): Promise<boolean>
   setQuakeHotkey?(enabled: boolean): Promise<boolean>
   pauseTransfer(id: string, paused: boolean): void

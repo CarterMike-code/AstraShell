@@ -446,7 +446,7 @@ const EN: Record<MessageKey, string> = {
   'sidebar.shortcuts': 'Keyboard Shortcuts',
   'sidebar.toLight': 'Switch to Light',
   'sidebar.toDark': 'Switch to Dark',
-  'sidebar.switchLang': 'Switch Language (中 / EN)',
+  'sidebar.switchLang': 'Switch Language (ZH / EN)',
   'sidebar.prodTag': 'PROD',
   'sidebar.importSshConfig': 'Import ~/.ssh/config',
   'sidebar.newGroup': 'New Host Group',

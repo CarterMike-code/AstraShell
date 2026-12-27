@@ -1,3 +1,4 @@
+import { uiText } from '../core/ui-text'
 import type { UI } from './common'
 import { clamp } from '../core/shared'
 
@@ -5,7 +6,7 @@ export function PaneHandles({ws}:UI){
   return <>{ws.paneLayout.handles.map(({node,box,key})=>{
     const row=node.axis==='vertical'
     const move=(n:number)=>{node.ratio=clamp(n,.12,.88);ws.update()}
-    return <div key={key} role="separator" aria-label={row?'调整上下分屏':'调整左右分屏'} tabIndex={0}
+    return <div key={key} role="separator" aria-label={row?uiText('调整上下分屏'):uiText('调整左右分屏')} tabIndex={0}
       aria-orientation={row?'horizontal':'vertical'} aria-valuemin={12} aria-valuemax={88} aria-valuenow={Math.round(node.ratio*100)}
       className={'resizer resizer-split'+(row?' resizer-split-vertical':'')}
       style={{left:(box.x+(row?0:box.w*node.ratio))+'%',top:(box.y+(row?box.h*node.ratio:0))+'%',

@@ -1,3 +1,4 @@
+import { uiText } from './ui-text'
 import {shQuote,validAddress} from './shared'
 export const inspections={
   'Docker':"docker ps -a --no-trunc --format '{{.ID}}\\t{{.Names}}\\t{{.Image}}\\t{{.Status}}'",
@@ -15,16 +16,16 @@ export function dockerRows(data:string){
   return data.split(/\r?\n/).map(row=>row.split('\t')).filter(row=>row.length===4&&/^[a-f0-9]{64}$/.test(row[0]))
 }
 export function containerAction(id:string,action:string){
-  if(!/^[a-f0-9]{64}$/.test(id)||!['start','stop','restart','logs'].includes(action))throw Error('无效容器操作')
+  if(!/^[a-f0-9]{64}$/.test(id)||!['start','stop','restart','logs'].includes(action))throw Error(uiText('无效容器操作'))
   return action==='logs'?'docker logs --tail 120 '+id:'docker '+action+' '+id
 }
 export function processFiles(pid:string){
-  if(!/^[1-9]\d{0,8}$/.test(pid))throw Error('请输入有效进程号')
+  if(!/^[1-9]\d{0,8}$/.test(pid))throw Error(uiText('请输入有效进程号'))
   return 'lsof -nP -p '+pid
 }
 
 export function changeCommand(action:string,a:string,b='',sshPort=22){
-  const bad=()=>{throw Error('请检查操作参数。禁止命令片段、系统账号与 SSH 端口变更')}
+  const bad=()=>{throw Error(uiText('请检查操作参数。禁止命令片段、系统账号与 SSH 端口变更'))}
   if(!a||a.length>512||/[\x00-\x1f\x7f\u202a-\u202e]/.test(a+b))return bad()
   const compose=new Map([['查看服务','ps'],['查看日志','logs --tail 120 --no-color'],['启动','start'],['停止','stop'],['重启','restart']])
   const cmd=compose.get(action)

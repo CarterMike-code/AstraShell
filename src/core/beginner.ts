@@ -1,3 +1,4 @@
+import { uiLabel, uiText } from './ui-text'
 import type { AuthMode, Metrics, SystemKind } from './types'
 
 export type RiskLevel = 'safe' | 'caution' | 'danger'
@@ -55,10 +56,10 @@ export function parseSshInput(raw: string): ParsedSshInput {
       const finalUser = inner.user || userFlag
       const finalPort = port || inner.port
       const parts: string[] = []
-      if (finalUser) parts.push('用户 ' + finalUser)
-      if (inner.address) parts.push('地址 ' + inner.address)
-      if (finalPort) parts.push('端口 ' + finalPort)
-      if (auth === 'key') parts.push('私钥认证')
+      if (finalUser) parts.push(uiText('用户 ') + finalUser)
+      if (inner.address) parts.push(uiText('地址 ') + inner.address)
+      if (finalPort) parts.push(uiText('端口 ') + finalPort)
+      if (auth === 'key') parts.push(uiText('私钥认证'))
       return {
         address: inner.address,
         ...(finalUser ? { user: finalUser } : {}),
@@ -73,8 +74,8 @@ export function parseSshInput(raw: string): ParsedSshInput {
   const parsed = parseHostPort(input)
   if (parsed.user || parsed.port) {
     const parts: string[] = []
-    if (parsed.user) parts.push('用户 ' + parsed.user)
-    if (parsed.port) parts.push('端口 ' + parsed.port)
+    if (parsed.user) parts.push(uiText('用户 ') + parsed.user)
+    if (parsed.port) parts.push(uiText('端口 ') + parsed.port)
     return { ...parsed, matched: true, summary: parts.join(' · ') }
   }
   return parsed
@@ -103,20 +104,20 @@ export interface HostPreset {
 }
 
 export const HOST_PRESETS: HostPreset[] = [
-  { id: 'ubuntu-cloud', label: 'Ubuntu 云主机', desc: 'AWS / 腾讯云 / 轻量服务器', os: 'ubuntu', user: 'ubuntu', port: 22, auth: 'password' },
-  { id: 'root-linux', label: 'Root 通用主机', desc: '阿里云 / 搬瓦工 / VPS', os: 'linux', user: 'root', port: 22, auth: 'password' },
-  { id: 'debian-key', label: 'Debian 私钥登录', desc: '高安全推荐，使用 .pem / id_ed25519', os: 'debian', user: 'root', port: 22, auth: 'key' },
-  { id: 'docker-node', label: 'Docker 节点', desc: '容器宿主机 / 测试环境', os: 'docker', user: 'root', port: 22, auth: 'key' },
+  { id: 'ubuntu-cloud', get label() { return uiText('Ubuntu 云主机') }, get desc() { return uiText('AWS / 腾讯云 / 轻量服务器') }, os: 'ubuntu', user: 'ubuntu', port: 22, auth: 'password' },
+  { id: 'root-linux', get label() { return uiText('Root 通用主机') }, get desc() { return uiText('阿里云 / 搬瓦工 / VPS') }, os: 'linux', user: 'root', port: 22, auth: 'password' },
+  { id: 'debian-key', get label() { return uiText('Debian 私钥登录') }, get desc() { return uiText('高安全推荐，使用 .pem / id_ed25519') }, os: 'debian', user: 'root', port: 22, auth: 'key' },
+  { id: 'docker-node', get label() { return uiText('Docker 节点') }, get desc() { return uiText('容器宿主机 / 测试环境') }, os: 'docker', user: 'root', port: 22, auth: 'key' },
 ]
 
 export const COMMON_DIRS = [
-  { label: '主目录', path: '~', hint: '个人文件与配置' },
-  { label: '根目录', path: '/', hint: '系统顶层' },
-  { label: '系统配置', path: '/etc', hint: '服务配置文件' },
-  { label: 'Nginx 配置', path: '/etc/nginx', hint: '网站反代与域名' },
-  { label: '系统日志', path: '/var/log', hint: '报错与访问记录' },
-  { label: '网站目录', path: '/var/www', hint: '网页静态文件' },
-  { label: '临时目录', path: '/tmp', hint: '中转与缓存' },
+  { get label() { return uiText('主目录') }, path: '~', get hint() { return uiText('个人文件与配置') } },
+  { get label() { return uiText('根目录') }, path: '/', get hint() { return uiText('系统顶层') } },
+  { get label() { return uiText('系统配置') }, path: '/etc', get hint() { return uiText('服务配置文件') } },
+  { get label() { return uiText('Nginx 配置') }, path: '/etc/nginx', get hint() { return uiText('网站反代与域名') } },
+  { get label() { return uiText('系统日志') }, path: '/var/log', get hint() { return uiText('报错与访问记录') } },
+  { get label() { return uiText('网站目录') }, path: '/var/www', get hint() { return uiText('网页静态文件') } },
+  { get label() { return uiText('临时目录') }, path: '/tmp', get hint() { return uiText('中转与缓存') } },
 ]
 
 const DANGER_PATTERNS: Array<[RegExp, string]> = [
@@ -175,13 +176,13 @@ export function detectRisk(command: string): { level: RiskLevel; reason?: string
   const text = command.trim()
   if (!text) return { level: 'safe' }
   for (const [pattern, reason] of DANGER_PATTERNS) {
-    if (pattern.test(text)) return { level: 'danger', reason }
+    if (pattern.test(text)) return { level: 'danger', reason: uiLabel(reason) }
   }
   for (const [pattern, reason] of CAUTION_PATTERNS) {
-    if (pattern.test(text)) return { level: 'caution', reason }
+    if (pattern.test(text)) return { level: 'caution', reason: uiLabel(reason) }
   }
   if (readOnlyPipeline(text) && !/[\x00-\x1f\x7f]/.test(command)) return { level: 'safe' }
-  return { level: 'caution', reason: '无法确认为简单只读操作，执行前请核对完整命令和目标主机' }
+  return { level: 'caution', reason: uiText('无法确认为简单只读操作，执行前请核对完整命令和目标主机') }
 }
 
 export interface SnippetTemplate {
@@ -196,30 +197,30 @@ export interface SnippetTemplate {
 export const SNIPPET_CATEGORIES = ['全部', '系统体检', '日志排查', '网络端口', 'Docker', 'Web 服务', '磁盘与文件'] as const
 
 export const SNIPPET_LIBRARY: SnippetTemplate[] = [
-  { id: 'lib-sys', category: '系统体检', name: '查看系统与内核', command: 'uname -a && cat /etc/os-release | head -n 5', desc: '快速确认 Linux 发行版版本和内核信息', risk: 'safe' },
-  { id: 'lib-top-cpu', category: '系统体检', name: 'CPU 占用前 10 进程', command: 'ps aux --sort=-%cpu | head -n 11', desc: '找出谁在吃 CPU，适合服务器卡顿时排查', risk: 'safe' },
-  { id: 'lib-top-mem', category: '系统体检', name: '内存占用前 10 进程', command: 'ps aux --sort=-%mem | head -n 11', desc: '找出占用内存最多的程序', risk: 'safe' },
-  { id: 'lib-free', category: '系统体检', name: '查看内存剩余', command: 'free -h', desc: '以 GB/MB 直观显示总内存与可用内存', risk: 'safe' },
-  { id: 'lib-uptime', category: '系统体检', name: '运行时间与负载', command: 'uptime', desc: '看服务器连续运行多久以及 1/5/15 分钟平均负载', risk: 'safe' },
+  { id: 'lib-sys', category: '系统体检', get name() { return uiText('查看系统与内核') }, command: 'uname -a && cat /etc/os-release | head -n 5', get desc() { return uiText('快速确认 Linux 发行版版本和内核信息') }, risk: 'safe' },
+  { id: 'lib-top-cpu', category: '系统体检', get name() { return uiText('CPU 占用前 10 进程') }, command: 'ps aux --sort=-%cpu | head -n 11', get desc() { return uiText('找出谁在吃 CPU，适合服务器卡顿时排查') }, risk: 'safe' },
+  { id: 'lib-top-mem', category: '系统体检', get name() { return uiText('内存占用前 10 进程') }, command: 'ps aux --sort=-%mem | head -n 11', get desc() { return uiText('找出占用内存最多的程序') }, risk: 'safe' },
+  { id: 'lib-free', category: '系统体检', get name() { return uiText('查看内存剩余') }, command: 'free -h', get desc() { return uiText('以 GB/MB 直观显示总内存与可用内存') }, risk: 'safe' },
+  { id: 'lib-uptime', category: '系统体检', get name() { return uiText('运行时间与负载') }, command: 'uptime', get desc() { return uiText('看服务器连续运行多久以及 1/5/15 分钟平均负载') }, risk: 'safe' },
 
-  { id: 'lib-journal', category: '日志排查', name: '最近系统报错', command: 'journalctl -p err -n 30 --no-pager', desc: '只看最近 30 条错误级别日志', risk: 'safe' },
-  { id: 'lib-nginx-err', category: '日志排查', name: '查看 Nginx 错误日志', command: 'tail -n 50 /var/log/nginx/error.log', desc: '网站报 502/500/403 时优先看这里', risk: 'safe' },
-  { id: 'lib-auth-log', category: '日志排查', name: '查看 SSH 登录记录', command: 'last -n 15', desc: '检查最近有哪些 IP 登录过服务器', risk: 'safe' },
+  { id: 'lib-journal', category: '日志排查', get name() { return uiText('最近系统报错') }, command: 'journalctl -p err -n 30 --no-pager', get desc() { return uiText('只看最近 30 条错误级别日志') }, risk: 'safe' },
+  { id: 'lib-nginx-err', category: '日志排查', get name() { return uiText('查看 Nginx 错误日志') }, command: 'tail -n 50 /var/log/nginx/error.log', get desc() { return uiText('网站报 502/500/403 时优先看这里') }, risk: 'safe' },
+  { id: 'lib-auth-log', category: '日志排查', get name() { return uiText('查看 SSH 登录记录') }, command: 'last -n 15', get desc() { return uiText('检查最近有哪些 IP 登录过服务器') }, risk: 'safe' },
 
-  { id: 'lib-ports', category: '网络端口', name: '查看监听端口', command: 'ss -tulnp', desc: '列出当前正在对外或本机监听的所有端口与程序', risk: 'safe' },
-  { id: 'lib-ip', category: '网络端口', name: '查看本机 IP', command: 'ip addr show | grep "inet "', desc: '查看网卡分配的内网 / 公网 IPv4 地址', risk: 'safe' },
-  { id: 'lib-ping', category: '网络端口', name: '测试公网连通', command: 'curl -I -m 5 https://www.baidu.com', desc: '确认服务器是否可以正常访问外网', risk: 'safe' },
+  { id: 'lib-ports', category: '网络端口', get name() { return uiText('查看监听端口') }, command: 'ss -tulnp', get desc() { return uiText('列出当前正在对外或本机监听的所有端口与程序') }, risk: 'safe' },
+  { id: 'lib-ip', category: '网络端口', get name() { return uiText('查看本机 IP') }, command: 'ip addr show | grep "inet "', get desc() { return uiText('查看网卡分配的内网 / 公网 IPv4 地址') }, risk: 'safe' },
+  { id: 'lib-ping', category: '网络端口', get name() { return uiText('测试公网连通') }, command: 'curl -I -m 5 https://www.baidu.com', get desc() { return uiText('确认服务器是否可以正常访问外网') }, risk: 'safe' },
 
-  { id: 'lib-docker-ps', category: 'Docker', name: '运行中的容器', command: 'docker ps --format "table {{.Names}}\\t{{.Status}}\\t{{.Ports}}"', desc: '清晰查看每个容器的状态与映射端口', risk: 'safe' },
-  { id: 'lib-docker-stats', category: 'Docker', name: '容器资源占用', command: 'docker stats --no-stream', desc: '一次性查看各容器 CPU 与内存占用', risk: 'safe' },
-  { id: 'lib-docker-prune', category: 'Docker', name: '清理无用镜像', command: 'docker system prune -f', desc: '释放未使用的容器和悬空镜像（请确认无重要缓存）', risk: 'caution' },
+  { id: 'lib-docker-ps', category: 'Docker', get name() { return uiText('运行中的容器') }, command: 'docker ps --format "table {{.Names}}\\t{{.Status}}\\t{{.Ports}}"', get desc() { return uiText('清晰查看每个容器的状态与映射端口') }, risk: 'safe' },
+  { id: 'lib-docker-stats', category: 'Docker', get name() { return uiText('容器资源占用') }, command: 'docker stats --no-stream', get desc() { return uiText('一次性查看各容器 CPU 与内存占用') }, risk: 'safe' },
+  { id: 'lib-docker-prune', category: 'Docker', get name() { return uiText('清理无用镜像') }, command: 'docker system prune -f', get desc() { return uiText('释放未使用的容器和悬空镜像（请确认无重要缓存）') }, risk: 'caution' },
 
-  { id: 'lib-nginx-test', category: 'Web 服务', name: '校验 Nginx 配置', command: 'nginx -t', desc: '修改配置后先校验语法，不会影响线上服务', risk: 'safe' },
-  { id: 'lib-nginx-reload', category: 'Web 服务', name: '平滑重载 Nginx', command: 'systemctl reload nginx', desc: '在不中断现有连接的前提下让新配置生效', risk: 'caution' },
+  { id: 'lib-nginx-test', category: 'Web 服务', get name() { return uiText('校验 Nginx 配置') }, command: 'nginx -t', get desc() { return uiText('修改配置后先校验语法，不会影响线上服务') }, risk: 'safe' },
+  { id: 'lib-nginx-reload', category: 'Web 服务', get name() { return uiText('平滑重载 Nginx') }, command: 'systemctl reload nginx', get desc() { return uiText('在不中断现有连接的前提下让新配置生效') }, risk: 'caution' },
 
-  { id: 'lib-df', category: '磁盘与文件', name: '磁盘空间总览', command: 'df -h', desc: '看每个分区还剩多少空间', risk: 'safe' },
-  { id: 'lib-du-top', category: '磁盘与文件', name: '查找大目录', command: 'du -h --max-depth=1 . 2>/dev/null | sort -hr | head -n 12', desc: '按大小排序当前目录下一级子文件夹', risk: 'safe' },
-  { id: 'lib-ls', category: '磁盘与文件', name: '查看所有文件详情', command: 'ls -lah', desc: '包含隐藏文件、可读大小和权限', risk: 'safe' },
+  { id: 'lib-df', category: '磁盘与文件', get name() { return uiText('磁盘空间总览') }, command: 'df -h', get desc() { return uiText('看每个分区还剩多少空间') }, risk: 'safe' },
+  { id: 'lib-du-top', category: '磁盘与文件', get name() { return uiText('查找大目录') }, command: 'du -h --max-depth=1 . 2>/dev/null | sort -hr | head -n 12', get desc() { return uiText('按大小排序当前目录下一级子文件夹') }, risk: 'safe' },
+  { id: 'lib-ls', category: '磁盘与文件', get name() { return uiText('查看所有文件详情') }, command: 'ls -lah', get desc() { return uiText('包含隐藏文件、可读大小和权限') }, risk: 'safe' },
 ]
 
 export interface HealthAssessment {
@@ -235,88 +236,88 @@ export function assessHealth(m: Metrics): HealthAssessment {
   if (diskPct >= 90) {
     return {
       level: 'critical',
-      label: '磁盘紧张',
-      summary: '根分区空间已用 ' + diskPct.toFixed(0) + '%，建议尽快排查大文件以免服务写入失败。',
-      action: { label: '查找大目录', command: 'du -h --max-depth=1 /var 2>/dev/null | sort -hr | head -n 10' },
+      label: uiText('磁盘紧张'),
+      summary: uiText('根分区空间已用 ') + diskPct.toFixed(0) + uiText('%，建议尽快排查大文件以免服务写入失败。'),
+      action: { label: uiText('查找大目录'), command: 'du -h --max-depth=1 /var 2>/dev/null | sort -hr | head -n 10' },
     }
   }
   if (memPct >= 90) {
     return {
       level: 'critical',
-      label: '内存紧张',
-      summary: '内存占用达 ' + memPct.toFixed(0) + '%，可能触发系统自动杀进程。',
-      action: { label: '查内存大户', command: 'ps aux --sort=-%mem | head -n 10' },
+      label: uiText('内存紧张'),
+      summary: uiText('内存占用达 ') + memPct.toFixed(0) + uiText('%，可能触发系统自动杀进程。'),
+      action: { label: uiText('查内存大户'), command: 'ps aux --sort=-%mem | head -n 10' },
     }
   }
   if (m.cpu >= 88) {
     return {
       level: 'critical',
-      label: 'CPU 过载',
-      summary: 'CPU 占用 ' + m.cpu.toFixed(0) + '%，终端和网页可能会变慢。',
-      action: { label: '查高 CPU 进程', command: 'ps aux --sort=-%cpu | head -n 10' },
+      label: uiText('CPU 过载'),
+      summary: uiText('CPU 占用 ') + m.cpu.toFixed(0) + uiText('%，终端和网页可能会变慢。'),
+      action: { label: uiText('查高 CPU 进程'), command: 'ps aux --sort=-%cpu | head -n 10' },
     }
   }
   if (m.cpu >= 72 || memPct >= 78 || diskPct >= 78) {
-    const culprit = m.cpu >= 72 ? 'CPU' : memPct >= 78 ? '内存' : '磁盘'
+    const culprit = m.cpu >= 72 ? 'CPU' : memPct >= 78 ? uiText('内存') : uiText('磁盘')
     return {
       level: 'warn',
-      label: culprit + ' 偏高',
-      summary: culprit + '使用率较高，目前仍可正常运行，建议留意趋势。',
+      label: uiText('{0} 偏高', culprit),
+      summary: uiText('{0}使用率较高，目前仍可正常运行，建议留意趋势。', culprit),
       action:
-        culprit === '磁盘'
-          ? { label: '看磁盘空间', command: 'df -h' }
-          : { label: '查看进程', command: culprit === 'CPU' ? 'ps aux --sort=-%cpu | head -n 10' : 'ps aux --sort=-%mem | head -n 10' },
+        m.cpu < 72 && memPct < 78
+          ? { label: uiText('看磁盘空间'), command: 'df -h' }
+          : { label: uiText('查看进程'), command: culprit === 'CPU' ? 'ps aux --sort=-%cpu | head -n 10' : 'ps aux --sort=-%mem | head -n 10' },
     }
   }
   return {
     level: 'healthy',
-    label: '运行健康',
-    summary: 'CPU、内存与磁盘均处于舒适区间。',
+    label: uiText('运行健康'),
+    summary: uiText('CPU、内存与磁盘均处于舒适区间。'),
   }
 }
 
 export function diagnoseConnectionError(reason: string): string[] {
   const text = reason.toLowerCase()
-  if (reason.includes('代理') || text.includes('proxycommand')) {
+  if (reason.includes('代理') || text.includes('proxy')) {
     return [
-      '打开「编辑连接」检查 SSH 代理类型、地址和端口，确认本地代理正在运行',
-      '在登录窗口点击「测试连接」检查 SSH 握手，测试无需密码',
+      uiText('打开「编辑连接」检查 SSH 代理类型、地址和端口，确认本地代理正在运行'),
+      uiText('在登录窗口点击「测试连接」检查 SSH 握手，测试无需密码'),
     ]
   }
   if (reason.includes('身份验证失败') || text.includes('auth')) {
     return [
-      '确认用户名没有填错（Ubuntu 云主机常见为 ubuntu，阿里云等常见为 root）',
-      '如果使用密码登录，检查是否复制了多余空格；如果使用私钥，确认选对了对应文件',
-      '可在云控制台确认是否禁用了密码登录',
+      uiText('确认用户名没有填错（Ubuntu 云主机常见为 ubuntu，阿里云等常见为 root）'),
+      uiText('如果使用密码登录，检查是否复制了多余空格；如果使用私钥，确认选对了对应文件'),
+      uiText('可在云控制台确认是否禁用了密码登录'),
     ]
   }
   if (reason.includes('拒绝') || text.includes('refused')) {
     return [
-      '核对 SSH 端口是否为 22 或服务商指定的自定义端口',
-      '确认服务器已开机且 sshd 服务正在运行',
-      '检查云服务商「安全组 / 防火墙」是否已放行该端口',
+      uiText('核对 SSH 端口是否为 22 或服务商指定的自定义端口'),
+      uiText('确认服务器已开机且 sshd 服务正在运行'),
+      uiText('检查云服务商「安全组 / 防火墙」是否已放行该端口'),
     ]
   }
-  if (reason.includes('超时') || reason.includes('无法访问') || text.includes('timeout')) {
+  if (reason.includes('超时') || reason.includes('无法访问') || /timeout|timed out|unreachable/.test(text)) {
     return [
-      '检查公网 IP 地址是否输入正确',
-      '登录云控制台检查安全组入站规则是否允许 SSH 端口',
-      '若直连不稳定，可在「编辑连接 → SSH 代理」中选择 SOCKS5 或 HTTP CONNECT，再测试连接',
+      uiText('检查公网 IP 地址是否输入正确'),
+      uiText('登录云控制台检查安全组入站规则是否允许 SSH 端口'),
+      uiText('若直连不稳定，可在「编辑连接 → SSH 代理」中选择 SOCKS5 或 HTTP CONNECT，再测试连接'),
     ]
   }
-  if (reason.includes('无法解析') || text.includes('enotfound')) {
+  if (reason.includes('无法解析') || /enotfound|cannot resolve/.test(text)) {
     return [
-      '确认域名拼写完整且 DNS 解析已生效',
-      '也可以直接填写服务器公网 IPv4 地址测试',
+      uiText('确认域名拼写完整且 DNS 解析已生效'),
+      uiText('也可以直接填写服务器公网 IPv4 地址测试'),
     ]
   }
-  if (reason.includes('指纹')) {
+  if (reason.includes('指纹') || text.includes('fingerprint')) {
     return [
-      '服务器重装系统或更换密钥会导致指纹变化，属于正常现象；请先向管理员确认',
-      '确认安全后，可在「设置 → 数据与安全」移除旧指纹再重新连接',
+      uiText('服务器重装系统或更换密钥会导致指纹变化，属于正常现象；请先向管理员确认'),
+      uiText('确认安全后，可在「设置 → 数据与安全」移除旧指纹再重新连接'),
     ]
   }
   return [
-    '点击「重新连接」再试一次；若持续失败，可核对地址、端口和网络状态',
+    uiText('点击「重新连接」再试一次；若持续失败，可核对地址、端口和网络状态'),
   ]
 }

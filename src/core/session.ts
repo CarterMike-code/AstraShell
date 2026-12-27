@@ -1,3 +1,4 @@
+import { uiText } from './ui-text'
 import {LogCache,LogFilter,type LogFormat} from './session-log'
 import {OutputRules,type OutputAction} from './output-rules'
 import { Terminal } from '@xterm/xterm'
@@ -139,12 +140,12 @@ export class Session {
     const mac=window.astra?.platform==='darwin' || (!window.astra && /Mac/.test(navigator.platform))
     const modifier=(event:MouseEvent)=>mac ? event.metaKey : event.ctrlKey
     const hint=(label:string)=>{ if(this.terminal.element)this.terminal.element.title=label }
-    const click=mac?'⌘ + 点击':'Ctrl + 点击'
+    const click=mac?uiText('⌘ + 点击'):uiText('Ctrl + 点击')
     this.terminal.loadAddon(new WebLinksAddon((event,uri)=>{
       if(!modifier(event) || !/^https?:\/\//i.test(uri))return
       if(window.astra)void window.astra.openHttp?.(uri).catch(()=>{})
       else window.open(uri,'_blank','noopener,noreferrer')
-    },{hover:()=>hint(click+'打开网页'),leave:()=>hint('')}))
+    },{hover:()=>hint(click+uiText('打开网页')),leave:()=>hint('')}))
     if (!localShellId) this.terminal.registerLinkProvider({provideLinks:(y,callback)=>{
       const line = this.terminal.buffer.active.getLine(y-1)
       if (!line || this.terminal.buffer.active.type!=='normal') return callback(undefined)
@@ -160,7 +161,7 @@ export class Session {
       }
       callback(locations.map(({path,raw,start,line:row,column})=>({
         text:raw,range:{start:{x:cells[start],y},end:{x:cells[start+raw.length-1],y}},
-        hover:()=>hint(click+'在远程编辑器打开'),leave:()=>hint(''),
+        hover:()=>hint(click+uiText('在远程编辑器打开')),leave:()=>hint(''),
         activate:event=>{
           if (modifier(event) && this.state==='connected' && (path.startsWith('/') || this.path!=='.'))
             this.onFileLink?.(paths.join(this.path,path), {line:row,column})
@@ -268,7 +269,7 @@ export class Session {
     const credentials = this.credentials ?? {}
     this.credentials = undefined
     if (this.localShellId) {
-      if (!window.astra?.localShellOpen) { this.closed('本地终端仅在桌面应用中可用'); return }
+      if (!window.astra?.localShellOpen) { this.closed(uiText('本地终端仅在桌面应用中可用')); return }
       try {
         await window.astra.localShellOpen(this.id, this.localShellId, this.dimensions)
         if(!this.disposed)window.astra.localShellResize?.(this.id,this.dimensions)
@@ -281,7 +282,7 @@ export class Session {
     }
     if (this.shell) this.shell.start(this.terminal.cols, this.terminal.rows)
     else {
-      if (!window.astra) { this.closed('请在桌面应用中连接真实主机'); return }
+      if (!window.astra) { this.closed(uiText('请在桌面应用中连接真实主机')); return }
       try {
         await window.astra.connect(this.id, this.host, credentials, this.dimensions, this.chain)
         if (this.disposed || this.state === 'disconnected') { window.astra.disconnect(this.id); return }
@@ -391,7 +392,7 @@ export class Session {
     return this.go(path)
   }
   async change(action: FileAction) {
-    if (this.state !== 'connected') throw new Error('会话已结束')
+    if (this.state !== 'connected') throw new Error(uiText('会话已结束'))
     if (this.demo) this.demo.change(action)
     else await window.astra!.change(this.id, action)
     await this.refresh()
@@ -437,23 +438,23 @@ export class Session {
     return { sessionId: this.id, lines, text: lines.join('\n') }
   }
   sendRaw(text: string, appendEnter = true) {
-    if (this.disposed || this.state !== 'connected') throw new Error('会话未连接')
+    if (this.disposed || this.state !== 'connected') throw new Error(uiText('会话未连接'))
     const payload = appendEnter ? text + '\r' : text
     if (this.localShellId) window.astra?.localShellInput?.(this.id, payload)
     else if (this.shell) this.shell.input(payload)
     else window.astra?.input(this.id, payload)
   }
   async execCommand(command: string, timeoutMs = 30000): Promise<{ stdout: string; stderr: string; exitCode: number | null; durationMs: number }> {
-    if (this.disposed || this.state !== 'connected') throw new Error('会话未连接')
+    if (this.disposed || this.state !== 'connected') throw new Error(uiText('会话未连接'))
     if (this.shell) return this.shell.exec(command)
-    if (!window.astra) throw new Error('桌面通道未连接')
+    if (!window.astra) throw new Error(uiText('桌面通道未连接'))
     return window.astra.exec(this.id, command, timeoutMs)
   }
   focus() { if (!this.disposed && this.state === 'connected') this.terminal.focus() }
   disconnect() {
     if (this.localShellId) window.astra?.localShellClose?.(this.id)
     else if (!this.demo) window.astra?.disconnect(this.id)
-    this.closed('连接已断开')
+    this.closed(uiText('连接已断开'))
   }
   closed(reason: string) {
     if (this.disposed) return
@@ -470,7 +471,7 @@ export class Session {
     this.blocks.clear()
     this.reconnectingInfo = { attempt, delayMs }
     this.rules.reset();this.dismissTrigger()
-    this.reason = '连接中断，正在重连（第 ' + attempt + ' 次）'
+    this.reason = uiText('连接中断，正在重连（第 ') + attempt + uiText(' 次）')
     this.notify()
   }
   reconnected() {

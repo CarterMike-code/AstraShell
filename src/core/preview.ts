@@ -1,3 +1,4 @@
+import { uiText } from './ui-text'
 import type { FileWindow } from './types'
 
 export const PAGE_SIZE = 32 * 1024
@@ -9,7 +10,7 @@ export function imageType(bytes:Uint8Array) {
   if(starts([255,216,255]))return 'image/jpeg'
   if(starts([71,73,70,56]) && (bytes[4]===55||bytes[4]===57) && bytes[5]===97)return 'image/gif'
   if(starts([82,73,70,70]) && String.fromCharCode(...bytes.slice(8,12))==='WEBP')return 'image/webp'
-  throw new Error('只支持 PNG、JPEG、GIF 或 WebP 图片。可切换为十六进制查看。')
+  throw new Error(uiText('只支持 PNG、JPEG、GIF 或 WebP 图片。可切换为十六进制查看。'))
 }
 
 export function hexDump(data:FileWindow) {

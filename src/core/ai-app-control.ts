@@ -1,3 +1,4 @@
+import { uiText } from './ui-text'
 import type { RiskLevel } from './beginner'
 import type { AgentToolCall, AgentToolDef } from './llm-types'
 
@@ -153,7 +154,7 @@ export function describeAppControlCall(call: AgentToolCall): { label: string; de
         args.drawer,
         args.theme,
         args.terminalTheme,
-        args.fontSize !== undefined ? `字号 ${args.fontSize}` : '',
+        args.fontSize !== undefined ? uiText('字号 {0}', args.fontSize) : '',
         args.monitorSeconds !== undefined ? `${args.monitorSeconds}s` : '',
         args.path,
         args.dialog,
@@ -161,68 +162,68 @@ export function describeAppControlCall(call: AgentToolCall): { label: string; de
         args.prefKey ? `${args.prefKey}=${args.prefValue}` : '',
       ].filter(Boolean).join(' · ')
       return {
-        label: '操控界面',
-        detail: detail || action || '界面设置',
+        label: uiText('操控界面'),
+        detail: detail || action || uiText('界面设置'),
         risk: action === 'save_snippet' ? 'caution' : 'safe',
       }
     }
     case 'manage_connections': {
       const target = String(args.target || args.name || args.address || args.hostId || '')
-      if (action === 'list') return { label: '查看主机与标签', detail: '已保存主机与打开的会话', risk: 'safe' }
-      if (action === 'switch_tab') return { label: '切换标签页', detail: target, risk: 'safe' }
-      if (action === 'connect') return { label: '连接主机', detail: target, risk: 'caution' }
-      if (action === 'disconnect' || action === 'close_tab') return { label: action === 'close_tab' ? '关闭标签页' : '断开连接', detail: target || '当前会话', risk: 'caution' }
-      if (action === 'save_host') return { label: '保存主机配置', detail: `${args.name || args.address || ''} (${args.user || ''}@${args.address || ''})`, risk: 'caution' }
-      if (action === 'delete_host') return { label: '移除主机配置', detail: target, risk: 'danger' }
-      return { label: '管理连接', detail: `${action} ${target}`.trim(), risk: 'caution' }
+      if (action === 'list') return { label: uiText('查看主机与标签'), detail: uiText('已保存主机与打开的会话'), risk: 'safe' }
+      if (action === 'switch_tab') return { label: uiText('切换标签页'), detail: target, risk: 'safe' }
+      if (action === 'connect') return { label: uiText('连接主机'), detail: target, risk: 'caution' }
+      if (action === 'disconnect' || action === 'close_tab') return { label: action === 'close_tab' ? uiText('关闭标签页') : uiText('断开连接'), detail: target || uiText('当前会话'), risk: 'caution' }
+      if (action === 'save_host') return { label: uiText('保存主机配置'), detail: `${args.name || args.address || ''} (${args.user || ''}@${args.address || ''})`, risk: 'caution' }
+      if (action === 'delete_host') return { label: uiText('移除主机配置'), detail: target, risk: 'danger' }
+      return { label: uiText('管理连接'), detail: `${action} ${target}`.trim(), risk: 'caution' }
     }
     case 'manage_tunnels': {
-      if (action === 'list') return { label: '查看隧道列表', detail: '当前会话端口转发', risk: 'safe' }
+      if (action === 'list') return { label: uiText('查看隧道列表'), detail: uiText('当前会话端口转发'), risk: 'safe' }
       if (action === 'start') {
         return {
-          label: '启动端口转发隧道',
+          label: uiText('启动端口转发隧道'),
           detail: `${args.type || 'local'} ${args.bindHost || '127.0.0.1'}:${args.bindPort || ''} → ${args.targetHost || ''}:${args.targetPort || ''}`,
           risk: 'caution',
         }
       }
-      return { label: '停止隧道', detail: String(args.ruleId || ''), risk: 'caution' }
+      return { label: uiText('停止隧道'), detail: String(args.ruleId || ''), risk: 'caution' }
     }
     case 'manage_ops': {
       if (action === 'list_services' || action === 'service_logs' || action === 'list_processes' || action === 'list_ports' || action === 'net_diag' || action === 'list_transfers') {
         const map: Record<string, string> = {
-          list_services: '查看 systemd 服务',
-          service_logs: '读取服务日志',
-          list_processes: '查看进程列表',
-          list_ports: '查看监听端口',
-          net_diag: '网络连通检测',
-          list_transfers: '查看传输列表',
+          list_services: uiText('查看 systemd 服务'),
+          service_logs: uiText('读取服务日志'),
+          list_processes: uiText('查看进程列表'),
+          list_ports: uiText('查看监听端口'),
+          net_diag: uiText('网络连通检测'),
+          list_transfers: uiText('查看传输列表'),
         }
         return {
           label: map[action] || action,
-          detail: String(args.unit || args.target || args.diagKind || '当前会话'),
+          detail: String(args.unit || args.target || args.diagKind || uiText('当前会话')),
           risk: 'safe',
         }
       }
       if (action === 'service_action') {
         const op = String(args.serviceOp || '')
         const risk: RiskLevel = op === 'stop' || op === 'restart' || op === 'disable' ? 'danger' : 'caution'
-        return { label: '管理 systemd 服务', detail: `systemctl ${op} ${args.unit || ''}`.trim(), risk }
+        return { label: uiText('管理 systemd 服务'), detail: `systemctl ${op} ${args.unit || ''}`.trim(), risk }
       }
       if (action === 'signal_process') {
-        return { label: '向进程发送信号', detail: `${args.signal || 'SIGTERM'} → ${args.processName || ''} (PID ${args.pid || ''})`, risk: 'danger' }
+        return { label: uiText('向进程发送信号'), detail: `${args.signal || 'SIGTERM'} → ${args.processName || ''} (PID ${args.pid || ''})`, risk: 'danger' }
       }
       if (action === 'sftp_action') {
         const op = String(args.sftpOp || '')
         return {
-          label: 'SFTP 文件操作',
+          label: uiText('SFTP 文件操作'),
           detail: `${op} ${args.path || ''}${args.newPath ? ' → ' + args.newPath : ''}${args.mode ? ' ' + args.mode : ''}`.trim(),
           risk: op === 'remove' ? 'danger' : 'caution',
         }
       }
       if (action === 'cancel_transfer') {
-        return { label: '取消文件传输', detail: String(args.transferId || ''), risk: 'caution' }
+        return { label: uiText('取消文件传输'), detail: String(args.transferId || ''), risk: 'caution' }
       }
-      return { label: '运维面板操作', detail: action, risk: 'caution' }
+      return { label: uiText('运维面板操作'), detail: action, risk: 'caution' }
     }
     default:
       return null
@@ -236,6 +237,6 @@ export async function executeAppControlTool(ctrl: AppControlController, call: Ag
     case 'manage_connections': return await ctrl.manageConnections(args)
     case 'manage_tunnels': return await ctrl.manageTunnels(args)
     case 'manage_ops': return await ctrl.manageOps(args)
-    default: throw new Error('未知的应用控制工具：' + call.name)
+    default: throw new Error(uiText('未知的应用控制工具：') + call.name)
   }
 }

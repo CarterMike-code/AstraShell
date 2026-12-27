@@ -1,3 +1,4 @@
+import { uiText } from '../core/ui-text'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ButtonHTMLAttributes, ReactNode, PointerEvent } from 'react'
 import { AlertCircle, Check, CheckCircle2, Folder, Info, LoaderCircle, Server, X } from 'lucide-react'
@@ -105,7 +106,7 @@ export function Toast({ws}: UI) {
   const Icon = ws.toast.kind === 'error' ? AlertCircle : ws.toast.kind === 'info' ? Info : CheckCircle2
   return <div className={'toast glass ' + ws.toast.kind} role="status">
     <Icon size={17}/>{ws.toast.message}
-    <Tool label="关闭提示" icon={X} size={14} onClick={() => {ws.toast = null; ws.update()}} />
+    <Tool label={uiText('关闭提示')} icon={X} size={14} onClick={() => {ws.toast = null; ws.update()}} />
   </div>
 }
 

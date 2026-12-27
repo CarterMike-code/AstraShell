@@ -186,7 +186,24 @@ const registerKey=(path:string)=>{
   selectedKeys.set(id,path)
   return {id,name:basename(path)}
 }
+// Native menus are shared across windows. Only the presentation language changes here.
+let nativeEnglish = false
+function nativeText(zh: string, en: string) { return nativeEnglish ? en : zh }
+function updateTrayMenu() {
+  tray?.setContextMenu(Menu.buildFromTemplate([
+    { label: nativeText('显示 AstraShell', 'Show AstraShell'), click: () => foreground() },
+    { label: nativeText('新建窗口', 'New window'), click: () => { if (windows.size < 8) createWindow({ offset: windows.size * 28 }) } },
+    { type: 'separator' },
+    { label: nativeText('彻底退出', 'Quit AstraShell'), click: () => { closing = true; minimizeToTray = false; for (const w of windows.values()) w.close() } },
+  ]))
+}
+
 function registerIpc() {
+  handle('window:locale', (locale: unknown) => {
+    if (locale !== 'en-US' && locale !== 'zh-CN') return
+    nativeEnglish = locale === 'en-US'
+    updateTrayMenu()
+  })
   listen('challenge:answer',(id:string,answer:ChallengeAnswer)=>challenges.answer(id,answer))
   handle('link:open',(url:string)=>shell.openExternal(browserUrl(url)))
   handle('ssh:agent',()=>agentAvailable())
@@ -258,7 +275,7 @@ function registerIpc() {
   })
   handle('credentials:forget', (id: string) => savedCredentials.remove(String(id)))
   handle('key:pick', async () => {
-    const {filePaths, canceled} = await dialog.showOpenDialog(win!, {title: '选择 SSH 私钥', properties: ['openFile', 'showHiddenFiles']})
+    const {filePaths, canceled} = await dialog.showOpenDialog(win!, {title: nativeText('选择 SSH 私钥', 'Choose SSH private key'), properties: ['openFile', 'showHiddenFiles']})
     if (canceled || !filePaths[0]) return null
     return registerKey(filePaths[0])
   })
@@ -401,7 +418,7 @@ function registerIpc() {
     const conn = get(id)
     assertPath(folder)
     const {filePaths, canceled} = await dialog.showOpenDialog(win!, {
-      title: '上传到 ' + conn.host.name + ' · ' + folder, properties: ['openFile', 'multiSelections'],
+      title: nativeText('上传到 ', 'Upload to ') + conn.host.name + ' · ' + folder, properties: ['openFile', 'multiSelections'],
     })
     const choose=transferDecisions()
     if (!canceled) await transferBatch(filePaths,p=>basename(p),p=>transfers.upload(get(id),folder,p,choose))
@@ -410,7 +427,7 @@ function registerIpc() {
     const conn = get(id)
     assertPath(folder)
     const {filePaths, canceled} = await dialog.showOpenDialog(win!, {
-      title: '上传文件夹到 ' + conn.host.name + ' · ' + folder, properties: ['openDirectory', 'multiSelections'],
+      title: nativeText('上传文件夹到 ', 'Upload folder to ') + conn.host.name + ' · ' + folder, properties: ['openDirectory', 'multiSelections'],
     })
     const choose=transferDecisions()
     if (!canceled) await transferBatch(filePaths,p=>basename(p),p=>transfers.upload(get(id),folder,p,choose))
@@ -428,7 +445,7 @@ function registerIpc() {
         !size||!Number.isSafeInteger(size.cols)||!Number.isSafeInteger(size.rows))throw Error('无法开始录制')
     const name='session-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.'+format
     const {filePath,canceled}=await dialog.showSaveDialog(owner!,{
-      title:'持续录制脱敏输出 · 仅新建文件',defaultPath:join(app.getPath('downloads'),name),
+      title:nativeText('持续录制脱敏输出 · 仅新建文件', 'Record redacted output · New file only'),defaultPath:join(app.getPath('downloads'),name),
       filters:[{name:logFormats[format],extensions:[format]}],properties:['createDirectory','showOverwriteConfirmation'],
     })
     if(canceled||!filePath)return false
@@ -441,9 +458,9 @@ function registerIpc() {
     if (typeof content !== 'string' || content.length > 4 * 1024 * 1024) throw new Error('会话日志内容过大')
     const safeName = localFileName(String(defaultName || 'session.log'))
     const { filePath, canceled } = await dialog.showSaveDialog(win!, {
-      title: '保存会话日志',
+      title: nativeText('保存会话日志', 'Save session log'),
       defaultPath: join(app.getPath('downloads'), safeName),
-      filters: [{ name: '日志文件', extensions: ['log', 'txt'] }],
+      filters: [{ name: nativeText('日志文件', 'Log files'), extensions: ['log', 'txt'] }],
       properties: ['createDirectory', 'showOverwriteConfirmation'],
     })
     if (canceled || !filePath) return null
@@ -489,7 +506,7 @@ function registerIpc() {
     const safeName = localFileName(paths.basename(path))
     if (info.isDirectory()) {
       const { filePaths, canceled } = await dialog.showOpenDialog(win!, {
-        title: '下载文件夹 ' + safeName + ' 到', properties: ['openDirectory', 'createDirectory'],
+        title: nativeText('下载文件夹 ' + safeName + ' 到', 'Download folder ' + safeName + ' to'), properties: ['openDirectory', 'createDirectory'],
       })
       if (canceled || !filePaths[0]) return
       const dest = join(filePaths[0], safeName)
@@ -497,7 +514,7 @@ function registerIpc() {
       return
     }
     const {filePath, canceled} = await dialog.showSaveDialog(win!, {
-      title: '从 ' + conn.host.name + ' 下载', defaultPath: join(app.getPath('downloads'), safeName),
+      title: nativeText('从 ' + conn.host.name + ' 下载', 'Download from ' + conn.host.name), defaultPath: join(app.getPath('downloads'), safeName),
       properties: ['createDirectory', 'showOverwriteConfirmation'],
     })
     if (!canceled && filePath) await transfers.download(conn, path, filePath)
@@ -507,7 +524,7 @@ function registerIpc() {
     if(!Array.isArray(items)||!items.length||items.length>500)throw new Error('请选择 1–500 个项目')
     const conn=get(id)
     const names=items.map(path=>{assertPath(path,true);return localFileName(paths.basename(path))})
-    const {filePaths,canceled}=await dialog.showOpenDialog(win!,{title:'下载 '+items.length+' 个项目到',properties:['openDirectory','createDirectory']})
+    const {filePaths,canceled}=await dialog.showOpenDialog(win!,{title:nativeText('下载 '+items.length+' 个项目到', 'Download ' + items.length + ' items to'),properties:['openDirectory','createDirectory']})
     if(canceled||!filePaths[0])return
     const choose=transferDecisions()
     await transferBatch(items,(_,i)=>names[i],(path,i)=>transfers.download(conn,path,join(filePaths[0],names[i]),choose))
@@ -524,7 +541,7 @@ function registerIpc() {
     const conn = get(id)
     assertPath(remoteDir)
     const { filePaths, canceled } = await dialog.showOpenDialog(win!, {
-      title: '选择本地文件夹以预览同步 · ' + conn.host.name + ' · ' + remoteDir,
+      title: nativeText('选择本地文件夹以预览同步 · ', 'Select a local folder to preview sync · ') + conn.host.name + ' · ' + remoteDir,
       properties: ['openDirectory'],
     })
     if (canceled || !filePaths[0]) return null
@@ -553,8 +570,8 @@ function registerIpc() {
     const conn=get(id)
     assertPath(path,true)
     const {filePath,canceled}=await dialog.showSaveDialog(win!,{
-      title:'新建编辑副本，保存修改后将自动回传',defaultPath:join(app.getPath('downloads'),localFileName(paths.basename(path))+'.txt'),
-      filters:[{name:'编辑副本',extensions:['txt']}],properties:['createDirectory','showOverwriteConfirmation']})
+      title:nativeText('新建编辑副本，保存修改后将自动回传', 'Create a copy for editing · Saved changes upload automatically'),defaultPath:join(app.getPath('downloads'),localFileName(paths.basename(path))+'.txt'),
+      filters:[{name:nativeText('编辑副本', 'Working copy'),extensions:['txt']}],properties:['createDirectory','showOverwriteConfirmation']})
     if(canceled||!filePath)return false
     await watch.external(conn,path,filePath,()=>!lock.locked&&sessions.get(id)===conn)
     return true
@@ -669,12 +686,7 @@ function registerIpc() {
         tray = new Tray(join(__dirname, '../dist/icon.png'))
         tray.setToolTip('AstraShell')
         tray.on('click', () => foreground())
-        tray.setContextMenu(Menu.buildFromTemplate([
-          { label: '显示 AstraShell', click: () => foreground() },
-          { label: '新建窗口', click: () => { if (windows.size < 8) createWindow({ offset: windows.size * 28 }) } },
-          { type: 'separator' },
-          { label: '彻底退出', click: () => { closing = true; minimizeToTray = false; for (const w of windows.values()) w.close() } },
-        ]))
+        updateTrayMenu()
       } catch { tray = null; minimizeToTray = false }
     } else if (!minimizeToTray && tray) {
       tray.destroy()

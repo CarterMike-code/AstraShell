@@ -1,8 +1,9 @@
+import { uiLabel, uiText } from '../core/ui-text'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Radio, Send, Terminal, X } from 'lucide-react'
 import type { Session } from '../core/session'
 import { containsSecretLike } from '../core/ai-memory'
-import { paths, shQuote } from '../core/shared'
+import { paths, shQuote, snippetCaption } from '../core/shared'
 import type { RemoteEntry } from '../core/types'
 import { t } from '../core/i18n'
 import type { UI } from './common'
@@ -25,6 +26,7 @@ export function rememberCommand(command: string,token=''): string[] {
 }
 export { fillTemplate, templateParams } from '../core/templates'
 
+type SendResult = { id: string; name: string; state: string; sent?: boolean }
 type Candidate = { value: string; label: string; kind: '历史' | '快捷命令' | '文件' }
 
 export function CommandBar({ ws, s }: UI & { s: Session }) {
@@ -33,7 +35,7 @@ export function CommandBar({ ws, s }: UI & { s: Session }) {
   const [historyIndex, setHistoryIndex] = useState(-1)
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
-  const [statuses, setStatuses] = useState<{ id: string; name: string; state: string }[]>([])
+  const [statuses, setStatuses] = useState<SendResult[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
   const connected = s.state === 'connected'
   const selectedCount = ws.batchSelected.size
@@ -57,7 +59,7 @@ export function CommandBar({ ws, s }: UI & { s: Session }) {
     const seen = new Set<string>()
     const add = (c: Candidate) => { if (!seen.has(c.value + '|' + c.kind)) { seen.add(c.value + '|' + c.kind); out.push(c) } }
     for (const h of [...history].reverse()) if (h.startsWith(value) && h !== value) add({ value: h, label: h, kind: '历史' })
-    for (const sn of ws.snippets) if (sn.name.toLowerCase().includes(token.toLowerCase()) || sn.command.startsWith(value)) add({ value: sn.command, label: sn.name + ' · ' + sn.command, kind: '快捷命令' })
+    for (const sn of ws.snippets) if (snippetCaption(sn).toLowerCase().includes(token.toLowerCase()) || sn.command.startsWith(value)) add({ value: sn.command, label: snippetCaption(sn) + ' · ' + sn.command, kind: '快捷命令' })
     if (token && files.length) {
       const base = token.slice(prefix.length)
       for (const f of files) if (f.name.startsWith(base) && f.name !== base) {
@@ -68,7 +70,7 @@ export function CommandBar({ ws, s }: UI & { s: Session }) {
       }
     }
     return out.slice(0, 8)
-  }, [value, history, ws.snippets, files, token, prefix])
+  }, [value, history, ws.snippets, ws.prefs.locale, files, token, prefix])
 
   useEffect(() => { setActive(0); setOpen(true) }, [value])
   useEffect(() => { setValue(''); setHistoryIndex(-1); setStatuses([]) }, [s.id])
@@ -107,22 +109,22 @@ export function CommandBar({ ws, s }: UI & { s: Session }) {
   const sendBatch = () => {
     const text = value.trim()
     if (!text || !selectedCount) return
-    const results: { id: string; name: string; state: string }[] = []
+    const results: SendResult[] = []
     for (const id of ws.batchSelected) {
       const target = ws.sessions.find(item => item.id === id)
       if (!target) continue
-      if (target.state !== 'connected') { results.push({ id, name: target.host.name, state: '未连接' }); continue }
-      try { target.sendRaw(text, true); results.push({ id, name: target.host.name, state: '已发送（不代表远端执行成功）' }) }
-      catch (e) { results.push({ id, name: target.host.name, state: '发送失败：' + (e instanceof Error ? e.message : String(e)) }) }
+      if (target.state !== 'connected') { results.push({ id, name: target.host.name, state: uiText('未连接') }); continue }
+      try { target.sendRaw(text, true); results.push({ id, name: target.host.name, sent: true, state: uiText('已发送（不代表远端执行成功）') }) }
+      catch (e) { results.push({ id, name: target.host.name, state: uiText('发送失败：') + (e instanceof Error ? e.message : String(e)) }) }
     }
     setStatuses(results)
-    if (results.some(r => r.state.startsWith('已发送'))) setHistory(rememberCommand(text,ws.aiStatus.token))
+    if (results.some(r => r.sent)) setHistory(rememberCommand(text,ws.aiStatus.token))
   }
 
   return <div className="command-bar">
     <div className="command-input-wrap">
       <Terminal size={15} aria-hidden="true" className="command-prompt"/>
-      <input ref={inputRef} className="command-input" aria-label="命令输入栏" placeholder={t(ws.prefs.locale, 'cmd.placeholder')} title="按 Tab 补全命令，按住 Ctrl 或 Shift 点击标签可选择多个会话" value={value}
+      <input ref={inputRef} className="command-input" aria-label={uiText('命令输入栏')} placeholder={t(ws.prefs.locale, 'cmd.placeholder')} title={uiText('按 Tab 补全命令，按住 Ctrl 或 Shift 点击标签可选择多个会话')} value={value}
         spellCheck={false} autoComplete="off"
         onChange={e => { setValue(e.target.value); setHistoryIndex(-1) }}
         onFocus={() => setOpen(true)}
@@ -140,19 +142,19 @@ export function CommandBar({ ws, s }: UI & { s: Session }) {
           if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (open && candidates.length && active >= 0 && value !== candidates[active]?.value && e.altKey) { applyCandidate(candidates[active]); return } send() }
           if (e.key === 'Escape') { setOpen(false); e.currentTarget.blur() }
         }}/>
-      {connected && selectedCount > 0 && <button type="button" className="secondary small-button batch-send" onClick={sendBatch}><Send size={13}/>发送到已选 {selectedCount} 个会话</button>}
-      {connected && selectedCount > 1 && <button type="button" className={'secondary small-button' + (ws.broadcastInput ? ' broadcast-on' : '')} aria-pressed={ws.broadcastInput} title="开启后，在终端直接敲击的每个按键都会实时同步到所有已选会话" onClick={() => ws.toggleBroadcast()}><Radio size={13}/>{ws.broadcastInput ? '广播中' : '键盘广播'}</button>}
-      <button type="button" className="secondary small-button" aria-label="发送命令" disabled={!connected || !value.trim()} onClick={send}>{t(ws.prefs.locale, 'cmd.send')}</button>
-      {selectedCount > 0 && <button type="button" className="link" aria-label="取消多选" onClick={() => ws.clearBatchSelection()}><X size={13}/>取消多选</button>}
+      {connected && selectedCount > 0 && <button type="button" className="secondary small-button batch-send" onClick={sendBatch}><Send size={13}/>{uiText('发送到已选')} {selectedCount} {uiText('个会话')}</button>}
+      {connected && selectedCount > 1 && <button type="button" className={'secondary small-button' + (ws.broadcastInput ? ' broadcast-on' : '')} aria-pressed={ws.broadcastInput} title={uiText('开启后，在终端直接敲击的每个按键都会实时同步到所有已选会话')} onClick={() => ws.toggleBroadcast()}><Radio size={13}/>{ws.broadcastInput ? uiText('广播中') : uiText('键盘广播')}</button>}
+      <button type="button" className="secondary small-button" aria-label={uiText('发送命令')} disabled={!connected || !value.trim()} onClick={send}>{t(ws.prefs.locale, 'cmd.send')}</button>
+      {selectedCount > 0 && <button type="button" className="link" aria-label={uiText('取消多选')} onClick={() => ws.clearBatchSelection()}><X size={13}/>{uiText('取消多选')}</button>}
     </div>
-    {open && candidates.length > 0 && <div className="command-suggestions" role="listbox" aria-label="命令补全">
+    {open && candidates.length > 0 && <div className="command-suggestions" role="listbox" aria-label={uiText('命令补全')}>
       {candidates.map((c, i) => <button key={c.value + c.kind} type="button" role="option" aria-selected={i === active}
         className={(i === active ? 'active ' : '') + 'command-suggestion'} onMouseDown={e => { e.preventDefault(); applyCandidate(c) }}>
-        <span className="cs-kind">{c.kind}</span><span className="cs-value">{c.label}</span>
+        <span className="cs-kind">{uiLabel(c.kind)}</span><span className="cs-value">{c.label}</span>
       </button>)}
     </div>}
     {statuses.length > 0 && <div className="batch-status" role="status">
-      {statuses.map(st => <span key={st.id} className={st.state.startsWith('已发送') ? 'ok-text' : 'error-text'}>{st.name} · {st.state}</span>)}
+      {statuses.map(st => <span key={st.id} className={st.sent ? 'ok-text' : 'error-text'}>{st.name} · {st.state}</span>)}
     </div>}
   </div>
 }

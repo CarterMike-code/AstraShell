@@ -1,3 +1,4 @@
+import { uiText } from './ui-text'
 import { createTwoFilesPatch } from 'diff'
 import { errorMessage, id, paths, TEXT_LIMIT, validName } from './shared'
 import { redactForChat, sensitiveFile } from './privacy'
@@ -12,20 +13,20 @@ export interface EditStorage {
 }
 interface Draft {path:string; before?:FileText; after:string}
 type Snapshot = Pick<Draft,'before'|'path'> & { revision:string }
-const stale = () => new Error('快照已失效或不属于当前连接，请重新核对文件')
-const conflicts = () => new Error('文件在确认期间已变化，未覆盖其他修改')
+const stale = () => new Error(uiText('快照已失效或不属于当前连接，请重新核对文件'))
+const conflicts = () => new Error(uiText('文件在确认期间已变化，未覆盖其他修改'))
 const unsafe = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]/
 const validateText = (text:unknown, token:string) => {
-  if (typeof text !== 'string' || unsafe.test(text) || /\r(?!\n)/.test(text)) throw new Error('仅支持可安全预览的 UTF-8 文本')
-  if (new TextEncoder().encode(text).length > TEXT_LIMIT) throw new Error('AI 在线编辑上限为 1 MB')
-  if (redactForChat(text,token) !== text) throw new Error('疑似包含敏感信息，请使用本地编辑器手动核对')
+  if (typeof text !== 'string' || unsafe.test(text) || /\r(?!\n)/.test(text)) throw new Error(uiText('仅支持可安全预览的 UTF-8 文本'))
+  if (new TextEncoder().encode(text).length > TEXT_LIMIT) throw new Error(uiText('AI 在线编辑上限为 1 MB'))
+  if (redactForChat(text,token) !== text) throw new Error(uiText('疑似包含敏感信息，请使用本地编辑器手动核对'))
   return text
 }
 
 export function aiFilePath(path:unknown) {
   if (typeof path !== 'string' || !path.startsWith('/') || paths.normalize(path)!==path || path.includes('\\') ||
       unsafe.test(path) || !validName(paths.basename(path)) || sensitiveFile(path) ||
-      /(?:^|\/)(?:\.ssh|\.gnupg|\.aws|\.kube|\.docker)(?:\/|$)/i.test(path)) throw new Error('文件路径无效或涉及敏感配置，已拦截')
+      /(?:^|\/)(?:\.ssh|\.gnupg|\.aws|\.kube|\.docker)(?:\/|$)/i.test(path)) throw new Error(uiText('文件路径无效或涉及敏感配置，已拦截'))
   return path
 }
 
@@ -37,7 +38,7 @@ export class AssistantEditStore {
   constructor(private storage:EditStorage) {}
 
   async preview(call:AgentToolCall, token=''):Promise<EditPreview> {
-    if (!['write_file','edit_file'].includes(call.name)) throw new Error('无效编辑请求')
+    if (!['write_file','edit_file'].includes(call.name)) throw new Error(uiText('无效编辑请求'))
     const args=call.arguments
     const path=aiFilePath(args.path)
     const before=await this.storage.read(path)
@@ -45,16 +46,16 @@ export class AssistantEditStore {
     const original=validateText(before?.text ?? '',token)
     let after:string
     if (call.name==='edit_file') {
-      if (!before) throw new Error('局部编辑需要已存在的文件')
+      if (!before) throw new Error(uiText('局部编辑需要已存在的文件'))
       const search=validateText(args.old_text,token)
       const replacement=validateText(args.new_text,token)
       const at=original.indexOf(search)
-      if (!search || at<0 || original.lastIndexOf(search)!==at) throw new Error('原文必须精确且唯一匹配，请重新读取并补充上下文')
+      if (!search || at<0 || original.lastIndexOf(search)!==at) throw new Error(uiText('原文必须精确且唯一匹配，请重新读取并补充上下文'))
       after=validateText(original.slice(0,at)+replacement+original.slice(at+search.length),token)
     } else after=validateText(args.text,token)
-    if (before && original===after) throw new Error('内容未变化，已跳过')
+    if (before && original===after) throw new Error(uiText('内容未变化，已跳过'))
     const patch=createTwoFilesPatch(before ? path : '/dev/null', path, original, after, '', '', {context:3, timeout:150, maxEditLength:4000})
-    if (!patch || patch.length > 96_000 || patch.split('\n').length > 2000) throw new Error('差异过大，无法完整预览，请分小段修改')
+    if (!patch || patch.length > 96_000 || patch.split('\n').length > 2000) throw new Error(uiText('差异过大，无法完整预览，请分小段修改'))
     const key=id()
     if (this.pending.size>=4) this.pending.delete(this.pending.keys().next().value!)
     this.pending.set(key,{path,before,after})
@@ -72,7 +73,7 @@ export class AssistantEditStore {
     await this.storage.change({op:'write',path,revision:before?.revision,text:after})
     // The server validates the original revision again during publication.
     const current=await this.storage.read(path)
-    if (!current || current.text!==after || !current.revision) throw new Error('已请求写入，无法核实最终版本。请手动检查，勿自动重试')
+    if (!current || current.text!==after || !current.revision) throw new Error(uiText('已请求写入，无法核实最终版本。请手动检查，勿自动重试'))
     if (this.saved.size>=8) this.saved.delete(this.saved.keys().next().value!)
     this.saved.set(key,{path,before,revision:current.revision})
   }
@@ -87,7 +88,7 @@ export class AssistantEditStore {
     if (before) await this.storage.change({op:'write',path,revision,text:before.text})
     else await this.storage.change({op:'remove',path,directory:false,revision})
     const check=await this.storage.read(path)
-    if (check?.text!==before?.text) throw new Error('回滚结果未能核实，请手动检查')
+    if (check?.text!==before?.text) throw new Error(uiText('回滚结果未能核实，请手动检查'))
   }
 }
 
@@ -95,7 +96,7 @@ const localStores = new WeakMap<Session,AssistantEditStore>()
 export function sessionEdits(s:Session) {
   if (!s.demo && typeof window!=='undefined') {
     const api=window.astra
-    if (!api) throw new Error('桌面编辑通道不可用')
+    if (!api) throw new Error(uiText('桌面编辑通道不可用'))
     return {
       preview:(call:AgentToolCall)=>api.llmEditPreview(s.id,call),
       discard:(key:string)=>api.llmEditAction(s.id,key,'discard'),
@@ -151,17 +152,17 @@ export class FsUndoStore {
     this.items.delete(key)
     if (entry.op === 'mkdir') {
       await change({ op: 'remove', path: entry.path, directory: true, recursive: false })
-      return `已撤销新建目录：${entry.path}`
+      return uiText('已撤销新建目录：{0}', entry.path)
     }
     if (entry.op === 'rename') {
       if (!entry.target) throw stale()
       await change({ op: 'rename', path: entry.target, target: entry.path })
-      return `已撤销重命名：${entry.target} → ${entry.path}`
+      return uiText('已撤销重命名：{0} → {1}', entry.target, entry.path)
     }
     if (entry.op === 'chmod') {
       if (entry.previousMode === undefined) throw stale()
       await change({ op: 'chmod', path: entry.path, mode: entry.previousMode })
-      return `已恢复权限：${entry.path} → ${entry.previousMode.toString(8).padStart(3, '0')}`
+      return uiText('已恢复权限：{0} → {1}', entry.path, entry.previousMode.toString(8).padStart(3, '0'))
     }
     throw stale()
   }

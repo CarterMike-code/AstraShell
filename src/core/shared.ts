@@ -1,3 +1,4 @@
+import { uiLabel, uiNotice, uiText } from './ui-text'
 import type { Host, SystemKind, Preferences, Snippet, SshProxy, TunnelRule } from './types'
 
 export const paths = {
@@ -97,9 +98,9 @@ export function resolveJumpChain(host: Host, hosts: Host[], maxJumps = 3): Host[
   let current: Host | undefined = host
   while (current?.jumpHostId) {
     const next = hosts.find(h => h.id === current!.jumpHostId)
-    if (!next || next.demo) throw new Error('找不到跳板机“' + current.jumpHostId + '”，请检查连接配置')
-    if (seen.has(next.id)) throw new Error('跳板机配置出现循环引用，请检查连接配置')
-    if (chain.length >= maxJumps) throw new Error('跳板机最多支持 ' + maxJumps + ' 级')
+    if (!next || next.demo) throw new Error(uiText('找不到跳板机“') + current.jumpHostId + uiText('”，请检查连接配置'))
+    if (seen.has(next.id)) throw new Error(uiText('跳板机配置出现循环引用，请检查连接配置'))
+    if (chain.length >= maxJumps) throw new Error(uiText('跳板机最多支持 ') + maxJumps + uiText(' 级'))
     seen.add(next.id)
     chain.unshift(next)
     current = next
@@ -111,7 +112,7 @@ export function target(h: Pick<Host, 'address' | 'port'>) {
 }
 export function errorMessage(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err)
-  return msg.replace(/^Error invoking remote method '[^']+': (Error: )?/, '').replace(/^Error: /, '')
+  return uiNotice(msg.replace(/^Error invoking remote method '[^']+': (Error: )?/, '').replace(/^Error: /, ''))
 }
 
 export const defaultPreferences: Preferences = {
@@ -121,6 +122,13 @@ export const defaultPreferences: Preferences = {
   highlightKeywords: true, autoRecordLog: false,
   webgl: true, ligatures: false, scrollback: 10000, cursorCompletion: true, showCommandBar: true, inlineAi: true,
 }
+// A saved snippet may have been edited. Only translate unmodified bundled entries.
+export function snippetCaption(snippet: Snippet) {
+  return starterSnippets.some(item => item.id === snippet.id && item.command === snippet.command && item.name === snippet.name)
+    ? uiLabel(snippet.name)
+    : snippet.name
+}
+
 export const starterSnippets: Snippet[] = [
   {id: 'sys', name: '系统信息', command: 'uname -a'},
   {id: 'space', name: '磁盘空间', command: 'df -h'},
@@ -141,7 +149,7 @@ export const uptime = (seconds: number) => {
   const d = Math.floor(seconds / 86400)
   const h = Math.floor(seconds / 3600) % 24
   const m = Math.floor(seconds / 60) % 60
-  return (d ? d + ' 天 ' : '') + (h || d ? h + ' 小时 ' : '') + m + ' 分钟'
+  return (d ? d + uiText(' 天 ') : '') + (h || d ? h + uiText(' 小时 ') : '') + m + uiText(' 分钟')
 }
 export const fileTime = (time: number) => {
   const d = new Date(time)

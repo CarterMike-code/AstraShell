@@ -1,6 +1,7 @@
+import { uiText } from './ui-text'
 import { redactForChat } from './privacy'
 
-export const logFormats = { log: '时间戳文本', ansi: 'ANSI 颜色', html: 'HTML 文档', cast: 'asciinema 回放' } as const
+export const logFormats = { get log() { return uiText('时间戳文本') }, get ansi() { return uiText('ANSI 颜色') }, get html() { return uiText('HTML 文档') }, get cast() { return uiText('asciinema 回放') } } as const
 export type LogFormat = keyof typeof logFormats
 const sgr = /\x1b\[[0-9;:]{0,64}m/g
 const hidden = '[敏感输出已隐藏]'

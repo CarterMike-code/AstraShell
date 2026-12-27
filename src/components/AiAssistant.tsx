@@ -1,3 +1,4 @@
+import { uiText } from '../core/ui-text'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowUp, BarChart3, ChevronUp, Download, FileText, Image as ImageIcon, ListChecks, MessageSquare, Paperclip, RotateCcw, Shield, SlidersHorizontal, Upload,
@@ -83,8 +84,8 @@ function OptionSlider<T extends string|number>({name,value,options,disabled,titl
       </span>
       {infinityValue !== undefined && (
         <button type="button" className={'effort-inf-btn'+(isInf?' on':'')} disabled={disabled}
-          aria-label={isInf ? '关闭无限轮次' : '切换为无限轮次'} aria-pressed={isInf}
-          title={isInf ? '当前：不限轮次（点击切回 40 轮）' : '一键切换为不限轮次'}
+          aria-label={isInf ? uiText('关闭无限轮次') : uiText('切换为无限轮次')} aria-pressed={isInf}
+          title={isInf ? uiText('当前：不限轮次（点击切回 40 轮）') : uiText('一键切换为不限轮次')}
           onClick={e => { e.preventDefault(); onChange(isInf ? (options.find(o => o.value === 40)?.value ?? options[Math.min(4, last)].value) : infinityValue) }}>
           <InfinityMark/>
         </button>
@@ -120,7 +121,7 @@ function CommandTimeout({ ws }: UI) {
   const value = ws.agentCommandTimeout
   const loc = ws.prefs.locale
   const [draft, setDraft] = useState<string | null>(null)
-  const title = '单条命令的等待时间，可选 ' + options.join('、') + ' 秒。超时后远端命令可能仍在执行。'
+  const title = uiText('单条命令的等待时间，可选 ') + options.join('、') + uiText(' 秒。超时后远端命令可能仍在执行。')
   const apply = (n: number) => {
     if (options.includes(n) && !ws.chatRunning) ws.setAgentCommandTimeout(n)
     setDraft(null)
@@ -129,7 +130,7 @@ function CommandTimeout({ ws }: UI) {
   return <div className="agent-field" title={title}>
     <label htmlFor="command-timeout">{t(loc, 'ai.timeout')}</label>
     <div className="timeout-field">
-      <input id="command-timeout" type="number" aria-label="命令超时" disabled={ws.chatRunning}
+      <input id="command-timeout" type="number" aria-label={uiText('命令超时')} disabled={ws.chatRunning}
         min={options[0]} max={options.at(-1)} value={draft ?? value}
         aria-invalid={draft !== null && !options.includes(Number(draft))}
         onChange={e => {
@@ -138,7 +139,7 @@ function CommandTimeout({ ws }: UI) {
           if (options.includes(Number(next))) ws.setAgentCommandTimeout(Number(next))
         }}
         onBlur={() => {
-          if (draft !== null && !options.includes(Number(draft))) ws.notify('命令超时可选 ' + options.join('、') + ' 秒，已保留原值')
+          if (draft !== null && !options.includes(Number(draft))) ws.notify(uiText('命令超时可选 ') + options.join('、') + uiText(' 秒，已保留原值'))
           setDraft(null)
         }}
         onKeyDown={e => {
@@ -150,8 +151,8 @@ function CommandTimeout({ ws }: UI) {
         }}/>
       <span>{t(loc, 'ai.seconds')}</span>
       <div className="timeout-steps">
-        <button type="button" aria-label="增加超时" disabled={ws.chatRunning || value === options.at(-1)} onClick={()=>step(1)}><ChevronUp size={12}/></button>
-        <button type="button" aria-label="减少超时" disabled={ws.chatRunning || value === options[0]} onClick={()=>step(-1)}><ChevronDown size={12}/></button>
+        <button type="button" aria-label={uiText('增加超时')} disabled={ws.chatRunning || value === options.at(-1)} onClick={()=>step(1)}><ChevronUp size={12}/></button>
+        <button type="button" aria-label={uiText('减少超时')} disabled={ws.chatRunning || value === options[0]} onClick={()=>step(-1)}><ChevronDown size={12}/></button>
       </div>
     </div>
   </div>
@@ -167,15 +168,15 @@ function StepCard({ ws, step }: UI & { step: AgentStepRecord }) {
     const s=ws.active
     if (!s || s.id!==fsUndo?.sessionId || !fsUndo || ws.chatRunning || restoring) return
     const desc = fsUndo.op === 'mkdir'
-      ? `删除空目录 ${fsUndo.path}`
+      ? uiText('删除空目录 {0}', fsUndo.path)
       : fsUndo.op === 'rename'
-        ? `将 ${fsUndo.target} 改回 ${fsUndo.path}`
-        : `将 ${fsUndo.path} 权限恢复为 ${fsUndo.previousMode?.toString(8).padStart(3, '0')}`
+        ? uiText('将 {0} 改回 {1}', fsUndo.target, fsUndo.path)
+        : uiText('将 {0} 权限恢复为 {1}', fsUndo.path, fsUndo.previousMode?.toString(8).padStart(3, '0'))
     ws.show({
-      type: 'confirm', title: '撤销 SFTP 变更？', danger: true, confirm: '确认撤销',
-      message: `${s.host.name} · ${desc}。若目标已被其他操作修改，将中止撤销。`,
+      type: 'confirm', title: uiText('撤销 SFTP 变更？'), danger: true, confirm: uiText('确认撤销'),
+      message: uiText('{0} · {1}。若目标已被其他操作修改，将中止撤销。', s.host.name, desc),
       action: async () => {
-        if (ws.active !== s || s.state !== 'connected' || ws.chatRunning || step.fsUndo !== fsUndo) throw new Error('会话或任务已变化')
+        if (ws.active !== s || s.state !== 'connected' || ws.chatRunning || step.fsUndo !== fsUndo) throw new Error(uiText('会话或任务已变化'))
         setRestoring(true)
         try {
           const msg = await sessionFsUndos(s).undo(fsUndo.key, a => s.change(a))
@@ -190,17 +191,17 @@ function StepCard({ ws, step }: UI & { step: AgentStepRecord }) {
   const restore=()=>{
     const s=ws.active
     if (!s || s.id!==undo?.sessionId || !undo || ws.chatRunning || restoring) return
-    ws.show({type:'confirm',title:'撤销文件修改？',danger:true,confirm:'确认撤销',
-      message:s.host.name+' · '+(undo.created?'删除本次新建的文件 ':'恢复修改前的版本 ')+undo.path+'。如有其他修改，将停止撤销。',
+    ws.show({type:'confirm',title:uiText('撤销文件修改？'),danger:true,confirm:uiText('确认撤销'),
+      message:s.host.name+' · '+(undo.created?uiText('删除本次新建的文件 '):uiText('恢复修改前的版本 '))+undo.path+uiText('。如有其他修改，将停止撤销。'),
       action:async()=>{
-        if (ws.active!==s || s.state!=='connected' || ws.chatRunning || step.undo!==undo) throw new Error('会话或任务已变化')
+        if (ws.active!==s || s.state!=='connected' || ws.chatRunning || step.undo!==undo) throw new Error(uiText('会话或任务已变化'))
         setRestoring(true)
         try {
           await sessionEdits(s).undo(undo.key)
           delete step.undo
-          step.output='已由用户撤销 '+undo.path
+          step.output=uiText('已由用户撤销 ')+undo.path
           ws.update()
-          ws.notify('已撤销并核对文件')
+          ws.notify(uiText('已撤销并核对文件'))
         } finally {setRestoring(false)}
       }})
   }
@@ -234,25 +235,25 @@ function StepCard({ ws, step }: UI & { step: AgentStepRecord }) {
       {step.state === 'awaiting' && (
         <div className="agent-step-confirm">
           {step.preview ? <>
-            <span>{step.preview.created?'新建':'修改'} · {ws.active?.host.name} · {step.preview.path}</span>
-            <pre className="agent-patch" aria-label="修改预览" tabIndex={0}>{step.preview.patch.split('\n').map((line,i)=>
+            <span>{step.preview.created?uiText('新建'):uiText('修改')} · {ws.active?.host.name} · {step.preview.path}</span>
+            <pre className="agent-patch" aria-label={uiText('修改预览')} tabIndex={0}>{step.preview.patch.split('\n').map((line,i)=>
               <span key={i} className={line.startsWith('+')?'add':line.startsWith('-')?'del':''}>{line+'\n'}</span>)}</pre>
-            <span>仅保留本次连接最近 8 次修改的内存快照。</span>
-          </> : <span>该操作可能更改状态或具有一定风险，是否允许执行？</span>}
+            <span>{uiText('仅保留本次连接最近 8 次修改的内存快照。')}</span>
+          </> : <span>{uiText('该操作可能更改状态或具有一定风险，是否允许执行？')}</span>}
           <div className="agent-step-actions">
             <button
               type="button"
               className="small-button secondary"
               onClick={() => ws.resolveStepConfirm(step.id, false)}
             >
-              拒绝
+              {uiText('拒绝')}
             </button>
             <button
               type="button"
               className="small-button primary"
               onClick={() => ws.resolveStepConfirm(step.id, true)}
             >
-              批准执行
+              {uiText('批准执行')}
             </button>
           </div>
         </div>
@@ -260,10 +261,10 @@ function StepCard({ ws, step }: UI & { step: AgentStepRecord }) {
 
       {undo && <button className="link agent-undo" type="button" onClick={restore}
         disabled={ws.chatRunning || restoring || ws.activeId!==undo.sessionId || ws.active?.state!=='connected'}
-        title="仅原连接最近 8 次文件修改可撤销">{restoring?'正在撤销…':'撤销文件修改'}</button>}
+        title={uiText('仅原连接最近 8 次文件修改可撤销')}>{restoring?uiText('正在撤销…'):uiText('撤销文件修改')}</button>}
       {fsUndo && <button className="link agent-undo" type="button" onClick={restoreFs}
         disabled={ws.chatRunning || restoring || ws.activeId!==fsUndo.sessionId || ws.active?.state!=='connected'}
-        title="仅原连接最近 8 次 SFTP 目录/重命名/权限变更可撤销">{restoring?'正在撤销…':t(ws.prefs.locale,'ai.undoFs')}</button>}
+        title={uiText('仅原连接最近 8 次 SFTP 目录/重命名/权限变更可撤销')}>{restoring?uiText('正在撤销…'):t(ws.prefs.locale,'ai.undoFs')}</button>}
       {open && hasOutput && <pre className="agent-step-out">{step.output}</pre>}
     </div>
   )
@@ -278,9 +279,9 @@ export function AiAssistant({ ws }: UI) {
   const [memorySearch,queryMemory]=useState('')
   const editMemory=(item?:{id:string;text:string;kind:string})=>{
     const session=ws.active,model=ws.activeModel,provider=ws.currentProvider
-    ws.show({type:'prompt',title:item?'编辑当前范围记忆':'新增当前范围记忆',initial:item?.text??'',placeholder:'非敏感经验，最多 600 字',confirm:'保存记忆',action:text=>{
-      if(ws.active!==session||ws.currentProvider!==provider||ws.activeModel!==model)throw Error('记忆范围已变化')
-      if(!text.trim()||text.length>600)throw Error('请输入 1 到 600 字')
+    ws.show({type:'prompt',title:item?uiText('编辑当前范围记忆'):uiText('新增当前范围记忆'),initial:item?.text??'',placeholder:uiText('非敏感经验，最多 600 字'),confirm:uiText('保存记忆'),action:text=>{
+      if(ws.active!==session||ws.currentProvider!==provider||ws.activeModel!==model)throw Error(uiText('记忆范围已变化'))
+      if(!text.trim()||text.length>600)throw Error(uiText('请输入 1 到 600 字'))
       queryMemory('')
       ws.saveMemory({id:item?.id,kind:item?.kind??'lesson',text})
     }})
@@ -419,7 +420,7 @@ export function AiAssistant({ ws }: UI) {
     const next: LlmAttachment[] = []
     for (const file of Array.from(files)) {
       if (attachments.length + next.length >= MAX_ATTACHMENTS_PER_MESSAGE) {
-        ws.notify(`单条消息最多附加 ${MAX_ATTACHMENTS_PER_MESSAGE} 个文件`, 'info')
+        ws.notify(uiText('单条消息最多附加 {0} 个文件', MAX_ATTACHMENTS_PER_MESSAGE), 'info')
         break
       }
       try {
@@ -427,7 +428,7 @@ export function AiAssistant({ ws }: UI) {
           const dataUrl = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader()
             reader.onload = () => resolve(String(reader.result || ''))
-            reader.onerror = () => reject(new Error('读取图片失败'))
+            reader.onerror = () => reject(new Error(uiText('读取图片失败')))
             reader.readAsDataURL(file)
           })
           next.push(prepareImageAttachment({ name: file.name, mimeType: file.type.toLowerCase(), size: file.size, dataUrl }))
@@ -456,7 +457,7 @@ export function AiAssistant({ ws }: UI) {
       ...(provider
         ? [
             {
-              label: `编辑 ${provider.name}`,
+              label: uiText('编辑 {0}', provider.name),
               icon: Pencil,
               separate: items.length > 0,
               run: () => ws.show({ type: 'provider', provider }),
@@ -464,13 +465,13 @@ export function AiAssistant({ ws }: UI) {
           ]
         : []),
       {
-        label: '添加模型提供商…',
+        label: uiText('添加模型提供商…'),
         icon: Plus,
         separate: !provider && items.length > 0,
         run: () => ws.show({ type: 'provider', initialMode: 'preset' }),
       },
       {
-        label: '外部 MCP / HTTP 接口…',
+        label: uiText('外部 MCP / HTTP 接口…'),
         icon: Plug,
         run: () => ws.show({ type: 'ai-bridge' }),
       },
@@ -480,20 +481,20 @@ export function AiAssistant({ ws }: UI) {
   const openThreadMenu = (target: Element) => {
     const active = ws.activeThread
     const items = ws.aiThreads.map(thread => ({
-      label: `${thread.title}${thread.hostName ? ' · ' + thread.hostName : ''}${thread.turns.length ? ` (${Math.ceil(thread.turns.length / 2)})` : ''}`,
+      label: `${thread.title === '新对话' ? uiText('新对话') : thread.title}${thread.hostName ? ' · ' + thread.hostName : ''}${thread.turns.length ? ` (${Math.ceil(thread.turns.length / 2)})` : ''}`,
       active: thread.id === active.id,
       run: () => { setMemoryOpen(false); ws.selectChatThread(thread.id) },
     }))
     ws.openMenu(below(target), [
       {
-        label: '新建对话',
+        label: uiText('新建对话'),
         icon: SquarePen,
         run: () => { setMemoryOpen(false); ws.newChatThread() },
       },
       ...(items.length ? [{ ...items[0], separate: true }, ...items.slice(1)] : []),
       ...(ws.aiThreads.length > 1
         ? [{
-            label: '删除当前对话',
+            label: uiText('删除当前对话'),
             icon: Trash2,
             danger: true,
             separate: true,
@@ -513,8 +514,8 @@ export function AiAssistant({ ws }: UI) {
         <button
           type="button"
           className="model-selector"
-          aria-label="选择大模型"
-          title={provider ? provider.name + ' · ' + ws.activeModel : '接入大模型 API'}
+          aria-label={uiText('选择大模型')}
+          title={provider ? provider.name + ' · ' + ws.activeModel : uiText('接入大模型 API')}
           disabled={ws.chatRunning}
           onClick={e => openModelMenu(e.currentTarget)}
         >
@@ -575,10 +576,10 @@ export function AiAssistant({ ws }: UI) {
           <button
             type="button"
             className="ai-thread-btn"
-            aria-label="切换对话"
+            aria-label={uiText('切换对话')}
             disabled={ws.chatRunning}
             onClick={e => openThreadMenu(e.currentTarget)}
-            title="新建或切换历史对话"
+            title={uiText('新建或切换历史对话')}
           >
             <History size={12} />
             <span>{en && ws.activeThread.title === '新对话' ? 'New Chat' : ws.activeThread.title}</span>
@@ -613,7 +614,7 @@ export function AiAssistant({ ws }: UI) {
           const summary = ws.aiUsageSummary
           const models = Object.entries(summary.byModel)
           const loc = ws.prefs.locale
-          return <div className="ai-memory-panel" role="region" aria-label="AI 用量与成本统计">
+          return <div className="ai-memory-panel" role="region" aria-label={uiText('AI 用量与成本统计')}>
             <div className="ai-memory-head">
               <strong>{t(loc,'ai.usage')}</strong>
               <div className="ai-memory-actions">
@@ -636,7 +637,7 @@ export function AiAssistant({ ws }: UI) {
             ))}
           </div>
         })() : memoryOpen ? (
-          <div className="ai-memory-panel" role="region" aria-label="长期记忆">
+          <div className="ai-memory-panel" role="region" aria-label={uiText('长期记忆')}>
             <div className="ai-memory-head">
               <strong>{t(ws.prefs.locale,'ai.memory')}{ws.aiMemories.length ? ` (${ws.aiMemories.length})` : ''}</strong>
               <div className="ai-memory-actions">
@@ -646,10 +647,10 @@ export function AiAssistant({ ws }: UI) {
                     className="link ai-memory-consolidate"
                     disabled={ws.memoryConsolidating || ws.chatRunning}
                     onClick={() => void ws.consolidateMemories()}
-                    title="合并重复项并剔除无用闲聊记录"
+                    title={uiText('合并重复项并剔除无用闲聊记录')}
                   >
                     {ws.memoryConsolidating ? <LoaderCircle size={12} className="spin" /> : <Sparkles size={12} />}
-                    <span>{ws.memoryConsolidating ? '整理中…' : t(ws.prefs.locale,'ai.memoryConsolidate')}</span>
+                    <span>{ws.memoryConsolidating ? uiText('整理中…') : t(ws.prefs.locale,'ai.memoryConsolidate')}</span>
                   </button>
                 )}
                 <button type="button" className="link" onClick={() => setMemoryOpen(false)}>{t(ws.prefs.locale,'ai.backToChat')}</button>
@@ -664,25 +665,25 @@ export function AiAssistant({ ws }: UI) {
                 a.download = 'astrashell-memories.json'
                 a.click()
                 window.setTimeout(() => URL.revokeObjectURL(a.href), 15000)
-                ws.notify('已导出当前作用域脱敏记忆 JSON')
+                ws.notify(uiText('已导出当前作用域脱敏记忆 JSON'))
               }}><Download size={12}/> <span>{t(ws.prefs.locale,'ai.exportMemory')}</span></button>
               <button type="button" className="link" onClick={() => {
                 const el = document.createElement('input')
                 el.type = 'file'; el.accept = '.json,application/json'
                 el.onchange = async () => {
                   const file = el.files?.[0]; if (!file) return
-                  try { const n = ws.importMemoriesText(await file.text()); ws.notify(`已导入 ${n} 条记忆到当前作用域`) }
+                  try { const n = ws.importMemoriesText(await file.text()); ws.notify(uiText('已导入 {0} 条记忆到当前作用域', n)) }
                   catch (e) { ws.notify(e instanceof Error ? e.message : String(e), 'error') }
                 }
                 el.click()
               }}><Upload size={12}/> <span>{t(ws.prefs.locale,'ai.importMemory')}</span></button>
             </div>
             {!!ws.unboundMemories.length && <details className="ai-reasoning">
-              <summary>待归属的旧记忆 · {ws.unboundMemories.length} 条，仅本地可见</summary>
-              {ws.unboundMemories.map(item=><p key={item.id}>{item.text} <button type="button" className="link" onClick={()=>ws.assignMemory(item.id)}>用于当前主机和模型</button></p>)}
+              <summary>{uiText('待归属的旧记忆 ·')} {ws.unboundMemories.length} {uiText('条，仅本地可见')}</summary>
+              {ws.unboundMemories.map(item=><p key={item.id}>{item.text} <button type="button" className="link" onClick={()=>ws.assignMemory(item.id)}>{uiText('用于当前主机和模型')}</button></p>)}
             </details>}
             {ws.aiMemories.length > 0 && (
-              <div className="ai-memory-filters" role="group" aria-label="记忆分类筛选">
+              <div className="ai-memory-filters" role="group" aria-label={uiText('记忆分类筛选')}>
                 <button
                   type="button"
                   className={memoryFilter === 'all' ? 'active' : ''}
@@ -703,21 +704,21 @@ export function AiAssistant({ ws }: UI) {
               </div>
             )}
             <div className="ops-edit">
-              {ws.aiMemories.length>0&&<input aria-label="搜索当前记忆" value={memorySearch} placeholder="搜索当前记忆" onChange={e=>queryMemory(e.target.value)}/>}
+              {ws.aiMemories.length>0&&<input aria-label={uiText('搜索当前记忆')} value={memorySearch} placeholder={uiText('搜索当前记忆')} onChange={e=>queryMemory(e.target.value)}/>}
               <button className="small-button" onClick={()=>editMemory()}>{t(ws.prefs.locale,'ai.memoryAdd')}</button>
             </div>
             {ws.aiMemories.length === 0 ? (
-              <p className="ai-memory-empty">还没有长期记忆。仅在出现用户偏好、主机信息或运维经验时自动提炼保存。</p>
+              <p className="ai-memory-empty">{uiText('还没有长期记忆。仅在出现用户偏好、主机信息或运维经验时自动提炼保存。')}</p>
             ) : visibleMemories.length === 0 ? (
-              <p className="ai-memory-empty">当前分类下暂无记忆。</p>
+              <p className="ai-memory-empty">{uiText('当前分类下暂无记忆。')}</p>
             ) : (
               <ul className="ai-memory-list">
                 {visibleMemories.map(m => (
                   <li key={m.id}>
-                    <span className="ai-memory-kind">{MEMORY_KINDS.find(k => k.value === m.kind)?.label ?? '记录'}</span>
+                    <span className="ai-memory-kind">{MEMORY_KINDS.find(k => k.value === m.kind)?.label ?? uiText('记录')}</span>
                     <p>{m.text}</p>
-                    <button className="link" onClick={()=>editMemory(m)}>编辑</button>
-                    <button type="button" className="ai-memory-del" aria-label={'删除记忆：' + m.text} title="删除这条记忆" onClick={() => ws.forgetMemory(m.id)}>
+                    <button className="link" onClick={()=>editMemory(m)}>{uiText('编辑')}</button>
+                    <button type="button" className="ai-memory-del" aria-label={uiText('删除记忆：') + m.text} title={uiText('删除这条记忆')} onClick={() => ws.forgetMemory(m.id)}>
                       <Trash2 size={13} />
                     </button>
                   </li>
@@ -791,19 +792,19 @@ export function AiAssistant({ ws }: UI) {
                       </svg>
                     </span>
                     <strong>{en ? 'Astra Copilot' : 'AI 助手'}</strong>
-                    <span className="ai-effort" title="本次请求的思考强度">{t(loc, 'ai.effortPrefix')} · {effortText(turn.effort, loc)}</span>
+                    <span className="ai-effort" title={uiText('本次请求的思考强度')}>{t(loc, 'ai.effortPrefix')} · {effortText(turn.effort, loc)}</span>
                   </div>
                   {Boolean(turn.rounds) || turn.context ? (
                     <div className="ai-turn-progress">
-                      {Boolean(turn.rounds) && <span>已用 {turn.rounds}{turn.maxTurns ? '/' + turn.maxTurns : ''} 轮{turn.maxTurns ? '' : ' · 不限'} · {turn.steps?.length ?? 0} 次工具调用</span>}
-                      {Boolean(turn.rounds) && ((turn.maxTurns ?? 0) > 0) && <progress value={turn.rounds} max={turn.maxTurns} aria-label="已用工具轮数" />}
-                      {turn.usage && <span title={'供应商返回用量的 ' + turn.usage.requests + ' 次请求合计'}>
-                        输入 {turn.usage.inputTokens ?? '—'} · 输出 {turn.usage.outputTokens ?? '—'} tokens
+                      {Boolean(turn.rounds) && <span>{uiText('已用')} {turn.rounds}{turn.maxTurns ? '/' + turn.maxTurns : ''} {uiText('轮')}{turn.maxTurns ? '' : uiText(' · 不限')} · {turn.steps?.length ?? 0} {uiText('次工具调用')}</span>}
+                      {Boolean(turn.rounds) && ((turn.maxTurns ?? 0) > 0) && <progress value={turn.rounds} max={turn.maxTurns} aria-label={uiText('已用工具轮数')} />}
+                      {turn.usage && <span title={uiText('供应商返回用量的 ') + turn.usage.requests + uiText(' 次请求合计')}>
+                        {uiText('输入')} {turn.usage.inputTokens ?? '—'} {uiText('· 输出')} {turn.usage.outputTokens ?? '—'} tokens
                       </span>}
                       {turn.context && (
-                        <span className="ai-context-usage" title="估算值：系统提示 + 历史消息 + 工具定义 + 工具输出">
-                          上下文 {tokenLabel(turn.context.used)}/{tokenLabel(turn.context.limit)}
-                          {turn.context.dropped > 0 ? ' · 省略较早 ' + turn.context.dropped + ' 条' : ''}
+                        <span className="ai-context-usage" title={uiText('估算值：系统提示 + 历史消息 + 工具定义 + 工具输出')}>
+                          {uiText('上下文')} {tokenLabel(turn.context.used)}/{tokenLabel(turn.context.limit)}
+                          {turn.context.dropped > 0 ? uiText(' · 省略较早 ') + turn.context.dropped + uiText(' 条') : ''}
                         </span>
                       )}
                     </div>
@@ -815,25 +816,25 @@ export function AiAssistant({ ws }: UI) {
                       ))}
                     </div>
                   )}
-                  {turn.reasoning && <details className="ai-reasoning"><summary>模型返回的思考摘要 · 仅本次显示</summary><div>{turn.reasoning}</div></details>}
+                  {turn.reasoning && <details className="ai-reasoning"><summary>{uiText('模型返回的思考摘要 · 仅本次显示')}</summary><div>{turn.reasoning}</div></details>}
                   {turn.content && (turn === lastTurn && ws.chatRunning
                     ? <div className="ai-msg-text" aria-busy="true" style={{whiteSpace:'pre-wrap'}}>{turn.content}</div>
-                    : <MarkdownReply text={turn.content} ws={ws} available={turn.scope===ws.chatScope && !ws.chatRunning && ws.active?.state==='connected'} sessionId={ws.activeId}/>)}
+                    : <MarkdownReply locale={ws.prefs.locale} text={turn.content} ws={ws} available={turn.scope===ws.chatScope && !ws.chatRunning && ws.active?.state==='connected'} sessionId={ws.activeId}/>)}
                   {turn.error && <div className="ai-msg-error">{turn.error}</div>}
                   {turn.pausedAtLimit && turn === lastTurn && !ws.chatRunning && (
                     <div className="ai-resume">
                       <span>{ws.canContinueChat
-                        ? '已达本次工具轮数上限。需要更多操作时，可保留结果继续。'
-                        : '请切回原模型和已连接的原会话后继续。'}</span>
+                        ? uiText('已达本次工具轮数上限。需要更多操作时，可保留结果继续。')
+                        : uiText('请切回原模型和已连接的原会话后继续。')}</span>
                       <button type="button" className="small-button primary" disabled={!ws.canContinueChat}
-                        onClick={() => void ws.continueChat()}>继续执行</button>
+                        onClick={() => void ws.continueChat()}>{uiText('继续执行')}</button>
                     </div>
                   )}
                   {turn === lastTurn && !turn.content && !turn.error && ws.chatRunning && (
                     <div className="ai-thinking">
                       <LoaderCircle size={13} className="spin" />
-                      <span>{turn.summarizing ? '正在汇总已有结果…'
-                        : turn.steps?.at(-1)?.state === 'awaiting' ? '等待你确认操作…' : '正在思考与检查…'}</span>
+                      <span>{turn.summarizing ? uiText('正在汇总已有结果…')
+                        : turn.steps?.at(-1)?.state === 'awaiting' ? uiText('等待你确认操作…') : uiText('正在思考与检查…')}</span>
                     </div>
                   )}
                 </div>
@@ -845,7 +846,7 @@ export function AiAssistant({ ws }: UI) {
 
       {(!memoryOpen || ws.chatRunning) && <div className="ai-dock">
         {provider && !memoryOpen && permOpen && (
-          <div ref={permRef} className="ai-perm-popover" role="menu" aria-label="批准模式">
+          <div ref={permRef} className="ai-perm-popover" role="menu" aria-label={uiText('批准模式')}>
             <div className="ai-perm-head">{t(loc, 'ai.permTitle')}</div>
             {([
               { value: 'ask', title: t(loc, 'ai.permAsk'), desc: t(loc, 'ai.permAskDesc'), warn: false },
@@ -864,15 +865,15 @@ export function AiAssistant({ ws }: UI) {
         )}
 
         {provider && !memoryOpen && (
-          <section className="ai-settings" aria-label="助手设置">
-            <div ref={dialsRef} className="ai-dials" id="agent-dials" hidden={collapsed} aria-label="运行选项">
+          <section className="ai-settings" aria-label={uiText('助手设置')}>
+            <div ref={dialsRef} className="ai-dials" id="agent-dials" hidden={collapsed} aria-label={uiText('运行选项')}>
               <div className="ai-dials-head">
                 <div>
                   <strong>{t(loc, 'ai.dialsTitle')}</strong>
                   <small style={{ marginLeft: 8 }}>{ws.activeModel}</small>
                 </div>
                 <button type="button" className="ai-dials-reset" disabled={ws.chatRunning}
-                  aria-label="重置运行选项" title="恢复默认运行选项"
+                  aria-label={uiText('重置运行选项')} title={uiText('恢复默认运行选项')}
                   onClick={() => {
                     ws.setReasoningEffort('auto')
                     ws.setAgentMaxTurns(40)
@@ -885,7 +886,7 @@ export function AiAssistant({ ws }: UI) {
               <OptionSlider
                 fullSpan
                 name={t(loc, 'ai.effort')}
-                title="按模型保存选择，可用档位取决于模型和网关。"
+                title={uiText('按模型保存选择，可用档位取决于模型和网关。')}
                 value={ws.reasoningEffort}
                 options={effortOptions(provider, ws.activeModel).map(option => ({ value: option.value, label: effortText(option.value, loc) }))}
                 disabled={ws.chatRunning}
@@ -894,7 +895,7 @@ export function AiAssistant({ ws }: UI) {
               <OptionSlider
                 fullSpan
                 name={t(loc, 'ai.turns')}
-                title="模型一次回复可调用多个工具，计作一轮。右侧 ∞ 可一键切换不限轮次。"
+                title={uiText('模型一次回复可调用多个工具，计作一轮。右侧 ∞ 可一键切换不限轮次。')}
                 value={ws.agentMaxTurns}
                 infinityValue={0}
                 options={AGENT_TURN_OPTIONS.map(n => ({ value: n as number, label: n === 0 ? t(loc, 'ai.unlimited') : n + t(loc, 'ai.roundsSuffix') }))}
@@ -903,7 +904,7 @@ export function AiAssistant({ ws }: UI) {
               />
               <OptionSelect
                 name={t(loc, 'ai.context')}
-                title="每次请求最多携带的上下文长度（估算 token）。超出时优先省略较早的对话，最近一轮不会丢。"
+                title={uiText('每次请求最多携带的上下文长度（估算 token）。超出时优先省略较早的对话，最近一轮不会丢。')}
                 value={ws.agentContextTokens}
                 options={AGENT_CONTEXT_OPTIONS.map(option => ({
                   value: option.value as number,
@@ -915,7 +916,7 @@ export function AiAssistant({ ws }: UI) {
               <CommandTimeout ws={ws}/>
               <OptionSelect
                 name={t(loc, 'ai.permission')}
-                title="内置 AI 的全局执行权限。高危命令和写入仍会请求确认。"
+                title={uiText('内置 AI 的全局执行权限。高危命令和写入仍会请求确认。')}
                 value={ws.agentPermission}
                 options={[
                   { value: 'ask', label: t(loc, 'ai.permAsk') },
@@ -925,10 +926,10 @@ export function AiAssistant({ ws }: UI) {
                 disabled={ws.chatRunning}
                 onChange={value => ws.setAgentPermission(value)}
               />
-              <div className="agent-field agent-switch" title="开启后可委派独立任务。仅自动执行模式下子智能体可执行命令与写入。">
+              <div className="agent-field agent-switch" title={uiText('开启后可委派独立任务。仅自动执行模式下子智能体可执行命令与写入。')}>
                 <span>{t(loc, 'ai.multiAgent')}</span>
                 <div><span>{ws.agentMultiAgent ? t(loc, 'ai.enabled') : t(loc, 'ai.off')}</span>
-                  <Switch label="多智能体协调" disabled={ws.chatRunning} on={ws.agentMultiAgent} toggle={value => ws.setAgentMultiAgent(value)}/>
+                  <Switch label={uiText('多智能体协调')} disabled={ws.chatRunning} on={ws.agentMultiAgent} toggle={value => ws.setAgentMultiAgent(value)}/>
                 </div>
               </div>
             </div>
@@ -945,13 +946,13 @@ export function AiAssistant({ ws }: UI) {
         )}
 
         {provider && !memoryOpen && !ws.chatRunning && ws.chatTurns.length > 0 && suggestions.length > 0 && (
-          <div className="ai-followups" aria-label="建议提问">
+          <div className="ai-followups" aria-label={uiText('建议提问')}>
             {suggestions.slice(0, 2).map((item, i) => (
               <button
                 key={item}
                 type="button"
                 className="ai-followup-chip"
-                title="点击填入输入框（或直接按 Tab 采纳首条建议）"
+                title={uiText('点击填入输入框（或直接按 Tab 采纳首条建议）')}
                 onClick={() => { setDraft(item); setSuggestIdx(i); input.current?.focus() }}
               >
                 <span>{item}</span>
@@ -962,12 +963,12 @@ export function AiAssistant({ ws }: UI) {
         )}
 
         {attachments.length > 0 && (
-          <div role="region" aria-label="已选附件" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '0 2px' }}>
+          <div role="region" aria-label={uiText('已选附件')} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '0 2px' }}>
             {attachments.map(att => (
               <span key={att.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, padding: '3px 8px', border: '1px solid var(--ui-line)', borderRadius: 999, background: 'var(--bg)' }}>
                 {att.kind === 'image' ? <ImageIcon size={11}/> : <FileText size={11}/>}
                 <span>{att.name}</span>
-                <button type="button" className="link" aria-label={'移除附件 ' + att.name} onClick={() => setAttachments(cur => cur.filter(x => x.id !== att.id))}>
+                <button type="button" className="link" aria-label={uiText('移除附件 ') + att.name} onClick={() => setAttachments(cur => cur.filter(x => x.id !== att.id))}>
                   <X size={11}/>
                 </button>
               </span>
@@ -988,7 +989,7 @@ export function AiAssistant({ ws }: UI) {
             )}
             <textarea
               rows={2} ref={input}
-              aria-label="向 AI 助手提问"
+              aria-label={uiText('向 AI 助手提问')}
               placeholder={provider ? (inlineGhost ? '' : t(loc, 'ai.placeholder')) : t(loc, 'ai.placeholderNoProvider')}
               value={draft}
               onChange={e => setDraft(e.target.value)}
@@ -1022,20 +1023,20 @@ export function AiAssistant({ ws }: UI) {
             )}
             {provider && !memoryOpen && (
               <button ref={dialsBtnRef} type="button" className="ai-pill-btn dial-toggle" aria-expanded={!collapsed} aria-controls="agent-dials"
-                aria-label="运行选项" onClick={toggleDials}>
+                aria-label={uiText('运行选项')} onClick={toggleDials}>
                 <SlidersHorizontal size={12}/>
                 <span>{effortText(ws.reasoningEffort, loc)} · {ws.agentMaxTurns ? ws.agentMaxTurns + t(loc, 'ai.roundsSuffix') : '∞'}</span>
               </button>
             )}
             {ws.chatRunning ? (
-              <button type="button" className="ai-send-btn stop" aria-label="停止生成" onClick={() => ws.stopChat()}>
+              <button type="button" className="ai-send-btn stop" aria-label={uiText('停止生成')} onClick={() => ws.stopChat()}>
                 <Square size={11} fill="currentColor" />
               </button>
             ) : (
               <button
                 type="button"
                 className="ai-send-btn"
-                aria-label="发送消息"
+                aria-label={uiText('发送消息')}
                 disabled={!draft.trim() && !attachments.length}
                 onClick={send}
               >

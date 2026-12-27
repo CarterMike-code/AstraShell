@@ -1,3 +1,4 @@
+import { uiText } from '../core/ui-text'
 import { useState } from 'react'
 import { Download, ListChecks, Play, Plus, ShieldAlert, Trash2, Upload } from 'lucide-react'
 import {
@@ -12,13 +13,13 @@ import { Spinner, type UI } from './common'
 
 const DEFAULT_RUNBOOK: OpsRunbook = {
   id: 'health-check',
-  name: '多机健康巡检（只读）',
-  description: '批量检查在线主机的运行时间、负载与根分区空间，支持金丝雀分批熔断。',
+  get name() { return uiText('多机健康巡检（只读）') },
+  get description() { return uiText('批量检查在线主机的运行时间、负载与根分区空间，支持金丝雀分批熔断。') },
   canaryCount: 1,
   stopOnCanaryFailure: true,
   steps: [
-    { id: 's1', title: '检查在线时长与负载', command: 'uptime', timeoutMs: 10000 },
-    { id: 's2', title: '检查磁盘占用', command: 'df -h /', timeoutMs: 10000 },
+    { id: 's1', get title() { return uiText('检查在线时长与负载') }, command: 'uptime', timeoutMs: 10000 },
+    { id: 's2', get title() { return uiText('检查磁盘占用') }, command: 'df -h /', timeoutMs: 10000 },
   ],
 }
 
@@ -69,7 +70,7 @@ export function RunbookDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { type
       a.download = 'astrashell-runbook.json'
       a.click()
       window.setTimeout(() => URL.revokeObjectURL(a.href), 15000)
-      ws.notify('已导出 Runbook JSON')
+      ws.notify(uiText('已导出 Runbook JSON'))
     } catch (e) { setError(errorMessage(e)) }
   }
 
@@ -87,7 +88,7 @@ export function RunbookDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { type
         setStopOnFail(parsed.stopOnCanaryFailure !== false)
         setSteps(parsed.steps)
         setError('')
-        ws.notify('已加载 Runbook：' + parsed.name)
+        ws.notify(uiText('已加载 Runbook：') + parsed.name)
       } catch (e) { setError(errorMessage(e)) }
     }
     el.click()
@@ -98,7 +99,7 @@ export function RunbookDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { type
     setError(''); setReport(null)
     let clean: OpsRunbook
     try { clean = buildRunbook() } catch (e) { setError(errorMessage(e)); return }
-    if (!selectedIds.length) { setError('请至少选择 1 台在线主机'); return }
+    if (!selectedIds.length) { setError(uiText('请至少选择 1 台在线主机')); return }
     setBusy(true)
     try {
       const result = await ws.runFleetRunbook(clean, selectedIds, req => new Promise<boolean>(resolve => {
@@ -123,8 +124,8 @@ export function RunbookDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { type
   return <Frame ws={ws} title={t(loc, 'runbook.title')} icon={ListChecks} className="fleet" busy={busy}>
     <div className="form-body" style={{ display: 'flex', flexDirection: 'column', gap: 12, maxHeight: '72vh', overflow: 'auto' }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <input aria-label="Runbook 名称" style={{ flex: '1 1 200px' }} value={name} disabled={busy} onChange={e => setName(e.target.value)} placeholder="Runbook 名称"/>
-        <label style={{ fontSize: 12 }}>{t(loc, 'runbook.canary')} <input aria-label="金丝雀台数" type="number" min={0} max={10} style={{ width: 54 }} value={canaryCount} disabled={busy} onChange={e => setCanaryCount(Number(e.target.value))}/></label>
+        <input aria-label={uiText('Runbook 名称')} style={{ flex: '1 1 200px' }} value={name} disabled={busy} onChange={e => setName(e.target.value)} placeholder={uiText('Runbook 名称')}/>
+        <label style={{ fontSize: 12 }}>{t(loc, 'runbook.canary')} <input aria-label={uiText('金丝雀台数')} type="number" min={0} max={10} style={{ width: 54 }} value={canaryCount} disabled={busy} onChange={e => setCanaryCount(Number(e.target.value))}/></label>
         <label style={{ fontSize: 12 }}><input type="checkbox" checked={stopOnFail} disabled={busy} onChange={e => setStopOnFail(e.target.checked)}/> {t(loc, 'runbook.stopOnFail')}</label>
         <button type="button" className="small-button" disabled={busy} onClick={handleImport}><Upload size={13}/>{t(loc, 'runbook.import')}</button>
         <button type="button" className="small-button" disabled={busy} onClick={handleExport}><Download size={13}/>{t(loc, 'runbook.export')}</button>
@@ -152,15 +153,15 @@ export function RunbookDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { type
       <div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
           <strong style={{ fontSize: 12 }}>{t(loc, 'runbook.stepsTitle')}</strong>
-          <button type="button" className="small-button" disabled={busy || steps.length >= 20} onClick={() => setSteps(cur => [...cur, { id: id(), title: '新步骤', command: 'uname -a', timeoutMs: 10000 }])}>
+          <button type="button" className="small-button" disabled={busy || steps.length >= 20} onClick={() => setSteps(cur => [...cur, { id: id(), title: uiText('新步骤'), command: 'uname -a', timeoutMs: 10000 }])}>
             <Plus size={13}/>{t(loc, 'runbook.addStep')}
           </button>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {steps.map((step, i) => <div key={step.id} style={{ display: 'grid', gridTemplateColumns: '140px 1fr auto', gap: 6, alignItems: 'center' }}>
-            <input aria-label={`步骤 ${i + 1} 标题`} value={step.title} disabled={busy} onChange={e => updateStep(i, { title: e.target.value })} placeholder="步骤名称"/>
-            <input aria-label={`步骤 ${i + 1} 命令`} value={step.command} disabled={busy} spellCheck={false} onChange={e => updateStep(i, { command: e.target.value })} placeholder="输入命令，例如 uptime"/>
-            <button type="button" className="link danger-text" aria-label={`删除步骤 ${i + 1}`} disabled={busy || steps.length <= 1} onClick={() => setSteps(cur => cur.filter((_, idx) => idx !== i))}>
+            <input aria-label={uiText('步骤 {0} 标题', i + 1)} value={step.title} disabled={busy} onChange={e => updateStep(i, { title: e.target.value })} placeholder={uiText('步骤名称')}/>
+            <input aria-label={uiText('步骤 {0} 命令', i + 1)} value={step.command} disabled={busy} spellCheck={false} onChange={e => updateStep(i, { command: e.target.value })} placeholder={uiText('输入命令，例如 uptime')}/>
+            <button type="button" className="link danger-text" aria-label={uiText('删除步骤 {0}', i + 1)} disabled={busy || steps.length <= 1} onClick={() => setSteps(cur => cur.filter((_, idx) => idx !== i))}>
               <Trash2 size={14}/>
             </button>
           </div>)}
@@ -181,7 +182,7 @@ export function RunbookDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { type
 
       {error && <p className="danger-text" role="alert" style={{ margin: 0 }}>{error}</p>}
 
-      {report && <div role="region" aria-label="批量执行报告" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {report && <div role="region" aria-label={uiText('批量执行报告')} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <strong style={{ fontSize: 12 }}>
           {report.hosts.length} · {report.abortedAfterCanary ? t(loc, 'runbook.aborted') : t(loc, 'runbook.completed')} ({report.finishedAt - report.startedAt} ms)
         </strong>

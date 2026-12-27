@@ -1,3 +1,4 @@
+import { uiText } from './ui-text'
 export interface AiPolicy {
   /** Allow non-interactive SSH exec commands (POST /v1/sessions/:id/exec). */
   allowExec: boolean
@@ -87,7 +88,7 @@ export interface AiUiAction {
 }
 
 export function buildMcpConfigJson(endpoint: string, token: string, scriptPath: string) {
-  if (!/^(?:[a-z]:[\\/]|\/|\\\\)/i.test(scriptPath)) throw new Error('请在桌面版复制 Stdio 配置')
+  if (!/^(?:[a-z]:[\\/]|\/|\\\\)/i.test(scriptPath)) throw new Error(uiText('请在桌面版复制 Stdio 配置'))
   return JSON.stringify(
     {
       mcpServers: {
@@ -96,7 +97,7 @@ export function buildMcpConfigJson(endpoint: string, token: string, scriptPath: 
           args: [scriptPath],
           env: {
             ASTRASHELL_API_URL: endpoint || 'http://127.0.0.1:17823',
-            ASTRASHELL_API_TOKEN: token || '<在桌面端启用 AI 接口后自动生成>',
+            ASTRASHELL_API_TOKEN: token || uiText('<在桌面端启用 AI 接口后自动生成>'),
           },
         },
       },

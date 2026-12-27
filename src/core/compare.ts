@@ -1,3 +1,4 @@
+import { uiText } from './ui-text'
 import { diffLines } from 'diff'
 
 export interface FileLine { number:number; text:string; ending:string }
@@ -7,10 +8,10 @@ export type DiffRow =
   | {kind:'change';left?:FileLine;right?:FileLine;group:number}
 export interface Comparison {rows:DiffRow[];groups:number;removed:number;added:number}
 
-const sizeWarning='差异过大，建议下载后在本地编辑器中对比'
+const sizeWarning = () => uiText('差异过大，建议下载后在本地编辑器中对比')
 const lines = (text:string) => text.match(/[^\n]*\n|[^\n]+$/g) ?? []
 function line(text:string,number:number):FileLine {
-  const ending = text.endsWith('\r\n')?'CRLF':text.endsWith('\n')?'LF':'无换行'
+  const ending = text.endsWith('\r\n')?'CRLF':text.endsWith('\n')?'LF':uiText('无换行')
   return {number,text:text.replace(/\r?\n$/,''),ending}
 }
 
@@ -18,9 +19,9 @@ function line(text:string,number:number):FileLine {
 export function compareText(left:string,right:string):Comparison {
   const result:Comparison={rows:[],groups:0,removed:0,added:0}
   if (left===right) return result
-  if ((left.match(/\n/g)?.length??0)>20000 || (right.match(/\n/g)?.length??0)>20000) throw new Error(sizeWarning)
+  if ((left.match(/\n/g)?.length??0)>20000 || (right.match(/\n/g)?.length??0)>20000) throw new Error(sizeWarning())
   const pieces=diffLines(left,right,{timeout:120,maxEditLength:900})
-  if (!pieces) throw new Error(sizeWarning)
+  if (!pieces) throw new Error(sizeWarning())
   let l=1,r=1
   for(let i=0;i<pieces.length;) {
     const chunk=pieces[i]
@@ -73,6 +74,6 @@ export function mergeChanges(source:string,diff:Comparison,groups:ReadonlySet<nu
     if(row.left)i++
   }
   if(!diff.groups)return source
-  if(i!==original.length)throw Error('文件差异已失效，请重新对比')
+  if(i!==original.length)throw Error(uiText('文件差异已失效，请重新对比'))
   return result.join('')
 }

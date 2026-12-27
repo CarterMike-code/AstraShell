@@ -25,7 +25,7 @@ test('R7 deep English i18n across Settings, Extensions, Monitor, Drawer, and Run
   // Verify 1-click sidebar language switch works without opening Settings
   await page.getByRole('button', { name: '切换语言 (中 / EN)' }).click()
   await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Switch Language (中 / EN)' }).click()
+  await page.getByRole('button', { name: 'Switch Language (ZH / EN)' }).click()
   await expect(page.getByRole('button', { name: '设置', exact: true })).toBeVisible()
 
   // Inspect Privacy & Extensions layout in Chinese first (capture before/after screenshots)
@@ -72,23 +72,23 @@ test('R7 deep English i18n across Settings, Extensions, Monitor, Drawer, and Run
     { name: 'crash.log', mimeType: 'text/plain', buffer: Buffer.from('ERROR: upstream timed out\n') },
     { name: 'panel.png', mimeType: 'image/png', buffer: tinyPng },
   ])
-  await expect(page.getByRole('region', { name: '已选附件' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Selected attachments' })).toBeVisible()
   await expect(page.getByText('crash.log')).toBeVisible()
   await expect(page.getByText('panel.png')).toBeVisible()
   if (screenDir) await page.screenshot({ path: `${screenDir}/r7-en-ai-attach.png` })
 
   // Remove one attachment chip and verify sensitive file is rejected
-  await page.getByRole('button', { name: '移除附件 panel.png' }).click()
+  await page.getByRole('button', { name: 'Remove attachment panel.png' }).click()
   await expect(page.getByText('panel.png')).not.toBeVisible()
   await fileInput.setInputFiles([{ name: '.env', mimeType: 'text/plain', buffer: Buffer.from('SECRET=123\n') }])
-  await expect(page.getByText(/拒绝附加.*敏感/)).toBeVisible()
+  await expect(page.getByText(/Blocked a file that may contain credentials: \.env/)).toBeVisible()
 
   // Open Fleet Runbook dialog in English
   await page.getByRole('button', { name: 'Fleet Runbook' }).click()
   await expect(page.getByRole('heading', { name: 'Fleet Ops & Runbook' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add Step' })).toBeVisible()
   if (screenDir) await page.screenshot({ path: `${screenDir}/r7-en-runbook.png` })
-  await page.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
 
   // Verify minimal logo-only splash (no canvas, auto-dismisses within ~1.5s)
   await page.evaluate(() => window.dispatchEvent(new Event('astra:replay-splash')))
@@ -217,7 +217,7 @@ test('R10: sidebar onboarding guide, collapsible mini live monitor, and MCP stat
   await page.evaluate(() => {
     localStorage.setItem('astrashell.v1.prefs', JSON.stringify({ showDemo: false, theme: 'dark', locale: 'zh-CN' }))
     localStorage.setItem('astrashell.v1.hosts', JSON.stringify([
-      { id: 'la-1', name: '洛杉矶', group: '我的主机', address: '104.129.54.80', port: 22, user: 'root', auth: 'key', os: 'ubuntu' },
+      { id: 'la-1', name: '演示主机', group: '我的主机', address: '192.0.2.44', port: 22, user: 'root', auth: 'key', os: 'ubuntu' },
     ]))
   })
   await page.reload()

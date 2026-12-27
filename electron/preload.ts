@@ -74,6 +74,7 @@ const bridge: DesktopAPI = {
   stopWatch:id=>ipcRenderer.invoke('fs:watch-stop',id),
   runSyncDir: (...args) => ipcRenderer.invoke('fs:sync-run', ...args),
   newWindow: () => ipcRenderer.invoke('window:new'),
+  setLocale: locale => ipcRenderer.invoke('window:locale', locale),
   setMinimizeToTray: (enabled: boolean) => ipcRenderer.invoke('window:tray', enabled),
   setQuakeHotkey: (enabled: boolean) => ipcRenderer.invoke('window:quake', enabled),
   pauseTransfer: (id, paused) => ipcRenderer.send('fs:pause', id, paused),

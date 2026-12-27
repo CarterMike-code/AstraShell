@@ -1,3 +1,4 @@
+import { uiText } from './ui-text'
 import { formatBytes, id, paths, permissions, systemNames, TEXT_LIMIT, two, validName } from './shared'
 import type { FileAction, FileText, Host, Listing, Metrics, RemoteEntry, SystemKind } from './types'
 
@@ -68,7 +69,7 @@ export class DemoFiles {
     ]
     for (const dir of entries) this.set(dir, 'dir')
     const put = (path: string, text: string) => this.set(paths.join(this.home, path), 'file', encoder.encode(text))
-    put('README.md', '# ' + host.name + '\n\nAstraShell 示例工作区\n\n这里的文件仅保存在当前页面的内存中。\n试试上传、下载、新建或编辑文件，在终端输入 ls 查看更改。\n')
+    put('README.md', '# ' + host.name + uiText('\n\nAstraShell 示例工作区\n\n这里的文件仅保存在当前页面的内存中。\n试试上传、下载、新建或编辑文件，在终端输入 ls 查看更改。\n'))
     put('docker-compose.yml', 'services:\n  web:\n    image: nginx:alpine\n    ports:\n      - "80:80"\n    volumes:\n      - ./www:/usr/share/nginx/html:ro\n')
     put('nginx.conf', [
       'server {', '    listen ' + (host.id==='demo-web'?80:8080) + ';',
@@ -100,12 +101,12 @@ export class DemoFiles {
   }
   get(path: string) {
     const node = this.nodes.get(path)
-    if (!node) throw new Error('文件或目录不存在')
+    if (!node) throw new Error(uiText('文件或目录不存在'))
     return node
   }
   list(path: string): Listing {
     const current = path === '.' ? this.home : path
-    if (this.get(current).type !== 'dir') throw new Error('目标不是目录')
+    if (this.get(current).type !== 'dir') throw new Error(uiText('目标不是目录'))
     const files: RemoteEntry[] = []
     for (const [key, node] of this.nodes) {
       if (key !== '/' && paths.parent(key) === current) {
@@ -117,26 +118,26 @@ export class DemoFiles {
   }
   bytes(path: string) {
     const {data} = this.get(path)
-    if (!data) throw new Error('无法打开该文件')
+    if (!data) throw new Error(uiText('无法打开该文件'))
     return data
   }
   read(path: string): FileText {
     const bytes = this.bytes(path)
-    if (bytes.length > TEXT_LIMIT) throw new Error('文件超过 1 MB，请下载后查看')
+    if (bytes.length > TEXT_LIMIT) throw new Error(uiText('文件超过 1 MB，请下载后查看'))
     try {
       if (bytes.includes(0)) throw new Error()
       return {text: new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes), revision: this.get(path).revision}
-    } catch { throw new Error('仅可编辑 UTF-8 文本，请下载后查看该文件') }
+    } catch { throw new Error(uiText('仅可编辑 UTF-8 文本，请下载后查看该文件')) }
   }
   private assertNew(path: string) {
-    if (!validName(paths.basename(path))) throw new Error('请输入有效的名称')
-    if (this.nodes.has(path)) throw new Error('同名文件或目录已存在')
-    if (this.get(paths.parent(path)).type !== 'dir') throw new Error('父目录无效')
+    if (!validName(paths.basename(path))) throw new Error(uiText('请输入有效的名称'))
+    if (this.nodes.has(path)) throw new Error(uiText('同名文件或目录已存在'))
+    if (this.get(paths.parent(path)).type !== 'dir') throw new Error(uiText('父目录无效'))
   }
   upload(path: string, bytes: Uint8Array) { this.assertNew(path); this.set(path, 'file', bytes) }
   change(action: FileAction) {
     const {path} = action
-    if (path === '/' || !validName(paths.basename(path))) throw new Error('名称无效')
+    if (path === '/' || !validName(paths.basename(path))) throw new Error(uiText('名称无效'))
     switch (action.op) {
       case 'mkdir':
         this.assertNew(path)
@@ -144,7 +145,7 @@ export class DemoFiles {
         break
       case 'remove':
         if (this.get(path).type === 'dir' && this.list(path).files.length) {
-          if (!action.directory || !action.recursive) throw new Error('只可删除空目录')
+          if (!action.directory || !action.recursive) throw new Error(uiText('只可删除空目录'))
           for (const key of this.nodes.keys()) if (key.startsWith(path+'/')) this.nodes.delete(key)
         }
         this.nodes.delete(path)
@@ -153,7 +154,7 @@ export class DemoFiles {
         const {target} = action
         this.get(path)
         this.assertNew(target)
-        if (target.startsWith(path + '/')) throw new Error('目标路径无效')
+        if (target.startsWith(path + '/')) throw new Error(uiText('目标路径无效'))
         for (const [key, node] of [...this.nodes]) {
           if (key === path || key.startsWith(path + '/')) {
             const dest = target + key.slice(path.length)
@@ -165,8 +166,8 @@ export class DemoFiles {
       }
       case 'write':
         if (!action.revision) this.assertNew(path)
-        else if (this.get(path).revision !== action.revision) throw new Error('文件已更改，请重新打开')
-        if (encoder.encode(action.text).length > TEXT_LIMIT) throw new Error('在线编辑上限为 1 MB')
+        else if (this.get(path).revision !== action.revision) throw new Error(uiText('文件已更改，请重新打开'))
+        if (encoder.encode(action.text).length > TEXT_LIMIT) throw new Error(uiText('在线编辑上限为 1 MB'))
         this.set(path, 'file', encoder.encode(action.text))
         break
     }
@@ -275,13 +276,13 @@ export class DemoShell {
     const m = this.metric
     switch (command) {
       case '': return ''
-      case 'help': return 'AstraShell · 隔离的示例终端\nls  pwd  cd  cat  mkdir  touch  echo  whoami  hostname  date  history\nuname  uptime  free  df  ps  fastfetch  clear  exit'
+      case 'help': return uiText('AstraShell · 隔离的示例终端\nls  pwd  cd  cat  mkdir  touch  echo  whoami  hostname  date  history\nuname  uptime  free  df  ps  fastfetch  clear  exit')
       case 'pwd': return this.cwd
       case 'ls': case 'll': return this.listing(path, /-\w*a/.test(cmd), command === 'll' || /-\w*l/.test(cmd))
       case 'cd': this.fs.list(file ? path : this.fs.home); this.cwd = file ? path : this.fs.home; this.print('\x1b]7;file://localhost'+this.cwd.split('/').map(encodeURIComponent).join('/')+'\x07');return ''
       case 'cat': return clean(this.fs.read(path).text).replace(/\n$/, '')
       case 'mkdir': case 'touch':
-        if (!file) return command + ': 请指定名称'
+        if (!file) return command + uiText(': 请指定名称')
         this.fs.change(command === 'mkdir' ? {op: 'mkdir', path} : {op: 'write', path, text: ''})
         this.onFilesChanged()
         return ''
@@ -298,7 +299,7 @@ export class DemoShell {
       case 'fastfetch': case 'neofetch': return this.fetch().join('\n')
       case 'clear': this.print('\x1b[2J\x1b[3J\x1b[H'); return ''
       case 'exit': case 'logout': this.close(); return ''
-      default: return '示例终端不支持该命令。输入 help 查看可用命令。'
+      default: return uiText('示例终端不支持该命令。输入 help 查看可用命令。')
     }
   }
   private redraw() {
@@ -342,7 +343,7 @@ export class DemoShell {
           let status = 0
           try {
             const output = this.command(line)
-            if (output.startsWith('示例终端不支持该命令。')) status=127
+            if (output === uiText('示例终端不支持该命令。输入 help 查看可用命令。')) status=127
             if (output) this.print(toLines(output) + '\r\n')
           } catch (e) { status=1; this.print(paint((e as Error).message, '31') + '\r\n') }
           this.print('\x1b]133;D;' + status + '\x07' + this.prompt)

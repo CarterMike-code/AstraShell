@@ -1,3 +1,4 @@
+import { uiText } from '../core/ui-text'
 import { createElement, memo, type ReactNode } from 'react'
 import { BookmarkPlus, Copy, PanelBottomOpen, Play } from 'lucide-react'
 import { id } from '../core/shared'
@@ -6,7 +7,7 @@ import { detectRisk } from '../core/beginner'
 import { Tool, type UI } from './common'
 import { marked, type MarkedToken, type Token } from 'marked'
 
-type RenderContext = UI & {available:boolean;sessionId:string}
+type RenderContext = UI & {locale?: import('../core/i18n').Locale;available:boolean;sessionId:string}
 function syntax(code:string) {
   if (code.length>12_000) return code
   return code.split(/(#[^\n]*|"[^"\n]*"|'[^'\n]*'|\$[\w]+|--?[\w-]+|\b(?:if|then|elif|else|fi|for|do|done|export|return|const|let|true|false|null|def|function|import|from|sudo|echo|SELECT|FROM|WHERE|\d+)\b)/g)
@@ -30,29 +31,29 @@ function CodeBlock({ctx,code,language}:{ctx:RenderContext;code:string;language?:
       return
     }
     const risk=detectRisk(code)
-    ws.show({type:'confirm',title:'发送到 '+s.host.name+'？',confirm:'确认执行',danger:risk.level!=='safe',
-      message:'将向当前终端发送命令和回车，请先确认终端已回到命令提示符。'+ '\n\n'+code,
+    ws.show({type:'confirm',title:uiText('发送到 ')+s.host.name+'？',confirm:uiText('确认执行'),danger:risk.level!=='safe',
+      message:uiText('将向当前终端发送命令和回车，请先确认终端已回到命令提示符。')+ '\n\n'+code,
       action:()=>{
-        if(ws.active!==s || ws.chatRunning || s.state!=='connected'||s.reconnectingInfo||ws.broadcastInput||s.terminal.buffer.active.type!=='normal')throw new Error('会话已变化，已取消执行')
+        if(ws.active!==s || ws.chatRunning || s.state!=='connected'||s.reconnectingInfo||ws.broadcastInput||s.terminal.buffer.active.type!=='normal')throw new Error(uiText('会话已变化，已取消执行'))
         s.sendRaw(code,true)
-        ws.notify('命令已发送，请在终端核对结果','info')
+        ws.notify(uiText('命令已发送，请在终端核对结果'),'info')
       }})
   }
   return <div className="ai-code">
     <div className="ai-code-bar">
       <span>{lang}</span>
-      <Tool label="复制代码" icon={Copy} size={13} onClick={()=>void ws.copy(code)}/>
-      {shell && safe && <Tool label="存为快捷命令" icon={BookmarkPlus} size={13} onClick={()=>ws.show({
-        type:'prompt',title:'存为快捷命令',initial:'',placeholder:'快捷命令名称',confirm:'保存',
+      <Tool label={uiText('复制代码')} icon={Copy} size={13} onClick={()=>void ws.copy(code)}/>
+      {shell && safe && <Tool label={uiText('存为快捷命令')} icon={BookmarkPlus} size={13} onClick={()=>ws.show({
+        type:'prompt',title:uiText('存为快捷命令'),initial:'',placeholder:uiText('快捷命令名称'),confirm:uiText('保存'),
         action:name=>{
-          if(containsSecretLike(name) || ws.aiStatus.token && name.includes(ws.aiStatus.token))throw new Error('请去掉敏感信息')
+          if(containsSecretLike(name) || ws.aiStatus.token && name.includes(ws.aiStatus.token))throw new Error(uiText('请去掉敏感信息'))
           ws.saveSnippets([{id:id(),name:name.slice(0,60),command:code},...ws.snippets])
-          ws.notify('快捷命令已保存')
+          ws.notify(uiText('快捷命令已保存'))
         },
       })}/>}
       {sendable && <>
-        <Tool label="填入命令栏" icon={PanelBottomOpen} size={14} onClick={()=>send(false)}/>
-        <Tool label="在当前终端执行" icon={Play} size={13} onClick={()=>send(true)}/>
+        <Tool label={uiText('填入命令栏')} icon={PanelBottomOpen} size={14} onClick={()=>send(false)}/>
+        <Tool label={uiText('在当前终端执行')} icon={Play} size={13} onClick={()=>send(true)}/>
       </>}
     </div>
     <pre><code>{syntax(code)}</code></pre>
@@ -63,9 +64,9 @@ function followLink(ws:UI['ws'],href:string) {
   try {
     const url=new URL(href)
     if(!/^https?:$/.test(url.protocol) || url.username || url.password || containsSecretLike(href)) throw new Error()
-    ws.show({type:'confirm',title:'在浏览器中打开？',message:url.href,confirm:window.astra?'打开':'复制网址',
+    ws.show({type:'confirm',title:uiText('在浏览器中打开？'),message:url.href,confirm:window.astra?uiText('打开'):uiText('复制网址'),
       action:()=>window.astra ? window.astra.openHttp(url.href) : ws.copy(url.href)})
-  } catch {ws.notify('链接无效或包含敏感信息','error')}
+  } catch {ws.notify(uiText('链接无效或包含敏感信息'),'error')}
 }
 
 // Build a limited React tree. Reply HTML stays text and remote media are never fetched.

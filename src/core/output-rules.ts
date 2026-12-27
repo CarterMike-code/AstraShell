@@ -1,3 +1,4 @@
+import { uiText } from './ui-text'
 import {redactForChat} from './privacy'
 import {detectRisk} from './beginner'
 export type OutputAction='review'|'diagnose'
@@ -7,11 +8,11 @@ const color=(value:string)=>[1,3,5].map(i=>parseInt(value.slice(i,i+2),16)).join
 /** Validate a controlled Expect reply template. Never permits secrets, multi-line
  * injections, control sequences or dangerous shell payloads. Always requires human confirmation. */
 export function validateExpectReply(reply:string,token=''){
-  if(typeof reply!=='string'||!reply.trim()||reply.length>120)throw Error('受控应答须为 1 到 120 个字符')
-  if(/[\x00-\x1f\x7f]/.test(reply))throw Error('受控应答禁止换行或控制字符')
+  if(typeof reply!=='string'||!reply.trim()||reply.length>120)throw Error(uiText('受控应答须为 1 到 120 个字符'))
+  if(/[\x00-\x1f\x7f]/.test(reply))throw Error(uiText('受控应答禁止换行或控制字符'))
   if(redactForChat(reply,token)!==reply||/\b(?:password|passphrase|secret|token|api[-_]?key|passwd)\b|密码|口令|密钥|令牌/i.test(reply))
-    throw Error('受控应答禁止包含凭据或敏感关键字')
-  if(detectRisk(reply).level==='danger')throw Error('受控应答禁止包含高危命令')
+    throw Error(uiText('受控应答禁止包含凭据或敏感关键字'))
+  if(detectRisk(reply).level==='danger')throw Error(uiText('受控应答禁止包含高危命令'))
   return reply.trim()
 }
 
@@ -19,15 +20,15 @@ export function validateExpectReply(reply:string,token=''){
  * Remote hosts control input. Never evaluate backreferences or repetitions here. */
 export function compileRule(rule:OutputRule,token=''){
   const text=rule.pattern
-  if(!text?.trim()||text.length>80||/[\x00-\x1f\x7f]/.test(text)||redactForChat(text,token)!==text)throw Error('请输入 1 到 80 个非敏感字符')
-  if(!/^#[0-9a-f]{6}$/i.test(rule.foreground)||rule.background&&!/^#[0-9a-f]{6}$/i.test(rule.background))throw Error('颜色无效')
-  if(rule.regex&&/[(){}*+?|]|\\[0-9]/.test(text))throw Error('正则仅允许固定宽度匹配、字符类和行首行尾')
-  if(rule.action!==undefined&&!['review','diagnose'].includes(rule.action))throw Error('触发动作无效')
+  if(!text?.trim()||text.length>80||/[\x00-\x1f\x7f]/.test(text)||redactForChat(text,token)!==text)throw Error(uiText('请输入 1 到 80 个非敏感字符'))
+  if(!/^#[0-9a-f]{6}$/i.test(rule.foreground)||rule.background&&!/^#[0-9a-f]{6}$/i.test(rule.background))throw Error(uiText('颜色无效'))
+  if(rule.regex&&/[(){}*+?|]|\\[0-9]/.test(text))throw Error(uiText('正则仅允许固定宽度匹配、字符类和行首行尾'))
+  if(rule.action!==undefined&&!['review','diagnose'].includes(rule.action))throw Error(uiText('触发动作无效'))
   const reply=rule.reply!==undefined&&rule.reply!==''?validateExpectReply(rule.reply,token):undefined
-  if(reply&&rule.action!=='review')throw Error('受控应答仅可配合“提醒应答”使用，且必须人工确认')
+  if(reply&&rule.action!=='review')throw Error(uiText('受控应答仅可配合“提醒应答”使用，且必须人工确认'))
   const source=rule.regex?text:text.replace(/[.*+?^$()|[\]{}\\]/g,'\\$&')
   const re=new RegExp(source,rule.exact?'gm':'gmi')
-  if(re.test(''))throw Error('不能匹配空字符串')
+  if(re.test(''))throw Error(uiText('不能匹配空字符串'))
   const start='\x1b[38;2;'+color(rule.foreground)+(rule.background?';48;2;'+color(rule.background):'')+'m'
   return {re,start,alert:rule.alert,action:rule.action,reply,end:rule.regex&&/(^|[^\\])\$$/.test(text)}
 }

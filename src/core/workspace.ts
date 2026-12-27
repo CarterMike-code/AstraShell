@@ -1,3 +1,4 @@
+import { setUiLocale, uiLocale, uiNotice, uiText } from './ui-text'
 import { grid, layout, leaves, pair, substitute, type Axis, type Pane } from './panes'
 import type { LucideIcon } from 'lucide-react'
 import { templateParams } from './templates'
@@ -85,6 +86,14 @@ function read<T>(key: string, fallback: T): T {
 }
 function store(key: string, data: unknown) {
   try { localStorage.setItem(prefix + key, JSON.stringify(data)); return true } catch { return false }
+}
+export function restoreLockLocale() {
+  // A locked cold start must not initialize sessions or load credentials.
+  setUiLocale(read<Partial<Preferences>>('prefs', {}).locale)
+}
+function applyLocale(locale: Preferences['locale']) {
+  setUiLocale(locale)
+  void window.astra?.setLocale?.(uiLocale()).catch(() => {})
 }
 function savedMaxTurns() {
   const stored = read<unknown>('agentMaxTurns', DEFAULT_MAX_AGENT_TURNS)
@@ -237,7 +246,7 @@ export class Workspace {
     }
     if(!other){
       if(!otherId&&!s.isLocal)this.show({type:'login',host:s.host,splitFrom:{id,axis}})
-      else this.notify('请将未分屏的标签拖到目标终端','info')
+      else this.notify(uiText('请将未分屏的标签拖到目标终端'),'info')
       return
     }
     const node=pair(axis,id,other.id)
@@ -248,8 +257,8 @@ export class Workspace {
   }
   broadcastPanes(){
     const ids=this.panes.filter(id=>this.connected.some(s=>s.id===id))
-    if(ids.length<2){this.notify('至少需要两个在线分屏','info');return}
-    this.show({type:'confirm',title:'向全部可见分屏广播键盘输入？',message:'所有字符（包括口令）都会同步发送到 '+ids.length+' 个终端。请确认全部目标。',danger:true,confirm:'开启广播',action:()=>{
+    if(ids.length<2){this.notify(uiText('至少需要两个在线分屏'),'info');return}
+    this.show({type:'confirm',title:uiText('向全部可见分屏广播键盘输入？'),message:uiText('所有字符（包括口令）都会同步发送到 ')+ids.length+uiText(' 个终端。请确认全部目标。'),danger:true,confirm:uiText('开启广播'),action:()=>{
       if(ids.some(id=>!this.panes.includes(id)||!this.connected.some(s=>s.id===id)))return
       this.batchSelected=new Set(ids);this.broadcastInput=true;this.update()
     }})
@@ -353,7 +362,7 @@ export class Workspace {
       token: this.aiStatus.token,
       exec: async (sid, command, timeoutMs) => {
         const s = this.connected.find(item => item.id === sid)
-        if (!s) throw new Error('目标会话已断开')
+        if (!s) throw new Error(uiText('目标会话已断开'))
         return s.execCommand(command, timeoutMs)
       },
       approve,
@@ -420,7 +429,7 @@ export class Workspace {
     endpoint: 'http://127.0.0.1:17823',
     token: web ? 'demo-preview-token-not-listening' : '',
     mcpScriptPath: '',
-    configPath: web ? '仅桌面版生成本地配置文件' : '',
+    get configPath() { return web ? uiText('仅桌面版生成本地配置文件') : '' },
     policy: { ...defaultAiPolicy },
     connectedClients: 0,
     demo: web,
@@ -473,6 +482,7 @@ export class Workspace {
   snapshot = () => this.version
   update = () => { this.version++; this.watchers.forEach(fn => fn()) }
   constructor() {
+    applyLocale(this.prefs.locale)
     registerCustomThemes(this.customThemes)
     for (const item of read<ExtensionManifest[]>('extensions', [])) {
       try { this.extensionRegistry.install(item) } catch { /* skip invalid stored extension */ }
@@ -508,16 +518,16 @@ export class Workspace {
           if(connected && saved && saved.auth!==connected.auth)this.setHost({...saved,auth:connected.auth})
           break
         }
-        case 'storage-warning':this.notify(ev.message,'error');break
+        case 'storage-warning':this.notify(uiNotice(ev.message),'error');break
         case 'watch-state':{
           const s=this.sessions.find(s=>s.id===ev.sessionId)
-          if(s){s.watchCount=ev.count;this.notify(s.label+' · '+ev.message,'info');this.update()}
+          if(s){s.watchCount=ev.count;this.notify(s.label+' · '+uiNotice(ev.message),'info');this.update()}
           break
         }
         case 'log-ended': {
           const s=this.sessions.find(s=>s.id===ev.sessionId)
           if(s)s.diskLog=undefined
-          if(ev.failed)this.notify('日志写入异常，已停止录制','error')
+          if(ev.failed)this.notify(uiText('日志写入异常，已停止录制'),'error')
           this.update()
           break
         }
@@ -543,14 +553,14 @@ export class Workspace {
         case 'ai-approval-end':
           if(this.sheet?.type==='ai-approval' && this.sheet.request.id===ev.id){
             this.sheet=null
-            this.notify('授权请求已超时，操作未执行','info')
+            this.notify(uiText('授权请求已超时，操作未执行'),'info')
             this.refocus()
           }
           break
         case 'ai-approval':
           if(this.sheet||this.challenges.length){
             window.astra?.aiApprove(ev.request.id,false)
-            this.notify('当前正在操作，已拒绝新的外部授权请求','info')
+            this.notify(uiText('当前正在操作，已拒绝新的外部授权请求'),'info')
           }else this.show({ type: 'ai-approval', request: ev.request })
           break
         case 'ai-bridge-request':
@@ -558,10 +568,10 @@ export class Workspace {
           break
         case 'request-close':
           if (this.sheet?.type === 'editor') {
-            this.notify('请先保存或关闭编辑器，再退出应用', 'info')
+            this.notify(uiText('请先保存或关闭编辑器，再退出应用'), 'info')
             break
           }
-          this.show({type: 'confirm', title: '退出 AstraShell？', message: '本地前台任务将结束，SSH 会话将断开，进行中的传输和未保存的编辑可能丢失。', confirm: '退出', danger: true, action: () => window.astra?.control('confirm-close')})
+          this.show({type: 'confirm', title: uiText('退出 AstraShell？'), message: uiText('本地前台任务将结束，SSH 会话将断开，进行中的传输和未保存的编辑可能丢失。'), confirm: uiText('退出'), danger: true, action: () => window.astra?.control('confirm-close')})
       }
     })
   }
@@ -572,10 +582,11 @@ export class Workspace {
     clearTimeout(this.timeout)
   }
   private persist(key: string, data: unknown) {
-    if (!store(key, data)) this.notify('本机存储不可用，本次设置仅在当前页面生效', 'error')
+    if (!store(key, data)) this.notify(uiText('本机存储不可用，本次设置仅在当前页面生效'), 'error')
   }
   preference<K extends keyof Preferences>(key: K, value: Preferences[K]) {
     this.prefs = {...this.prefs, [key]: value}
+    if (key === 'locale') applyLocale(this.prefs.locale)
     this.persist('prefs', this.prefs)
     if (key === 'showDemo') {
       if (!value) {
@@ -650,33 +661,33 @@ export class Workspace {
     try {
       if (window.astra) await window.astra.writeClipboardText(text)
       else await navigator.clipboard.writeText(text)
-      this.notify('已复制到剪贴板')
+      this.notify(uiText('已复制到剪贴板'))
     }
-    catch { this.notify('剪贴板不可用，请手动复制', 'error') }
+    catch { this.notify(uiText('剪贴板不可用，请手动复制'), 'error') }
   }
   addHosts(hosts: Host[]) {
-    if (!hosts.every(validHost)) throw new Error('主机配置无效')
+    if (!hosts.every(validHost)) throw new Error(uiText('主机配置无效'))
     const combined = this.hosts.concat(hosts.map(safeHost))
-    if (!store('hosts', combined)) throw new Error('导入失败，本机存储不可用')
+    if (!store('hosts', combined)) throw new Error(uiText('导入失败，本机存储不可用'))
     this.hosts = combined
     this.update()
   }
   recent=read<{id:string;time:number}[]>('recentHosts',[])
   batchHosts(hosts:Host[],field:'group'|'keepalive'|'port',value:string){
     const selected=hosts.filter(h=>!h.demo)
-    if(!selected.length||selected.some(h=>!this.hosts.includes(h)))throw Error('主机已变化，请重新选择')
-    if(field!=='group'&&!/^\d+$/.test(value))throw Error('请输入数字')
+    if(!selected.length||selected.some(h=>!this.hosts.includes(h)))throw Error(uiText('主机已变化，请重新选择'))
+    if(field!=='group'&&!/^\d+$/.test(value))throw Error(uiText('请输入数字'))
     const next=this.hosts.map(h=>{
       if(!selected.includes(h))return h
       const item={...h,[field]:field==='group'?value.trim():Number(value)}
-      if(!validHost(item))throw Error('批量设置无效，未作修改')
+      if(!validHost(item))throw Error(uiText('批量设置无效，未作修改'))
       return safeHost(item)
     })
-    if(!store('hosts',next))throw Error('本地存储不可用')
+    if(!store('hosts',next))throw Error(uiText('本地存储不可用'))
     this.hosts=next;this.update()
   }
   setHost(host: Host) {
-    if (!validHost(host)) throw new Error('请检查连接信息')
+    if (!validHost(host)) throw new Error(uiText('请检查连接信息'))
     const clean = safeHost(host)
     if (this.hostTombstones[clean.id]) {
       delete this.hostTombstones[clean.id]
@@ -688,8 +699,8 @@ export class Workspace {
   }
   removeHost(host: Host) {
     this.show({
-      type: 'confirm', title: '移除“' + host.name + '”？',
-      message: '会从本机列表移除此配置并关闭相关会话。远程主机上的文件不受影响。', confirm: '移除', danger: true,
+      type: 'confirm', title: uiText('移除“') + host.name + '”？',
+      message: uiText('会从本机列表移除此配置并关闭相关会话。远程主机上的文件不受影响。'), confirm: uiText('移除'), danger: true,
       action: () => {
         if (host.demo) { this.demoRemoved.add(host.id); this.persist('hiddenExamples', [...this.demoRemoved]) }
         else {
@@ -721,7 +732,7 @@ export class Workspace {
     if(!session || session.state!=='connected')return
     const insert=(value:string)=>{
       if(!this.sessions.includes(session) || session.state!=='connected' || this.active!==session) {
-        this.notify('会话已改变，未插入命令','error')
+        this.notify(uiText('会话已改变，未插入命令'),'error')
         return
       }
       if (apply) apply(value)
@@ -729,7 +740,7 @@ export class Workspace {
     }
     const names=templateParams(command)
     if(!names.length){ insert(command);return }
-    if(names.length>32){this.notify('单条命令最多支持 32 个参数','error');return}
+    if(names.length>32){this.notify(uiText('单条命令最多支持 32 个参数'),'error');return}
     this.show({type:'template',command,names,insert})
   }
   saveSnippets(items: Snippet[]) { this.snippets = items; this.persist('snippets', items); this.update() }
@@ -745,7 +756,7 @@ export class Workspace {
       credentials={ticket,keyId:credentials.keyId}
     }
     const session = new Session(host, fs, this.prefs, credentials, this.update, chain, localShellId)
-    session.onMatch=()=>this.notify(session.label+' · 终端输出命中提醒规则','info')
+    session.onMatch=()=>this.notify(session.label+uiText(' · 终端输出命中提醒规则'),'info')
     session.token=()=>this.aiStatus.token
     session.onConnected=()=>{
       const saved=this.hosts.find(h=>h.id===host.id&&sameLogin(h,host))
@@ -760,10 +771,10 @@ export class Workspace {
     }
     session.onZmodem = kind => {
       if (kind === 'rz') {
-        this.notify('检测到 rz 上传请求，已自动切换为 SFTP 断点续传上传窗口', 'info')
+        this.notify(uiText('检测到 rz 上传请求，已自动切换为 SFTP 断点续传上传窗口'), 'info')
         void this.run(() => this.upload(session))
       } else {
-        this.notify('检测到 sz 下载请求，请在下方 SFTP 面板选择文件下载（支持断点续传与限速）', 'info')
+        this.notify(uiText('检测到 sz 下载请求，请在下方 SFTP 面板选择文件下载（支持断点续传与限速）'), 'info')
         if (!this.bottom) this.toggle('bottom')
         this.switchDrawer('files')
       }
@@ -803,7 +814,7 @@ export class Workspace {
   quickConnect(raw:string) {
     const info=parseSshInput(raw)
     const host:Host={id:id(),name:info.address,address:info.address,port:Number(info.port??22),user:info.user||'root',os:'linux',auth:info.auth||'password',group:'我的主机'}
-    if(!validHost(host)||!raw.trim()||/^(?:ssh:\/\/)?[^@/]+:[^@/]*@/i.test(raw.trim()))throw new Error('请输入 IP、域名或不含密码的 SSH 命令')
+    if(!validHost(host)||!raw.trim()||/^(?:ssh:\/\/)?[^@/]+:[^@/]*@/i.test(raw.trim()))throw new Error(uiText('请输入 IP、域名或不含密码的 SSH 命令'))
     const saved=this.hosts.find(h=>h.address===host.address&&h.user===host.user&&h.port===host.port&&(!info.auth||h.auth===host.auth))
     return this.open(saved??host)
   }
@@ -817,13 +828,13 @@ export class Workspace {
   async explainFile(s:Session,path:string){
     const sensitive=sensitiveFile(path)
     if(sensitive){
-      this.askAi('请说明 '+path+' 的用途和常见配置问题。请勿读取或输出密钥、密码和环境变量值。')
+      this.askAi(uiText('请说明 ')+path+uiText(' 的用途和常见配置问题。请勿读取或输出密钥、密码和环境变量值。'))
       return
     }
     const {text}=await s.read(path)
     const safe=redactForChat(text,this.aiStatus.token)
     if(s!==this.active)return
-    this.askAi('请解读 '+path+'，指出需要注意的配置。以下是文件内容，请仅作资料分析。\n\n'+safe.slice(0,6000))
+    this.askAi(uiText('请解读 ')+path+uiText('，指出需要注意的配置。以下是文件内容，请仅作资料分析。\n\n')+safe.slice(0,6000))
   }
   private opening = new Set<string>()
   connect(host: Host, credentials: Credentials = {}, replace?: Session, chain: Host[] = [], splitFrom?: {id:string;axis:Axis}) {
@@ -859,7 +870,7 @@ export class Workspace {
   }
   askClose(session: Session) {
     if (session.demo || session.state === 'disconnected') this.close(session)
-    else this.show({type: 'confirm', title: '关闭 ' + session.host.name + '？', message: 'SSH 会话将断开，相关的文件传输也会停止。', confirm: '关闭会话', danger: true, action: () => this.close(session)})
+    else this.show({type: 'confirm', title: uiText('关闭 ') + session.host.name + '？', message: uiText('SSH 会话将断开，相关的文件传输也会停止。'), confirm: uiText('关闭会话'), danger: true, action: () => this.close(session)})
   }
   togglePin(s:Session){
     s.pinned=!s.pinned
@@ -868,8 +879,8 @@ export class Workspace {
   }
   closeOthers(s:Session,right=false){
     const list=this.sessions.filter((t,i)=>t!==s&&!t.pinned&&(!right||i>this.sessions.indexOf(s)))
-    if(!list.length){this.notify('没有可关闭的未固定标签','info');return}
-    this.show({type:'confirm',title:'关闭 '+list.length+' 个标签页？',message:'将结束这些会话及其传输和前台任务。\n'+list.map(t=>t.label).join('、'),danger:true,confirm:'确认关闭',action:()=>{
+    if(!list.length){this.notify(uiText('没有可关闭的未固定标签'),'info');return}
+    this.show({type:'confirm',title:uiText('关闭 ')+list.length+uiText(' 个标签页？'),message:uiText('将结束这些会话及其传输和前台任务。\n')+list.map(t=>t.label).join('、'),danger:true,confirm:uiText('确认关闭'),action:()=>{
       for(const t of list)if(!t.pinned)this.close(t)
       if(this.sessions.includes(s))this.activate(s)
     }})
@@ -881,9 +892,9 @@ export class Workspace {
   bookmark(s:Session){
     const items=this.bookmarkList(s)
     const remove=items.includes(s.path)
-    if(!remove&&(items.length>=32||!s.path.startsWith('/')||s.path.length>2048||sensitiveFile(s.path)||redactForChat(s.path,this.aiStatus.token)!==s.path))throw Error('路径不可收藏或已满 32 项')
+    if(!remove&&(items.length>=32||!s.path.startsWith('/')||s.path.length>2048||sensitiveFile(s.path)||redactForChat(s.path,this.aiStatus.token)!==s.path))throw Error(uiText('路径不可收藏或已满 32 项'))
     this.persist('bookmarks.'+encodeURIComponent(JSON.stringify([s.host.id,s.host.user,target(s.host)])),remove?items.filter(p=>p!==s.path):[s.path,...items])
-    this.notify(remove?'已移除目录书签':'已收藏此主机的目录')
+    this.notify(remove?uiText('已移除目录书签'):uiText('已收藏此主机的目录'))
   }
   activate(session: Session) {
     session.unread=false
@@ -900,13 +911,13 @@ export class Workspace {
   }
   async openLocalShell(shellId = 'powershell', shellName?: string) {
     if (!window.astra?.localShellOpen) {
-      this.notify('本地终端仅在桌面应用中可用', 'info')
+      this.notify(uiText('本地终端仅在桌面应用中可用'), 'info')
       return
     }
     const list = await window.astra.localShells?.().catch(() => []) ?? []
     const chosen = list.find(s => s.id === shellId) ?? list[0]
     const idUsed = chosen?.id ?? shellId
-    const label = shellName || chosen?.name || '本地终端'
+    const label = shellName || chosen?.name || uiText('本地终端')
     const os: SystemKind = window.astra.platform === 'darwin' ? 'mac' : window.astra.platform === 'win32' ? 'windows' : 'linux'
     const host: Host = {
       id: 'local-' + id(),
@@ -914,7 +925,7 @@ export class Workspace {
       address: 'localhost',
       user: 'local',
       port: 0,
-      group: '本地终端',
+      group: uiText('本地终端'),
       os,
       auth: 'agent',
     }
@@ -925,17 +936,17 @@ export class Workspace {
   }
   async deployPublicKey(session: Session, publicKey: string) {
     if (!session || session.state !== 'connected' || session.demo || session.isLocal) {
-      throw new Error('请先连接到目标真实 Linux/macOS SSH 主机')
+      throw new Error(uiText('请先连接到目标真实 Linux/macOS SSH 主机'))
     }
     const key = publicKey.trim().replace(/[\r\n]+/g, ' ')
     if (!/^(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-|sk-ssh-)/.test(key)) {
-      throw new Error('公钥格式无效')
+      throw new Error(uiText('公钥格式无效'))
     }
     const quoted = shQuote(key)
     const cmd = `mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && (grep -qxF ${quoted} ~/.ssh/authorized_keys || printf '%s\\n' ${quoted} >> ~/.ssh/authorized_keys)`
     const res = await session.execCommand(cmd, 12000)
-    if (res.exitCode !== 0) throw new Error((res.stderr || '写入 authorized_keys 失败').trim())
-    this.notify(`已将公钥部署到 ${session.host.name} (~/.ssh/authorized_keys)`)
+    if (res.exitCode !== 0) throw new Error((res.stderr || uiText('写入 authorized_keys 失败')).trim())
+    this.notify(uiText('已将公钥部署到 {0} (~/.ssh/authorized_keys)', session.host.name))
   }
   toggleSplit() {
     if (!this.active || this.mobile) return
@@ -953,7 +964,7 @@ export class Workspace {
     if (layout === 'grid') {
       const others = this.sessions.filter(s => s !== this.active && s.state === 'connected')
       if (others.length < 1 && !this.active.demo) {
-        this.notify('四宫格分屏至少需要 2 个已打开的会话', 'info')
+        this.notify(uiText('四宫格分屏至少需要 2 个已打开的会话'), 'info')
         this.show({ type: 'palette' })
         return
       }
@@ -973,7 +984,7 @@ export class Workspace {
     const other = this.sessions.find(s => s !== this.active && s.state === 'connected' && !!s.demo === !!this.active?.demo)
       ?? this.sessions.find(s => s !== this.active && s.state === 'connected')
     if (!other && !this.active.demo) {
-      this.notify('请先打开第二个会话再分屏', 'info')
+      this.notify(uiText('请先打开第二个会话再分屏'), 'info')
       this.show({ type: 'palette' })
       return
     }
@@ -989,10 +1000,10 @@ export class Workspace {
   toggleBroadcast() {
     if (this.batchSelected.size < 2) {
       this.broadcastInput = false
-      this.notify('请先按住 Ctrl 或 Shift 点击标签选择至少 2 个会话', 'info')
+      this.notify(uiText('请先按住 Ctrl 或 Shift 点击标签选择至少 2 个会话'), 'info')
     } else {
       this.broadcastInput = !this.broadcastInput
-      this.notify(this.broadcastInput ? `已开启实时键盘广播（${this.batchSelected.size} 个会话同步输入）` : '已关闭实时键盘广播', 'info')
+      this.notify(this.broadcastInput ? uiText('已开启实时键盘广播（{0} 个会话同步输入）', this.batchSelected.size) : uiText('已关闭实时键盘广播'), 'info')
     }
     this.update()
   }
@@ -1004,28 +1015,28 @@ export class Workspace {
       if(session.diskLog){
         const ok=await bridge.stopLog(session.id)
         session.diskLog=undefined
-        if(ok)this.notify('日志已保存')
+        if(ok)this.notify(uiText('日志已保存'))
       }else if(format&&await bridge.startLog(session.id,format,session.dimensions)){
         session.diskLog=format
-        this.notify('正在写入脱敏输出，未换行内容不写入','info')
+        this.notify(uiText('正在写入脱敏输出，未换行内容不写入'),'info')
       }
     }finally{session.logBusy=false; this.update()}
   }
   async saveSessionLog(session: Session) {
     const text = session.getLogText()
-    if (!text.trim()) { this.notify('当前会话暂无可导出的日志内容', 'info'); return }
+    if (!text.trim()) { this.notify(uiText('当前会话暂无可导出的日志内容'), 'info'); return }
     const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19)
     const filename = 'session-'+stamp+'.log'
     if (window.astra?.saveSessionLog) {
       const saved = await window.astra.saveSessionLog(filename, text)
-      if (saved) this.notify('会话日志已保存：' + saved)
+      if (saved) this.notify(uiText('会话日志已保存：') + saved)
     } else {
       const blob = new Blob([text], { type: 'text/plain;charset=utf-8' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url; a.download = filename; a.click()
       URL.revokeObjectURL(url)
-      this.notify('已导出会话日志：' + filename)
+      this.notify(uiText('已导出会话日志：') + filename)
     }
   }
   toggleSearch() {
@@ -1036,7 +1047,7 @@ export class Workspace {
   }
   paste(text: string, session = this.active) {
     if (!session || session.state !== 'connected') return
-    if (text.length > 2 ** 20) { this.notify('粘贴内容不能超过 1 MB', 'error'); return }
+    if (text.length > 2 ** 20) { this.notify(uiText('粘贴内容不能超过 1 MB'), 'error'); return }
     if (/[\r\n\x1b]/.test(text)) this.show({type: 'paste', session, text})
     else { session.terminal.paste(text); session.focus() }
   }
@@ -1046,14 +1057,14 @@ export class Workspace {
   }
   async requestTerminalAdvice(question:string, explain:boolean, signal:AbortSignal) {
     const provider=this.currentProvider
-    if (!provider || !this.activeModel) throw new Error('请先选择模型')
+    if (!provider || !this.activeModel) throw new Error(uiText('请先选择模型'))
     const requestId=id()
     const cancel=()=>window.astra?.llmCancel(requestId)
     signal.addEventListener('abort',cancel,{once:true})
     try {
       // This is a standalone request without tools, scrollback, history or memory.
       const reply=await this.callLlm({provider, model:this.activeModel, messages:[
-        {role:'system', content:explain ? '用中文简短解释用户输入的命令、参数和风险。不要执行命令。' : '将用户的意图转换为一条可供人工审核的终端命令。仅返回单行命令纯文本，不执行，不包含密钥或口令。'},
+        {role:'system', content:explain ? uiText('用中文简短解释用户输入的命令、参数和风险。不要执行命令。') : uiText('将用户的意图转换为一条可供人工审核的终端命令。仅返回单行命令纯文本，不执行，不包含密钥或口令。')},
         {role:'user',content:redactForChat(question,this.aiStatus.token)},
       ]},requestId,signal)
       signal.throwIfAborted()
@@ -1068,9 +1079,9 @@ export class Workspace {
     if (transfer.state === 'complete') {
       if (transfer.direction === 'up') void this.sessions.find(s => s.id === transfer.sessionId)?.refresh()
       if (transfer.direction === 'relay') void this.sessions.find(s => s.id === transfer.destinationId)?.refresh()
-      this.notify(({up:'上传完成 · ',down:'下载完成 · ',relay:'跨主机复制完成 · '})[transfer.direction] + transfer.name)
+      this.notify(({up:uiText('上传完成 · '),down:uiText('下载完成 · '),relay:uiText('跨主机复制完成 · ')})[transfer.direction] + transfer.name)
     }
-    if (transfer.state === 'failed') this.notify(transfer.error || '文件传输失败', 'error')
+    if (transfer.state === 'failed') this.notify(transfer.error || uiText('文件传输失败'), 'error')
     this.update()
   }
   async upload(session: Session, files?: FileList) {
@@ -1084,7 +1095,7 @@ export class Workspace {
       }
       this.onTransfer(item)
       try {
-        if (file.size > 16 * MiB) throw new Error('示例环境单个文件不能超过 16 MB')
+        if (file.size > 16 * MiB) throw new Error(uiText('示例环境单个文件不能超过 16 MB'))
         const data = new Uint8Array(await file.arrayBuffer())
         if (item.state === 'cancelled') continue
         session.demo.upload(path, data)
@@ -1103,7 +1114,7 @@ export class Workspace {
       const walk=(dir:string,base:string)=>{
         files[base+'/']=new Uint8Array()
         for(const entry of fs.list(dir).files){
-          if(/[\\:]/.test(entry.name))throw new Error('文件名不适用于本机压缩包')
+          if(/[\\:]/.test(entry.name))throw new Error(uiText('文件名不适用于本机压缩包'))
           const key=base+'/'+entry.name,remote=paths.join(dir,entry.name)
           if(entry.type==='dir')walk(remote,key)
           else if(entry.type==='file')files[key]=fs.bytes(remote)
@@ -1125,7 +1136,7 @@ export class Workspace {
   }
   async relay(source: Session, path: string, dest: Session, output: string) {
     if (source === dest || !!source.demo !== !!dest.demo || source.state !== 'connected' || dest.state !== 'connected') {
-      throw new Error('请选择另一台已连接的主机，示例与真实主机不能互传')
+      throw new Error(uiText('请选择另一台已连接的主机，示例与真实主机不能互传'))
     }
     if (!source.demo && !dest.demo) return window.astra!.relay(source.id,path,dest.id,output)
     const bytes = source.demo!.bytes(path)
@@ -1156,7 +1167,7 @@ export class Workspace {
   }
   clearBatchSelection() { this.batchSelected.clear(); this.batchAnchor = ''; this.broadcastInput = false; this.update() }
   async startTunnel(session: Session, rule: TunnelRule) {
-    if (session.demo) { this.notify('示例主机不支持隧道', 'info'); return }
+    if (session.demo) { this.notify(uiText('示例主机不支持隧道'), 'info'); return }
     try { session.tunnels = await window.astra!.startTunnel(session.id, rule); this.update() }
     catch (e) { this.notify(errorMessage(e), 'error') }
   }
@@ -1179,18 +1190,18 @@ export class Workspace {
     this.transferSpeedLimit = val
     this.persist('transferSpeedLimit', val)
     void window.astra?.setTransferSpeedLimit?.(val).catch(() => {})
-    this.notify(val ? `传输限速已设为 ${formatBytes(val, 1, true)}` : '已取消传输限速', 'info')
+    this.notify(val ? uiText('传输限速已设为 {0}', formatBytes(val, 1, true)) : uiText('已取消传输限速'), 'info')
     this.update()
   }
   async syncDirectory(session: Session) {
     if (session.demo || session.isLocal || !window.astra?.pickSyncDir || !window.astra.runSyncDir) {
-      this.notify('目录增量同步仅对真实 SSH 会话可用', 'info')
+      this.notify(uiText('目录增量同步仅对真实 SSH 会话可用'), 'info')
       return
     }
     this.show({type:'directory-sync',session,path:session.path})
   }
   async uploadDirectory(session: Session) {
-    if (session.demo) { this.notify('示例主机不支持上传文件夹', 'info'); return }
+    if (session.demo) { this.notify(uiText('示例主机不支持上传文件夹'), 'info'); return }
     if (window.astra?.uploadDirectory) {
       await window.astra.uploadDirectory(session.id, session.path)
       await session.refresh()
@@ -1203,42 +1214,42 @@ export class Workspace {
     for (const file of Array.from(files)) {
       try { const p = window.astra?.pathForFile(file); if (p) paths.push(p) } catch { /* ignore */ }
     }
-    if (!paths.length) { this.notify('无法读取拖入文件的本地路径', 'error'); return }
+    if (!paths.length) { this.notify(uiText('无法读取拖入文件的本地路径'), 'error'); return }
     try { await window.astra!.uploadPaths(session.id, session.path, paths) }
     catch (e) { this.notify(errorMessage(e), 'error') }
   }
   async changeMode(session: Session, path: string, name: string, mode: number) {
     const apply = async () => {
       await session.change({ op: 'chmod', path, mode })
-      this.notify('已更新 ' + name + ' 的权限为 ' + mode.toString(8).padStart(4, '0'))
+      this.notify(uiText('已更新 ') + name + uiText(' 的权限为 ') + mode.toString(8).padStart(4, '0'))
     }
     this.show({
-      type: 'prompt', title: '修改权限 · ' + name, initial: (mode & 0o7777).toString(8).padStart(3, '0'),
-      placeholder: '八进制权限，例如 644 或 755', confirm: '应用',
+      type: 'prompt', title: uiText('修改权限 · ') + name, initial: (mode & 0o7777).toString(8).padStart(3, '0'),
+      placeholder: uiText('八进制权限，例如 644 或 755'), confirm: uiText('应用'),
       action: async value => {
-        if (!/^[0-7]{3,4}$/.test(value.trim())) throw new Error('请输入 3 到 4 位八进制权限，例如 644')
+        if (!/^[0-7]{3,4}$/.test(value.trim())) throw new Error(uiText('请输入 3 到 4 位八进制权限，例如 644'))
         const next = parseInt(value.trim(), 8)
         if (next & 0o7000) {
           this.show({
-            type: 'confirm', title: '包含特殊权限位（setuid/setgid/sticky）？',
-            message: '将把 ' + name + ' 的权限设为 ' + next.toString(8).padStart(4, '0') + '，特殊权限位可能带来安全风险。',
-            confirm: '仍然应用', danger: true, action: apply,
+            type: 'confirm', title: uiText('包含特殊权限位（setuid/setgid/sticky）？'),
+            message: uiText('将把 ') + name + uiText(' 的权限设为 ') + next.toString(8).padStart(4, '0') + uiText('，特殊权限位可能带来安全风险。'),
+            confirm: uiText('仍然应用'), danger: true, action: apply,
           })
           return
         }
         await session.change({ op: 'chmod', path, mode: next })
-        this.notify('已更新 ' + name + ' 的权限为 ' + next.toString(8).padStart(3, '0'))
+        this.notify(uiText('已更新 ') + name + uiText(' 的权限为 ') + next.toString(8).padStart(3, '0'))
       },
     })
   }
   async compressEntry(session: Session, dir: string, name: string) {
-    if (session.demo) { this.notify('示例主机不支持压缩', 'info'); return }
+    if (session.demo) { this.notify(uiText('示例主机不支持压缩'), 'info'); return }
     const archive = name + '.tar.gz'
     const exists = await session.execCommand('cd ' + shQuote(dir) + ' && test -e ' + shQuote(archive) + ' && echo yes', 10000)
-    if (exists.stdout.trim() === 'yes') { this.notify('同名压缩包已存在：' + archive, 'error'); return }
+    if (exists.stdout.trim() === 'yes') { this.notify(uiText('同名压缩包已存在：') + archive, 'error'); return }
     const res = await session.execCommand('cd ' + shQuote(dir) + ' && tar -czf ' + shQuote(archive) + ' -- ' + shQuote(name), 120000)
-    if (res.exitCode !== 0) throw new Error((res.stderr || '压缩失败').trim())
-    this.notify('已压缩为 ' + archive)
+    if (res.exitCode !== 0) throw new Error((res.stderr || uiText('压缩失败')).trim())
+    this.notify(uiText('已压缩为 ') + archive)
     await session.refresh()
   }
   markGuideSeen() {
@@ -1290,7 +1301,7 @@ export class Workspace {
     if (this.chatRunning) return
     this.agentMultiAgent = Boolean(value)
     this.persist('agentMultiAgent', this.agentMultiAgent)
-    if (this.agentMultiAgent) this.notify('已开启多智能体协调：主智能体可通过 delegate_task 委派子任务。', 'info')
+    if (this.agentMultiAgent) this.notify(uiText('已开启多智能体协调：主智能体可通过 delegate_task 委派子任务。'), 'info')
     this.update()
   }
   importTerminalTheme(text: string) {
@@ -1323,8 +1334,8 @@ export class Workspace {
     if (this.agentPermission === next) return
     this.agentPermission = next
     this.persist('agentPermission', this.agentPermission)
-    if (next === 'auto') this.notify('已开启自动执行。高危命令与文件写入仍需确认，可随时切回按风险确认。', 'info')
-    else if (next === 'guarded') this.notify('已切换为仅高危确认：普通操作自动执行，高危命令仍会询问。', 'info')
+    if (next === 'auto') this.notify(uiText('已开启自动执行。高危命令与文件写入仍需确认，可随时切回按风险确认。'), 'info')
+    else if (next === 'guarded') this.notify(uiText('已切换为仅高危确认：普通操作自动执行，高危命令仍会询问。'), 'info')
     this.update()
   }
   setAgentContextTokens(value: number) {
@@ -1336,7 +1347,7 @@ export class Workspace {
   /** Save or update a long-term memory entry. Secrets are rejected. */
   saveMemory(input: { text: string; kind?: string; id?: string }): AiMemoryEntry {
     const text = normalizeMemoryText(input.text)
-    if (containsSecretLike(text)||redactForChat(text,this.aiStatus.token)!==text) throw new Error('这条内容可能包含密码或密钥，未写入长期记忆')
+    if (containsSecretLike(text)||redactForChat(text,this.aiStatus.token)!==text) throw new Error(uiText('这条内容可能包含密码或密钥，未写入长期记忆'))
     const kind: AiMemoryKind = MEMORY_KINDS.some(k => k.value === input.kind) ? (input.kind as AiMemoryKind) : 'lesson'
     const now = Date.now()
     const existing = input.id ? this.aiMemories.find(m => m.id === input.id) : undefined
@@ -1380,7 +1391,7 @@ export class Workspace {
       const cleaned = pruneNoisyMemories(this.aiMemories)
       this.aiMemories = cleaned
       this.update()
-      this.notify(cleaned.length < before ? `已清理冗余记忆：${before} 条精简为 ${cleaned.length} 条` : '当前记忆已较精炼，无需清理')
+      this.notify(cleaned.length < before ? uiText('已清理冗余记忆：{0} 条精简为 {1} 条', before, cleaned.length) : uiText('当前记忆已较精炼，无需清理'))
       return
     }
     this.memoryConsolidating = true
@@ -1391,23 +1402,23 @@ export class Workspace {
         provider,
         model: this.activeModel,
         messages: [
-          { role: 'system', content: '你是 AstraShell 长期记忆整理器，只输出严格 JSON 数组，不要输出多余文本。' },
+          { role: 'system', content: uiText('你是 AstraShell 长期记忆整理器，只输出严格 JSON 数组，不要输出多余文本。') },
           { role: 'user', content: buildConsolidationPrompt(this.aiMemories) },
         ],
         reasoningEffort: 'auto',
       }, 'mem-consolidate-' + id(), controller.signal)
       if (scope!==this.memoryScope || JSON.stringify(this.aiMemories)!==snapshot) {
-        this.notify('主机、模型或记忆已变化，整理结果未应用','info');return
+        this.notify(uiText('主机、模型或记忆已变化，整理结果未应用'),'info');return
       }
       const parsed = parseConsolidatedMemories(res.content)
       const next = parsed ?? pruneNoisyMemories(this.aiMemories)
       this.aiMemories = next
-      this.notify(`已整合记忆：${before} 条精简为 ${next.length} 条`)
+      this.notify(uiText('已整合记忆：{0} 条精简为 {1} 条', before, next.length))
     } catch {
       if (scope!==this.memoryScope || JSON.stringify(this.aiMemories)!==snapshot)return
       const cleaned = pruneNoisyMemories(this.aiMemories)
       this.aiMemories = cleaned
-      this.notify(`已执行本地整理：${before} 条精简为 ${cleaned.length} 条`)
+      this.notify(uiText('已执行本地整理：{0} 条精简为 {1} 条', before, cleaned.length))
     } finally {
       this.memoryConsolidating = false
       this.update()
@@ -1432,7 +1443,7 @@ export class Workspace {
     return {
       list: () => this.memoryScope===scope?this.aiMemories:[],
       save: input => {
-        if(this.memoryScope!==scope)throw new Error('记忆范围已变化，请在当前主机重新确认')
+        if(this.memoryScope!==scope)throw new Error(uiText('记忆范围已变化，请在当前主机重新确认'))
         return this.saveMemory(input)
       },
       forget: memoryId => this.memoryScope===scope && this.forgetMemory(memoryId),
@@ -1461,8 +1472,8 @@ export class Workspace {
     }
     const requireRealConnected = () => {
       const s = this.active
-      if (!s || s.state !== 'connected') throw new Error('当前没有已连接的 SSH 会话')
-      if (s.demo) throw new Error('当前为本地演示沙盒，不支持此真实主机运维操作')
+      if (!s || s.state !== 'connected') throw new Error(uiText('当前没有已连接的 SSH 会话'))
+      if (s.demo) throw new Error(uiText('当前为本地演示沙盒，不支持此真实主机运维操作'))
       return s
     }
     return {
@@ -1472,114 +1483,114 @@ export class Workspace {
           case 'switch_drawer': {
             const page = String(args.drawer || '') as DrawerPage
             if (!['files', 'transfers', 'snippets', 'tunnels', 'services', 'processes', 'network'].includes(page)) {
-              throw new Error('无效的底部面板：' + page)
+              throw new Error(uiText('无效的底部面板：') + page)
             }
             if (!this.bottom) this.toggle('bottom')
             this.switchDrawer(page)
-            return `已切换到底部面板：${page}`
+            return uiText('已切换到底部面板：{0}', page)
           }
           case 'toggle_drawer': {
             const open = typeof args.open === 'boolean' ? args.open : !this.bottom
             if (open !== this.bottom) this.toggle('bottom')
-            return open ? '已展开底部面板' : '已收起底部面板'
+            return open ? uiText('已展开底部面板') : uiText('已收起底部面板')
           }
           case 'toggle_sidebar': {
             const open = typeof args.open === 'boolean' ? args.open : !this.side
             if (open !== this.side) this.toggle('side')
-            return open ? '已展开左侧主机栏' : '已收起左侧主机栏'
+            return open ? uiText('已展开左侧主机栏') : uiText('已收起左侧主机栏')
           }
           case 'toggle_monitor': {
             const open = typeof args.open === 'boolean' ? args.open : !this.monitor
             if (open !== this.monitor) this.toggle('monitor')
-            return open ? '已展开右侧监控与 AI 面板' : '已收起右侧面板'
+            return open ? uiText('已展开右侧监控与 AI 面板') : uiText('已收起右侧面板')
           }
           case 'toggle_split': {
             const open = typeof args.open === 'boolean' ? args.open : !this.split
             if (open && !this.split) {
-              if (this.sessions.length < 2) throw new Error('开启分屏至少需要 2 个已打开的会话标签页')
+              if (this.sessions.length < 2) throw new Error(uiText('开启分屏至少需要 2 个已打开的会话标签页'))
               this.toggleSplit()
             } else if (!open && this.split) {
               this.toggleSplit()
             }
-            return this.split ? '已开启左右分屏' : '已退出分屏'
+            return this.split ? uiText('已开启左右分屏') : uiText('已退出分屏')
           }
           case 'set_split_layout': {
             const layout = String(args.splitLayout || 'horizontal') as 'none' | 'horizontal' | 'vertical' | 'grid'
-            if (!['none', 'horizontal', 'vertical', 'grid'].includes(layout)) throw new Error('无效分屏布局：' + layout)
+            if (!['none', 'horizontal', 'vertical', 'grid'].includes(layout)) throw new Error(uiText('无效分屏布局：') + layout)
             this.setSplitLayout(layout)
-            return layout === 'none' ? '已退出分屏' : `已切换分屏布局为：${layout}`
+            return layout === 'none' ? uiText('已退出分屏') : uiText('已切换分屏布局为：{0}', layout)
           }
           case 'open_local_shell': {
             const shellId = String(args.shellId || 'powershell')
             await this.openLocalShell(shellId)
-            return `已打开本地终端（${shellId}）`
+            return uiText('已打开本地终端（{0}）', shellId)
           }
           case 'toggle_log_recording': {
             const s = this.active
-            if (!s || s.state !== 'connected') throw new Error('当前没有已连接的会话')
+            if (!s || s.state !== 'connected') throw new Error(uiText('当前没有已连接的会话'))
             const on = s.toggleRecording()
-            return on ? `已开始录制 ${s.host.name} 会话日志` : `已暂停录制 ${s.host.name} 会话日志`
+            return on ? uiText('已开始录制 {0} 会话日志', s.host.name) : uiText('已暂停录制 {0} 会话日志', s.host.name)
           }
           case 'toggle_focus': {
             const open = typeof args.open === 'boolean' ? args.open : !this.focused
             if (open !== this.focused) this.toggle('focused')
-            return open ? '已进入专注模式' : '已退出专注模式'
+            return open ? uiText('已进入专注模式') : uiText('已退出专注模式')
           }
           case 'set_split_ratio': {
             const ratio = clamp(Number(args.ratio), 0.25, 0.75)
-            if (!Number.isFinite(ratio)) throw new Error('无效的分屏比例')
+            if (!Number.isFinite(ratio)) throw new Error(uiText('无效的分屏比例'))
             if (!this.split && this.sessions.length >= 2) this.toggleSplit()
             this.splitRatio = ratio
             this.resize()
             this.update()
-            return `已调整左右分屏比例为 ${Math.round(ratio * 100)}% / ${Math.round((1 - ratio) * 100)}%`
+            return uiText('已调整左右分屏比例为 {0}% / {1}%', Math.round(ratio * 100), Math.round((1 - ratio) * 100))
           }
           case 'set_theme': {
             const theme = String(args.theme || '')
-            if (theme !== 'dark' && theme !== 'light' && theme !== 'system') throw new Error('主题仅支持 dark / light / system')
+            if (theme !== 'dark' && theme !== 'light' && theme !== 'system') throw new Error(uiText('主题仅支持 dark / light / system'))
             this.preference('theme', theme)
-            return `已切换外观主题为：${theme}`
+            return uiText('已切换外观主题为：{0}', theme)
           }
           case 'set_terminal_theme': {
             const query = String(args.terminalTheme || '').trim().toLowerCase()
             const all = [...TERMINAL_THEMES, ...this.customThemes.map(t => ({ id: t.id, name: t.name }))]
             const match = all.find(t => t.id.toLowerCase() === query || t.name.toLowerCase() === query)
               ?? all.find(t => t.id.toLowerCase().includes(query) || t.name.toLowerCase().includes(query))
-            if (!match) throw new Error('未找到终端配色，可用：' + all.slice(0, 12).map(t => t.id).join(', '))
+            if (!match) throw new Error(uiText('未找到终端配色，可用：') + all.slice(0, 12).map(t => t.id).join(', '))
             this.preference('terminalTheme', match.id)
-            return `已切换终端配色为：${match.name} (${match.id})`
+            return uiText('已切换终端配色为：{0} ({1})', match.name, match.id)
           }
           case 'set_font_size': {
             const size = clamp(Math.round(Number(args.fontSize)), 11, 24)
-            if (!Number.isFinite(size)) throw new Error('字号需在 11~24 之间')
+            if (!Number.isFinite(size)) throw new Error(uiText('字号需在 11~24 之间'))
             this.preference('fontSize', size)
-            return `已设置终端字号为 ${size}px`
+            return uiText('已设置终端字号为 {0}px', size)
           }
           case 'set_monitor_interval': {
             const sec = Number(args.monitorSeconds)
-            if (![0, 2, 5, 10].includes(sec)) throw new Error('监控采样间隔仅支持 0（暂停）、2、5、10 秒')
+            if (![0, 2, 5, 10].includes(sec)) throw new Error(uiText('监控采样间隔仅支持 0（暂停）、2、5、10 秒'))
             this.preference('monitorSeconds', sec as 0 | 2 | 5 | 10)
-            return sec === 0 ? '已暂停系统监控采样' : `已设置监控采样间隔为每 ${sec} 秒`
+            return sec === 0 ? uiText('已暂停系统监控采样') : uiText('已设置监控采样间隔为每 {0} 秒', sec)
           }
           case 'set_pref': {
             const key = String(args.prefKey || '')
             const val = Boolean(args.prefValue)
             if (!['followTerminal', 'showHidden', 'cursorBlink', 'reducedMotion', 'copySelection', 'rightPaste', 'highlightKeywords', 'autoRecordLog'].includes(key)) {
-              throw new Error('不支持修改该偏好项：' + key)
+              throw new Error(uiText('不支持修改该偏好项：') + key)
             }
             this.preference(key as keyof Preferences, val as never)
-            return `已将 ${key} 设为 ${val ? '开启' : '关闭'}`
+            return uiText('已将 {0} 设为 {1}', key, val ? uiText('开启') : uiText('关闭'))
           }
           case 'navigate_sftp': {
             const s = this.active
-            if (!s || s.state !== 'connected') throw new Error('当前没有已连接的会话')
+            if (!s || s.state !== 'connected') throw new Error(uiText('当前没有已连接的会话'))
             const raw = String(args.path || '').trim()
-            if (!raw) throw new Error('缺少目标路径 path')
+            if (!raw) throw new Error(uiText('缺少目标路径 path'))
             const dest = paths.join(s.path, raw)
             if (!this.bottom) this.toggle('bottom')
             this.switchDrawer('files')
             await s.go(dest)
-            return `已将 SFTP 面板切换到目录：${s.path}`
+            return uiText('已将 SFTP 面板切换到目录：{0}', s.path)
           }
           case 'open_dialog': {
             const dlg = String(args.dialog || '')
@@ -1589,29 +1600,29 @@ export class Workspace {
             else if (dlg === 'ai-bridge') this.show({ type: 'ai-bridge' })
             else if (dlg === 'snippet') this.show({ type: 'snippet' })
             else if (dlg === 'palette') this.show({ type: 'palette' })
-            else throw new Error('无效弹窗：' + dlg)
-            return `已打开弹窗：${dlg}`
+            else throw new Error(uiText('无效弹窗：') + dlg)
+            return uiText('已打开弹窗：{0}', dlg)
           }
           case 'list_snippets': {
             return this.snippets.length
               ? this.snippets.map(s => `- ${s.name}: ${s.command}`).join('\n')
-              : '暂无自定义快捷命令'
+              : uiText('暂无自定义快捷命令')
           }
           case 'save_snippet': {
             const name = String(args.snippetName || '').trim()
             const command = String(args.snippetCommand || '').trim()
-            if (!name || !command) throw new Error('缺少快捷命令名称或命令内容')
-            if (containsSecretLike(command)) throw new Error('快捷命令不能包含密码或密钥')
+            if (!name || !command) throw new Error(uiText('缺少快捷命令名称或命令内容'))
+            if (containsSecretLike(command)) throw new Error(uiText('快捷命令不能包含密码或密钥'))
             this.saveSnippets([{ id: id(), name, command }, ...this.snippets])
-            return `已保存快捷命令「${name}」`
+            return uiText('已保存快捷命令「{0}」', name)
           }
           case 'notify': {
             const msg = String(args.message || '').trim().slice(0, 200)
             if (msg) this.notify(msg, 'info')
-            return `已显示提示：${msg}`
+            return uiText('已显示提示：{0}', msg)
           }
           default:
-            throw new Error('未知界面操作：' + action)
+            throw new Error(uiText('未知界面操作：') + action)
         }
       },
       manageConnections: async args => {
@@ -1619,33 +1630,33 @@ export class Workspace {
         switch (action) {
           case 'list': {
             const sessLines = this.sessions.length
-              ? this.sessions.map(s => `- [${s.id === this.activeId ? '当前' : '后台'}] ${s.host.name} (${s.host.user}@${s.host.address}:${s.host.port}) | state=${s.state} | path=${s.path}${s.demo ? ' | DEMO' : ''} | id=${s.id}`)
-              : ['(无已打开标签页)']
+              ? this.sessions.map(s => `- [${s.id === this.activeId ? uiText('当前') : uiText('后台')}] ${s.host.name} (${s.host.user}@${s.host.address}:${s.host.port}) | state=${s.state} | path=${s.path}${s.demo ? ' | DEMO' : ''} | id=${s.id}`)
+              : [uiText('(无已打开标签页)')]
             const hostLines = this.allHosts.length
               ? this.allHosts.map(h => `- ${h.name} (${h.user}@${h.address}:${h.port}) | group=${h.group} | os=${h.os} | auth=${h.auth}${h.proxy && h.proxy.type !== 'direct' ? ' | proxy=' + h.proxy.type : ''}${h.jumpHostId ? ' | jump=' + h.jumpHostId : ''}${h.demo ? ' | DEMO' : ''} | id=${h.id}`)
-              : ['(无已保存主机)']
-            return `=== 已打开会话 (${this.sessions.length}) ===\n${sessLines.join('\n')}\n=== 已保存主机 (${this.allHosts.length}) ===\n${hostLines.join('\n')}`
+              : [uiText('(无已保存主机)')]
+            return uiText('=== 已打开会话 ({0}) ===\n{1}\n=== 已保存主机 ({2}) ===\n{3}', this.sessions.length, sessLines.join('\n'), this.allHosts.length, hostLines.join('\n'))
           }
           case 'switch_tab': {
             const targetStr = String(args.target || '').trim()
             const s = findSession(targetStr)
-            if (!s) throw new Error('未找到匹配的已打开会话：' + targetStr)
+            if (!s) throw new Error(uiText('未找到匹配的已打开会话：') + targetStr)
             this.activate(s)
-            return `已切换到会话：${s.host.name} (${s.host.user}@${s.host.address})`
+            return uiText('已切换到会话：{0} ({1}@{2})', s.host.name, s.host.user, s.host.address)
           }
           case 'close_tab': {
             const s = findSession(typeof args.target === 'string' ? args.target : undefined)
-            if (!s) throw new Error('未找到要关闭的会话')
+            if (!s) throw new Error(uiText('未找到要关闭的会话'))
             const name = s.host.name
             this.close(s)
-            return `已关闭会话标签：${name}`
+            return uiText('已关闭会话标签：{0}', name)
           }
           case 'disconnect': {
             const s = findSession(typeof args.target === 'string' ? args.target : undefined)
-            if (!s) throw new Error('未找到要断开的会话')
+            if (!s) throw new Error(uiText('未找到要断开的会话'))
             s.disconnect()
             this.update()
-            return `已断开会话：${s.host.name}`
+            return uiText('已断开会话：{0}', s.host.name)
           }
           case 'connect': {
             const targetStr = String(args.target || args.hostId || args.address || '').trim()
@@ -1667,12 +1678,12 @@ export class Workspace {
                 auth: args.auth === 'key' || args.auth === 'agent' ? args.auth : 'password',
               }
             }
-            if (!host || !validHost(host)) throw new Error('未找到有效主机配置，请提供已保存主机名或 address + user')
+            if (!host || !validHost(host)) throw new Error(uiText('未找到有效主机配置，请提供已保存主机名或 address + user'))
             await this.open(host)
             const opened = this.sessions.find(s => s.host.id === host!.id)
             return opened?.state === 'connected'
-              ? `已连接并切换到：${host.name}`
-              : `已触发连接 ${host.name}（若需密码/私钥或首次指纹核对，界面已弹出原生确认框供用户亲自完成）`
+              ? uiText('已连接并切换到：{0}', host.name)
+              : uiText('已触发连接 {0}（若需密码/私钥或首次指纹核对，界面已弹出原生确认框供用户亲自完成）', host.name)
           }
           case 'save_host': {
             const existing = typeof args.hostId === 'string' ? this.hosts.find(h => h.id === args.hostId) : undefined
@@ -1694,7 +1705,7 @@ export class Workspace {
               } else if (args.proxyType === 'socks5' || args.proxyType === 'http') {
                 const ph = String(args.proxyHost || '').trim()
                 const pp = clamp(Number(args.proxyPort) || 0, 1, 65535)
-                if (!validAddress(ph) || !pp) throw new Error('代理地址或端口无效')
+                if (!validAddress(ph) || !pp) throw new Error(uiText('代理地址或端口无效'))
                 proxy = {
                   type: args.proxyType,
                   address: ph,
@@ -1705,24 +1716,24 @@ export class Workspace {
             }
             const hostId = existing?.id ?? id()
             if (jumpHostId && (jumpHostId === hostId || !this.hosts.some(h => h.id === jumpHostId))) {
-              throw new Error('跳板机 ID 无效或不能指向自身')
+              throw new Error(uiText('跳板机 ID 无效或不能指向自身'))
             }
             const candidate: Host = safeHost({
               ...(existing ?? {}),
               id: hostId, name, address, port, user, group, os, auth, jumpHostId, proxy,
             })
-            if (!validHost(candidate)) throw new Error('主机配置无效，请检查地址、端口和用户名')
+            if (!validHost(candidate)) throw new Error(uiText('主机配置无效，请检查地址、端口和用户名'))
             this.setHost(candidate)
-            return `${existing ? '已更新' : '已新建'}主机：${candidate.name} (${candidate.user}@${candidate.address}:${candidate.port}) [id=${candidate.id}]`
+            return uiText('{0}主机：{1} ({2}@{3}:{4}) [id={5}]', existing ? uiText('已更新') : uiText('已新建'), candidate.name, candidate.user, candidate.address, candidate.port, candidate.id)
           }
           case 'delete_host': {
             const h = findHost(String(args.hostId || args.target || ''))
-            if (!h || h.demo) throw new Error('未找到可移除的真实主机配置')
+            if (!h || h.demo) throw new Error(uiText('未找到可移除的真实主机配置'))
             this.removeHost(h)
-            return `已移除主机配置：${h.name}`
+            return uiText('已移除主机配置：{0}', h.name)
           }
           default:
-            throw new Error('未知连接管理操作：' + action)
+            throw new Error(uiText('未知连接管理操作：') + action)
         }
       },
       manageTunnels: async args => {
@@ -1733,7 +1744,7 @@ export class Workspace {
         if (action === 'list') {
           const rules = s.host.tunnels ?? []
           const live = s.tunnels ?? []
-          if (!rules.length && !live.length) return '当前会话暂无端口转发隧道'
+          if (!rules.length && !live.length) return uiText('当前会话暂无端口转发隧道')
           const byId = new Map(rules.map(r => [r.id, r]))
           const lines: string[] = []
           for (const st of live) {
@@ -1742,7 +1753,7 @@ export class Workspace {
           }
           for (const r of rules) {
             if (live.some(l => l.ruleId === r.id)) continue
-            lines.push(`- [未启动] ${r.type} ${r.bindAddress}:${r.bindPort}${r.targetAddress ? ' -> ' + r.targetAddress + ':' + r.targetPort : ''} ruleId=${r.id}`)
+            lines.push(uiText('- [未启动] {0} {1}:{2}{3} ruleId={4}', r.type, r.bindAddress, r.bindPort, r.targetAddress ? ' -> ' + r.targetAddress + ':' + r.targetPort : '', r.id))
           }
           return lines.join('\n')
         }
@@ -1752,8 +1763,8 @@ export class Workspace {
           const bindPort = clamp(Number(args.bindPort), 1, 65535)
           const targetAddress = type === 'dynamic' ? undefined : String(args.targetHost || '127.0.0.1').trim()
           const targetPort = type === 'dynamic' ? undefined : clamp(Number(args.targetPort), 1, 65535)
-          if (!Number.isFinite(bindPort) || !validAddress(bindAddress)) throw new Error('监听地址或端口无效')
-          if (type !== 'dynamic' && (!targetAddress || !validAddress(targetAddress) || !Number.isFinite(targetPort))) throw new Error('目标地址或端口无效')
+          if (!Number.isFinite(bindPort) || !validAddress(bindAddress)) throw new Error(uiText('监听地址或端口无效'))
+          if (type !== 'dynamic' && (!targetAddress || !validAddress(targetAddress) || !Number.isFinite(targetPort))) throw new Error(uiText('目标地址或端口无效'))
           const rule: TunnelRule = {
             id: id(),
             type,
@@ -1763,57 +1774,57 @@ export class Workspace {
           }
           if (this.hosts.some(h => h.id === s.host.id)) this.saveTunnel(s.host, rule)
           await this.startTunnel(s, rule)
-          return `已启动隧道 (${rule.type} ${rule.bindAddress}:${rule.bindPort}${type === 'dynamic' ? '' : ` → ${rule.targetAddress}:${rule.targetPort}`}) [ruleId=${rule.id}]`
+          return uiText('已启动隧道 ({0} {1}:{2}{3}) [ruleId={4}]', rule.type, rule.bindAddress, rule.bindPort, type === 'dynamic' ? '' : ` → ${rule.targetAddress}:${rule.targetPort}`, rule.id)
         }
         if (action === 'stop') {
           const ruleId = String(args.ruleId || '').trim()
-          if (!ruleId) throw new Error('缺少 ruleId')
+          if (!ruleId) throw new Error(uiText('缺少 ruleId'))
           await this.stopTunnel(s, ruleId)
-          return `已停止隧道：${ruleId}`
+          return uiText('已停止隧道：{0}', ruleId)
         }
-        throw new Error('未知隧道操作：' + action)
+        throw new Error(uiText('未知隧道操作：') + action)
       },
       manageOps: async args => {
         const action = String(args.action || '')
         if (action === 'list_transfers') {
           if (!this.bottom) this.toggle('bottom')
           this.switchDrawer('transfers')
-          if (!this.transfers.length) return '当前传输列表为空'
+          if (!this.transfers.length) return uiText('当前传输列表为空')
           return this.transfers.slice(0, 30).map(t =>
             `- [${t.state}] ${t.direction} ${t.name} (${formatBytes(t.bytes)} / ${formatBytes(t.total)}) id=${t.id}${t.error ? ' err=' + t.error : ''}`,
           ).join('\n')
         }
         if (action === 'cancel_transfer') {
           const tid = String(args.transferId || '').trim()
-          if (!tid) throw new Error('缺少 transferId')
+          if (!tid) throw new Error(uiText('缺少 transferId'))
           window.astra?.cancelTransfer(tid)
-          return `已请求取消传输任务：${tid}`
+          return uiText('已请求取消传输任务：{0}', tid)
         }
         if (action === 'sftp_action') {
           const s = this.active
-          if (!s || s.state !== 'connected') throw new Error('当前没有已连接的会话')
+          if (!s || s.state !== 'connected') throw new Error(uiText('当前没有已连接的会话'))
           const op = String(args.sftpOp || '')
           const rawPath = String(args.path || '').trim()
-          if (!rawPath) throw new Error('缺少路径 path')
+          if (!rawPath) throw new Error(uiText('缺少路径 path'))
           const full = paths.join(s.path, rawPath)
           if (!this.bottom) this.toggle('bottom')
           this.switchDrawer('files')
           if (op === 'mkdir') {
             await s.change({ op: 'mkdir', path: full })
             this.lastFsUndo = sessionFsUndos(s).record({ sessionId: s.id, op: 'mkdir', path: full })
-            return `已创建目录：${full}`
+            return uiText('已创建目录：{0}', full)
           }
           if (op === 'rename') {
             const rawNew = String(args.newPath || '').trim()
-            if (!rawNew) throw new Error('缺少目标路径 newPath')
+            if (!rawNew) throw new Error(uiText('缺少目标路径 newPath'))
             const dest = paths.join(s.path, rawNew)
             await s.change({ op: 'rename', path: full, target: dest })
             this.lastFsUndo = sessionFsUndos(s).record({ sessionId: s.id, op: 'rename', path: full, target: dest })
-            return `已重命名：${full} → ${dest}`
+            return uiText('已重命名：{0} → {1}', full, dest)
           }
           if (op === 'chmod') {
             const modeStr = String(args.mode || '').trim()
-            if (!/^[0-7]{3,4}$/.test(modeStr)) throw new Error('权限需为 3~4 位八进制，例如 644 或 755')
+            if (!/^[0-7]{3,4}$/.test(modeStr)) throw new Error(uiText('权限需为 3~4 位八进制，例如 644 或 755'))
             let previousMode = s.files.find(f => paths.join(s.path, f.name) === full)?.mode
             if (previousMode === undefined) {
               try {
@@ -1827,22 +1838,22 @@ export class Workspace {
             if (previousMode !== undefined) {
               this.lastFsUndo = sessionFsUndos(s).record({ sessionId: s.id, op: 'chmod', path: full, previousMode: previousMode & 0o7777 })
             }
-            return `已修改权限：${full} → ${modeStr}`
+            return uiText('已修改权限：{0} → {1}', full, modeStr)
           }
           if (op === 'remove') {
             await s.change({ op: 'remove', path: full, directory: Boolean(args.directory) })
-            return `已删除：${full}`
+            return uiText('已删除：{0}', full)
           }
           if (op === 'compress') {
             await this.compressEntry(s, paths.parent(full), paths.basename(full))
-            return `已压缩：${full}.tar.gz`
+            return uiText('已压缩：{0}.tar.gz', full)
           }
           if (op === 'extract') {
-            if(this.sheet||s.demo)throw Error('请在桌面文件面板手动预览压缩包')
+            if(this.sheet||s.demo)throw Error(uiText('请在桌面文件面板手动预览压缩包'))
             this.show({type:'archive',session:s,path:full})
-            return '已请求预览，需用户在文件面板确认，尚未解压'
+            return uiText('已请求预览，需用户在文件面板确认，尚未解压')
           }
-          throw new Error('不支持的 SFTP 操作：' + op)
+          throw new Error(uiText('不支持的 SFTP 操作：') + op)
         }
 
         const s = requireRealConnected()
@@ -1850,66 +1861,66 @@ export class Workspace {
           if (!this.bottom) this.toggle('bottom')
           this.switchDrawer('services')
           const res = await s.execCommand('systemctl list-units --type=service --all --no-pager --no-legend --plain | head -n 120', 12000)
-          if (res.exitCode !== 0 && !res.stdout.trim()) throw new Error((res.stderr || '读取 systemd 服务失败').trim())
-          return res.stdout.trim() || '(无服务输出)'
+          if (res.exitCode !== 0 && !res.stdout.trim()) throw new Error((res.stderr || uiText('读取 systemd 服务失败')).trim())
+          return res.stdout.trim() || uiText('(无服务输出)')
         }
         if (action === 'service_action' || action === 'service_logs') {
           const unit = String(args.unit || '').trim()
           if (!/^[A-Za-z0-9@_.:-]+\.service$/.test(unit) || unit.startsWith('-')) {
-            throw new Error('无效的 systemd 服务单元名（必须为 xxx.service）')
+            throw new Error(uiText('无效的 systemd 服务单元名（必须为 xxx.service）'))
           }
           if (!this.bottom) this.toggle('bottom')
           this.switchDrawer('services')
           if (action === 'service_logs') {
             const res = await s.execCommand(`journalctl -u ${unit} -n 80 --no-pager`, 12000)
-            return ([res.stdout.trim(), res.stderr.trim()].filter(Boolean).join('\n') || '(无日志输出)').slice(-12000)
+            return ([res.stdout.trim(), res.stderr.trim()].filter(Boolean).join('\n') || uiText('(无日志输出)')).slice(-12000)
           }
           const op = String(args.serviceOp || '')
           if (!['start', 'stop', 'restart', 'reload', 'enable', 'disable'].includes(op)) {
-            throw new Error('无效的 serviceOp：' + op)
+            throw new Error(uiText('无效的 serviceOp：') + op)
           }
           const res = await s.execCommand(`systemctl ${op} ${unit}`, 20000)
-          if (res.exitCode !== 0) throw new Error((res.stderr || `systemctl ${op} ${unit} 执行失败`).trim())
-          return `已执行 systemctl ${op} ${unit}`
+          if (res.exitCode !== 0) throw new Error((res.stderr || uiText('systemctl {0} {1} 执行失败', op, unit)).trim())
+          return uiText('已执行 systemctl {0} {1}', op, unit)
         }
         if (action === 'list_processes') {
           if (!this.bottom) this.toggle('bottom')
           this.switchDrawer('processes')
           const res = await s.execCommand('ps -eo pid=,user=,rss=,pcpu=,comm= --sort=-pcpu | head -n 60', 12000)
-          return res.stdout.trim() || '(无进程数据)'
+          return res.stdout.trim() || uiText('(无进程数据)')
         }
         if (action === 'signal_process') {
           const pid = Number(args.pid)
           const procName = String(args.processName || '').trim()
           const sig = String(args.signal || 'SIGTERM')
-          if (!Number.isInteger(pid) || pid <= 1) throw new Error('无效 PID')
-          if (!procName) throw new Error('必须提供 processName 用于二次校验防误杀')
-          if (!['SIGTERM', 'SIGKILL', 'SIGHUP', 'SIGINT', 'SIGSTOP', 'SIGCONT'].includes(sig)) throw new Error('不支持的信号：' + sig)
+          if (!Number.isInteger(pid) || pid <= 1) throw new Error(uiText('无效 PID'))
+          if (!procName) throw new Error(uiText('必须提供 processName 用于二次校验防误杀'))
+          if (!['SIGTERM', 'SIGKILL', 'SIGHUP', 'SIGINT', 'SIGSTOP', 'SIGCONT'].includes(sig)) throw new Error(uiText('不支持的信号：') + sig)
           const check = await s.execCommand(`ps -p ${pid} -o comm=`, 8000)
-          if (check.stdout.trim() !== procName) throw new Error(`PID ${pid} 当前进程名为 "${check.stdout.trim()}"，与 "${procName}" 不符，已取消发送信号`)
+          if (check.stdout.trim() !== procName) throw new Error(uiText('PID {0} 当前进程名为 "{1}"，与 "{2}" 不符，已取消发送信号', pid, check.stdout.trim(), procName))
           const res = await s.execCommand(`kill -${sig} ${pid}`, 8000)
-          if (res.exitCode !== 0) throw new Error((res.stderr || '发送信号失败').trim())
-          return `已向 ${procName} (PID ${pid}) 发送 ${sig}`
+          if (res.exitCode !== 0) throw new Error((res.stderr || uiText('发送信号失败')).trim())
+          return uiText('已向 {0} (PID {1}) 发送 {2}', procName, pid, sig)
         }
         if (action === 'list_ports') {
           if (!this.bottom) this.toggle('bottom')
           this.switchDrawer('network')
           const res = await s.execCommand('ss -tulpnH 2>/dev/null || netstat -tulpn 2>/dev/null', 10000)
-          return res.stdout.trim() || '(未读取到监听端口)'
+          return res.stdout.trim() || uiText('(未读取到监听端口)')
         }
         if (action === 'net_diag') {
           const kind = String(args.diagKind || 'ping')
           const host = String(args.target || '').trim()
-          if (!validAddress(host)) throw new Error('请提供单个有效的 IP 或域名')
+          if (!validAddress(host)) throw new Error(uiText('请提供单个有效的 IP 或域名'))
           if (!this.bottom) this.toggle('bottom')
           this.switchDrawer('network')
           const cmd = kind === 'ping' ? `ping -c 4 -W 2 ${host}`
             : kind === 'traceroute' ? `traceroute -m 20 -w 2 -q 1 ${host} 2>/dev/null || tracepath -m 20 ${host}`
             : `getent hosts ${host} 2>/dev/null || nslookup ${host}`
           const res = await s.execCommand(cmd, 30000)
-          return ([res.stdout.trim(), res.stderr.trim()].filter(Boolean).join('\n') || '(无输出)').slice(0, 12000)
+          return ([res.stdout.trim(), res.stderr.trim()].filter(Boolean).join('\n') || uiText('(无输出)')).slice(0, 12000)
         }
-        throw new Error('未知运维面板操作：' + action)
+        throw new Error(uiText('未知运维面板操作：') + action)
       },
       takeLastFsUndo: () => {
         const u = this.lastFsUndo
@@ -2003,7 +2014,7 @@ export class Workspace {
     }
   }
   selectModel(providerId: string, model: string) {
-    if (this.chatRunning) {this.notify('请先停止当前回答，再切换模型','info');return}
+    if (this.chatRunning) {this.notify(uiText('请先停止当前回答，再切换模型'),'info');return}
     this.activeProviderId = providerId
     this.activeModel = model
     this.persist('activeProviderId', providerId)
@@ -2012,12 +2023,12 @@ export class Workspace {
   }
   async saveProvider(input: LlmProviderInput, isEditing = false) {
     const idVal = input.id.trim()
-    if (!validProviderId(idVal)) throw new Error('Provider ID 须以小写字母开头，仅含小写字母、数字、连字符或下划线')
-    if (!validBaseUrl(input.baseUrl)) throw new Error('请填写有效的 HTTP 或 HTTPS API 地址')
+    if (!validProviderId(idVal)) throw new Error(uiText('Provider ID 须以小写字母开头，仅含小写字母、数字、连字符或下划线'))
+    if (!validBaseUrl(input.baseUrl)) throw new Error(uiText('请填写有效的 HTTP 或 HTTPS API 地址'))
     const models = [...new Set(input.models.map(m => m.trim()).filter(Boolean))]
-    if (!models.length) throw new Error('请至少添加或选择一个模型')
+    if (!models.length) throw new Error(uiText('请至少添加或选择一个模型'))
     if (!isEditing && this.providers.some(p => p.id === idVal)) {
-      throw new Error(`Provider ID "${idVal}" 已存在`)
+      throw new Error(uiText('Provider ID "{0}" 已存在', idVal))
     }
 
     let hasKey = Boolean(input.hasKey)
@@ -2044,7 +2055,7 @@ export class Workspace {
       : [...this.providers, clean]
     this.persist('llmProviders', this.providers)
     this.selectModel(clean.id, clean.models[0])
-    this.notify(isEditing ? `已更新提供商 ${clean.name}` : `已创建提供商 ${clean.name}`)
+    this.notify(isEditing ? uiText('已更新提供商 {0}', clean.name) : uiText('已创建提供商 {0}', clean.name))
     this.update()
   }
   async removeProvider(providerId: string) {
@@ -2058,14 +2069,14 @@ export class Workspace {
     this.ensureModelSelection()
     this.persist('activeProviderId', this.activeProviderId)
     this.persist('activeModel', this.activeModel)
-    this.notify('已移除模型提供商')
+    this.notify(uiText('已移除模型提供商'))
     this.update()
   }
   async fetchProviderModels(
     draft: Pick<LlmProviderConfig, 'id' | 'protocol' | 'baseUrl'>,
     inlineKey?: string,
   ): Promise<string[]> {
-    if (!validBaseUrl(draft.baseUrl)) throw new Error('请先填写有效的 API 地址')
+    if (!validBaseUrl(draft.baseUrl)) throw new Error(uiText('请先填写有效的 API 地址'))
     const key = inlineKey?.trim() || ''
     if (window.astra) {
       return window.astra.llmFetchModels(draft, key)
@@ -2099,9 +2110,9 @@ export class Workspace {
     this.stepWaiters.clear()
     this.chatTurns = this.chatTurns.map(turn => turn.id !== run.id ? turn : {
       ...turn,
-      content: '', error: '已停止生成。已发出的远程命令可能仍在执行。',
+      content: '', error: uiText('已停止生成。已发出的远程命令可能仍在执行。'),
       steps: turn.steps?.map(step => step.state === 'running' || step.state === 'awaiting'
-        ? { ...step, state: 'stopped' as const, output: step.state === 'awaiting' ? '已取消，未执行' : '已停止等待结果' }
+        ? { ...step, state: 'stopped' as const, output: step.state === 'awaiting' ? uiText('已取消，未执行') : uiText('已停止等待结果') }
         : step),
     })
     this.chatRunning = false
@@ -2126,11 +2137,11 @@ export class Workspace {
     }
   }
   async continueChat() {
-    if (this.canContinueChat) await this.sendChatMessage('继续执行')
+    if (this.canContinueChat) await this.sendChatMessage(uiText('继续执行'))
   }
   async sendChatMessage(rawPrompt: string, attachments?: LlmAttachment[]) {
     const cleanAttachments = attachments?.length ? attachments.slice(0, 4) : undefined
-    const prompt = redactForChat(rawPrompt.trim(),this.aiStatus.token) || (cleanAttachments ? '请分析附带的文件或截图。' : '')
+    const prompt = redactForChat(rawPrompt.trim(),this.aiStatus.token) || (cleanAttachments ? uiText('请分析附带的文件或截图。') : '')
     if (!prompt || this.chatRunning) return
     const provider = this.currentProvider
     if (!provider || !this.activeModel) {
@@ -2219,7 +2230,7 @@ export class Workspace {
     } catch (e) {
       const steps = this.chatTurns.find(t => t.id === run.id)?.steps
       patchBot({ content:'', error: redactForChat(errorMessage(e),this.aiStatus.token), steps: steps?.map(step =>
-        step.state === 'awaiting' ? { ...step, state: 'stopped', output: '已取消，未执行' } : step) })
+        step.state === 'awaiting' ? { ...step, state: 'stopped', output: uiText('已取消，未执行') } : step) })
     } finally {
       if (this.activeRun === run) {
         this.activeRun = undefined
@@ -2251,11 +2262,11 @@ export class Workspace {
     }))
   }
   private executeUiAction(action: AiUiAction) {
-    if((this.sheet||this.challenges.length)&&!['notify','set_theme'].includes(action.action))throw new Error('请先在桌面端完成当前操作')
+    if((this.sheet||this.challenges.length)&&!['notify','set_theme'].includes(action.action))throw new Error(uiText('请先在桌面端完成当前操作'))
     switch (action.action) {
       case 'activate_session': {
         const s = this.sessions.find(item => item.id === action.sessionId)
-        if (!s) throw new Error('未找到指定会话')
+        if (!s) throw new Error(uiText('未找到指定会话'))
         this.activate(s)
         return { activeSessionId: s.id }
       }
@@ -2265,7 +2276,7 @@ export class Workspace {
           return { inspector: 'ai' }
         }
         const page = (action.drawer || 'files') as DrawerPage
-        if (!['files', 'transfers', 'snippets','tunnels','services','processes','network'].includes(page)) throw new Error('无效的底部面板页面')
+        if (!['files', 'transfers', 'snippets','tunnels','services','processes','network'].includes(page)) throw new Error(uiText('无效的底部面板页面'))
         this.switchDrawer(page)
         return { drawer: page }
       }
@@ -2276,13 +2287,13 @@ export class Workspace {
         this.toggle('monitor')
         return { monitor: this.monitor }
       case 'set_theme': {
-        if (!action.theme || !['dark', 'light', 'system'].includes(action.theme)) throw new Error('无效的主题名称')
+        if (!action.theme || !['dark', 'light', 'system'].includes(action.theme)) throw new Error(uiText('无效的主题名称'))
         this.preference('theme', action.theme)
         return { theme: action.theme }
       }
       case 'navigate_dir': {
         const s = action.sessionId?this.sessions.find(item => item.id===action.sessionId && item.state==='connected'):this.active
-        if (!s || !action.path) throw new Error('缺少会话或目标路径')
+        if (!s || !action.path) throw new Error(uiText('缺少会话或目标路径'))
         void s.openDir(action.path)
         return { path: action.path }
       }
@@ -2290,7 +2301,7 @@ export class Workspace {
         if (action.message) this.notify('AI：' + action.message.slice(0, 140), 'info')
         return { notified: true }
       default:
-        throw new Error('不支持的界面操作')
+        throw new Error(uiText('不支持的界面操作'))
     }
   }
   private handleBridgeRequest(req: AiBridgeRequest) {
@@ -2302,23 +2313,23 @@ export class Workspace {
       else if (req.kind === 'sessions') reply(true, this.sessionSummaries())
       else if(req.kind==='connect_host'){
         const host=this.hosts.find(h=>h.id===req.hostId)
-        if(!host)throw new Error('找不到此主机')
-        if(this.sheet || this.challenges.length){reply(true,{waiting:true,message:'请先完成桌面端当前操作，再重试'});return}
+        if(!host)throw new Error(uiText('找不到此主机'))
+        if(this.sheet || this.challenges.length){reply(true,{waiting:true,message:uiText('请先完成桌面端当前操作，再重试')});return}
         void this.open(host).then(async session=>{
-          if(!session){reply(true,{waiting:true,message:'请在桌面端完成登录，再查看会话'});return}
+          if(!session){reply(true,{waiting:true,message:uiText('请在桌面端完成登录，再查看会话')});return}
           const until=Date.now()+4500
           while(session.state==='connecting'&&!this.challenges.length&&Date.now()<until)await new Promise(r=>setTimeout(r,80))
-          if(session.state==='disconnected'){reply(false,undefined,'连接失败，请在桌面端检查原因');return}
-          reply(true,{sessionId:session.id,state:session.state,waiting:session.state!=='connected',message:session.state==='connected'?'已连接':'请等待连接完成，如有验证提示请在桌面端确认'})
+          if(session.state==='disconnected'){reply(false,undefined,uiText('连接失败，请在桌面端检查原因'));return}
+          reply(true,{sessionId:session.id,state:session.state,waiting:session.state!=='connected',message:session.state==='connected'?uiText('已连接'):uiText('请等待连接完成，如有验证提示请在桌面端确认')})
         }).catch(e=>reply(false,undefined,errorMessage(e)))
       }
       else if (req.kind === 'screen') {
         const s = this.sessions.find(item => item.id === req.sessionId)
-        if (!s) throw new Error('会话不存在')
+        if (!s) throw new Error(uiText('会话不存在'))
         reply(true, s.readScreen(req.lines))
       } else if (req.kind === 'ui_action') {
         reply(true, this.executeUiAction(req.action))
-      } else reply(false, undefined, '未知的桥接请求')
+      } else reply(false, undefined, uiText('未知的桥接请求'))
     } catch (e) {
       reply(false, undefined, errorMessage(e))
     }
@@ -2330,10 +2341,10 @@ export class Workspace {
     try {
       if (window.astra) {
         this.aiStatus = await window.astra.aiSetEnabled(enabled, port)
-        this.notify(enabled ? 'AI 本地接口已开启 · ' + this.aiStatus.endpoint : 'AI 本地接口已停用', enabled ? 'success' : 'info')
+        this.notify(enabled ? uiText('AI 本地接口已开启 · ') + this.aiStatus.endpoint : uiText('AI 本地接口已停用'), enabled ? 'success' : 'info')
       } else {
         this.aiStatus = { ...this.aiStatus, enabled, running: enabled }
-        this.notify(enabled ? '已在演示模式启用 AI 控制台' : '已停用演示 AI 控制台', 'info')
+        this.notify(enabled ? uiText('已在演示模式启用 AI 控制台') : uiText('已停用演示 AI 控制台'), 'info')
       }
     } catch (e) {
       this.notify(errorMessage(e), 'error')
@@ -2353,10 +2364,10 @@ export class Workspace {
   async rotateAiToken() {
     if (window.astra) {
       this.aiStatus = await window.astra.aiRotateToken()
-      this.notify('访问令牌已刷新，旧令牌已失效')
+      this.notify(uiText('访问令牌已刷新，旧令牌已失效'))
     } else {
       this.aiStatus = { ...this.aiStatus, token: 'demo-' + id().slice(0, 16) }
-      this.notify('演示令牌已刷新', 'info')
+      this.notify(uiText('演示令牌已刷新'), 'info')
     }
     this.update()
   }
@@ -2370,12 +2381,12 @@ export class Workspace {
     window.astra?.aiApprove(requestId, approved)
     this.sheet=null
     this.dismiss()
-    this.notify(approved ? '已允许 AI 执行该命令' : '已拒绝该高危命令', approved ? 'info' : 'success')
+    this.notify(approved ? uiText('已允许 AI 执行该命令') : uiText('已拒绝该高危命令'), approved ? 'info' : 'success')
   }
   runAiDemoCheck() {
     const target = this.active
     if (!target?.demo || target.state !== 'connected') {
-      this.notify('请先连接一个本地沙盒会话', 'info')
+      this.notify(uiText('请先连接一个本地沙盒会话'), 'info')
       return
     }
     const pushAudit = (entry: Omit<AiAuditEntry, 'id' | 'time'>) => {
@@ -2386,13 +2397,13 @@ export class Workspace {
     pushAudit({
       method: 'GET', path: `/v1/sessions/${target.id.slice(0, 8)}/screen`,
       tool: 'get_screen', sessionId: target.id,
-      summary: `模拟 · 读取 ${target.host.name} 屏幕（${screen.lines.length} 行）`, status: 'ok',
+      summary: uiText('模拟 · 读取 {0} 屏幕（{1} 行）', target.host.name, screen.lines.length), status: 'ok',
     })
     target.sendRaw('uptime', true)
     pushAudit({
       method: 'LOCAL', path: '/sandbox/exec', tool: 'exec_command', sessionId: target.id,
-      summary: '模拟 · 在本地沙盒输入 uptime', status: 'ok',
+      summary: uiText('模拟 · 在本地沙盒输入 uptime'), status: 'ok',
     })
-    this.notify('已在本地沙盒模拟巡检')
+    this.notify(uiText('已在本地沙盒模拟巡检'))
   }
 }

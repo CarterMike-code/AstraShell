@@ -1,3 +1,4 @@
+import { uiText } from '../core/ui-text'
 import { useRef, useState } from 'react'
 import { Check, ChevronDown, Eye, EyeOff, KeyRound, LoaderCircle, Plus, Trash2, X } from 'lucide-react'
 import {
@@ -96,19 +97,19 @@ export function ProviderDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { typ
     setError('')
     setInfo('')
     if (!validBaseUrl(baseUrl)) {
-      setError('请先填写有效的 API 地址（例如 https://api.openai.com/v1）')
+      setError(uiText('请先填写有效的 API 地址（例如 https://api.openai.com/v1）'))
       return
     }
     setFetching(true)
     try {
-      if(existing?.hasKey && existing.baseUrl!==baseUrl && !apiKey.trim())throw new Error('服务地址已变更，请重新填写密钥')
+      if(existing?.hasKey && existing.baseUrl!==baseUrl && !apiKey.trim())throw new Error(uiText('服务地址已变更，请重新填写密钥'))
       const list = await ws.fetchProviderModels({ id: providerId || 'draft', protocol, baseUrl }, apiKey)
       if (!list.length) {
-        setInfo('接口连接成功，但未返回模型列表，请手动点击「+ 添加模型」输入。')
+        setInfo(uiText('接口连接成功，但未返回模型列表，请手动点击「+ 添加模型」输入。'))
       } else {
         setFetchedModels(list)
         if (!models.length) setModels(list.slice(0, 4))
-        setInfo(`已获取 ${list.length} 个可用模型，点击下方标签可加入或移除。`)
+        setInfo(uiText('已获取 {0} 个可用模型，点击下方标签可加入或移除。', list.length))
       }
     } catch (e) {
       setError(errorMessage(e))
@@ -137,23 +138,23 @@ export function ProviderDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { typ
     setError('')
     const finalId = providerId.trim()
     if (!validProviderId(finalId)) {
-      setError('Provider ID 须以小写字母开头，仅包含小写字母、数字、连字符或下划线（2–48 位）')
+      setError(uiText('Provider ID 须以小写字母开头，仅包含小写字母、数字、连字符或下划线（2–48 位）'))
       return
     }
     if (!validBaseUrl(baseUrl)) {
-      setError('请填写有效的 HTTP 或 HTTPS API 地址')
+      setError(uiText('请填写有效的 HTTP 或 HTTPS API 地址'))
       return
     }
     const pendingModel = newModelInput.trim()
     const finalModels = pendingModel && !models.includes(pendingModel) ? [...models, pendingModel] : models
     if (!finalModels.length) {
-      setError('请至少添加一个模型（点击「+ 添加模型」或「获取可用模型」）')
+      setError(uiText('请至少添加一个模型（点击「+ 添加模型」或「获取可用模型」）'))
       return
     }
 
-    if(tab==='preset'&&!activePresetObj?.keyOptional&&!apiKey.trim()&&!existing?.hasKey){setError('请填写 API 密钥');return}
+    if(tab==='preset'&&!activePresetObj?.keyOptional&&!apiKey.trim()&&!existing?.hasKey){setError(uiText('请填写 API 密钥'));return}
     const changedEndpoint=existing&&existing.baseUrl.replace(/\/+$/,'')!==baseUrl.trim().replace(/\/+$/,'')
-    if(changedEndpoint&&existing.hasKey&&!apiKey.trim()){setError('服务地址已变更，请重新填写密钥');return}
+    if(changedEndpoint&&existing.hasKey&&!apiKey.trim()){setError(uiText('服务地址已变更，请重新填写密钥'));return}
     setSaving(true)
     try {
       const draft=JSON.stringify([finalId,protocol,baseUrl,finalModels])
@@ -165,12 +166,12 @@ export function ProviderDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { typ
           const status=errorMessage(error).match(/(?:API 请求失败 \(|HTTP )(\d{3})/)?.[1]
           if (!status || !['404','405','501'].includes(status)) throw error
           setManual(draft);setSaving(false)
-          setInfo('服务未公开模型列表。模型和密钥尚未验证，可核对后手动保存。')
+          setInfo(uiText('服务未公开模型列表。模型和密钥尚未验证，可核对后手动保存。'))
           return
         }
         if(!list.length || !finalModels.some(model=>list.includes(model))){
           setFetchedModels(list);setManual(draft);setSaving(false)
-          setInfo('模型列表中未找到所选名称，别名尚未验证。请选择返回的模型或核对后手动保存。')
+          setInfo(uiText('模型列表中未找到所选名称，别名尚未验证。请选择返回的模型或核对后手动保存。'))
           return
         }
       }
@@ -190,7 +191,7 @@ export function ProviderDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { typ
       clearKey()
       ws.dismiss()
       ws.openInspector('ai')
-      if(acceptManual)ws.notify('已保存手填模型，尚未验证可用性','info')
+      if(acceptManual)ws.notify(uiText('已保存手填模型，尚未验证可用性'),'info')
     } catch (e) {
       setError(errorMessage(e))
       setSaving(false)
@@ -200,17 +201,17 @@ export function ProviderDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { typ
   const activePresetObj = THIRD_PARTY_PRESETS.find(p => p.id === selectedPreset)
 
   return (
-    <Frame ws={ws} title={isEditing ? '编辑模型提供商' : '接入大模型 API'} hideTitle className="provider-dialog" busy={saving}>
+    <Frame ws={ws} title={isEditing ? uiText('编辑模型提供商') : uiText('接入大模型 API')} hideTitle className="provider-dialog" busy={saving}>
       <form onSubmit={submit(handleSave)} noValidate onChange={()=>{if(manual){setManual('');setInfo('')}}}>
         <div className="provider-top">
-          <div className="provider-mode-tabs" role="tablist" aria-label="提供商类型">
+          <div className="provider-mode-tabs" role="tablist" aria-label={uiText('提供商类型')}>
             <button
               type="button"
               role="tab"
               aria-selected={tab === 'preset'}
               onClick={() => switchTab('preset')}
             >
-              常用服务商
+              {uiText('常用服务商')}
             </button>
             <button
               type="button"
@@ -218,37 +219,37 @@ export function ProviderDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { typ
               aria-selected={tab === 'custom'}
               onClick={() => switchTab('custom')}
             >
-              自定义模型 API
+              {uiText('自定义模型 API')}
             </button>
           </div>
-          <Tool icon={X} label="关闭对话框" size={16} onClick={() => ws.dismiss()} />
+          <Tool icon={X} label={uiText('关闭对话框')} size={16} onClick={() => ws.dismiss()} />
         </div>
 
         <div className="form-body provider-body">
-          {!window.astra&&<p className="form-note">浏览器预览只在当次模型列表请求中使用密钥。聊天限免密接口，保存密钥请使用桌面端。</p>}
+          {!window.astra&&<p className="form-note">{uiText('浏览器预览只在当次模型列表请求中使用密钥。聊天限免密接口，保存密钥请使用桌面端。')}</p>}
           {!isEditing&&window.astra?.discoverModels&&<div className="ops-edit">
-            <button type="button" className="small-button" disabled={fetching||saving} title="仅查询 127.0.0.1 上的 11434、1234、8000、8080 端口，不发送密钥" onClick={async()=>{
+            <button type="button" className="small-button" disabled={fetching||saving} title={uiText('仅查询 127.0.0.1 上的 11434、1234、8000、8080 端口，不发送密钥')} onClick={async()=>{
               setFetching(true);setError('');setInfo('')
               try{
                 const found=await window.astra!.discoverModels!()
                 setLocal(found)
-                setInfo(found.length?'按端口推测服务名，请选择并核对模型。':'未发现支持免密 /v1/models 的本机服务')
-              }catch{setError('本机查询失败')}finally{setFetching(false)}
-            }}>查找本机模型</button>
+                setInfo(found.length?uiText('按端口推测服务名，请选择并核对模型。'):uiText('未发现支持免密 /v1/models 的本机服务'))
+              }catch{setError(uiText('本机查询失败'))}finally{setFetching(false)}
+            }}>{uiText('查找本机模型')}</button>
             {local.map(item=><button type="button" key={item.baseUrl} className="link" disabled={fetching||saving} onClick={()=>{
               switchTab('custom');clearKey();setShowKey(false);setManual('')
-              setName(item.name+' · 本机');setBaseUrl(item.baseUrl);setProviderId(uniqueId('local-'+new URL(item.baseUrl).port))
+              setName(item.name+uiText(' · 本机'));setBaseUrl(item.baseUrl);setProviderId(uniqueId('local-'+new URL(item.baseUrl).port))
               setProtocol('openai-chat');setModels(item.models);setFetchedModels(item.models)
             }}>{item.name} · {item.models.length}</button>)}
           </div>}
           <p className="provider-lead">
             {tab === 'custom'
-              ? '连接中转站、自部署服务或其他兼容 OpenAI / Anthropic / Gemini 协议的接口，需填写 API 地址、协议和模型。'
-              : '选择常用第三方服务商或本地 Ollama，自动填入官方协议与接口地址，填写密钥即可直接调用。'}
+              ? uiText('连接中转站、自部署服务或其他兼容 OpenAI / Anthropic / Gemini 协议的接口，需填写 API 地址、协议和模型。')
+              : uiText('选择常用第三方服务商或本地 Ollama，自动填入官方协议与接口地址，填写密钥即可直接调用。')}
           </p>
 
           {tab === 'preset' && (
-            <div className="provider-preset-grid" role="listbox" aria-label="选择第三方服务商">
+            <div className="provider-preset-grid" role="listbox" aria-label={uiText('选择第三方服务商')}>
               {THIRD_PARTY_PRESETS.map(preset => (
                 <button
                   key={preset.id}
@@ -266,7 +267,7 @@ export function ProviderDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { typ
           )}
 
           <details className="technical-fields" key={tab} open={tab==='custom'}>
-            <summary>高级设置</summary>
+            <summary>{uiText('高级设置')}</summary>
           <div className="form-grid">
             <div className="field">
               <label className="field-control">
@@ -284,16 +285,16 @@ export function ProviderDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { typ
                   }}
                 />
               </label>
-              <small>以小写字母开头的标识，在请求中唯一标识该提供商，并用于派生凭据名。</small>
+              <small>{uiText('以小写字母开头的标识，在请求中唯一标识该提供商，并用于派生凭据名。')}</small>
             </div>
 
             <div className="field">
               <label className="field-control">
-                <span>显示名称</span>
+                <span>{uiText('显示名称')}</span>
                 <input
                   autoComplete="off"
                   maxLength={60}
-                  placeholder="显示名称"
+                  placeholder={uiText('显示名称')}
                   value={name}
                   onChange={e => {
                     setName(e.target.value)
@@ -307,10 +308,10 @@ export function ProviderDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { typ
           <div className="form-grid">
             <div className="field">
               <label className="field-control">
-                <span>API 协议</span>
+                <span>{uiText('API 协议')}</span>
                 <span className="select-wrap">
                   <select
-                    aria-label="API 协议"
+                    aria-label={uiText('API 协议')}
                     value={protocol}
                     onChange={e => setProtocol(e.target.value as LlmProtocol)}
                   >
@@ -327,7 +328,7 @@ export function ProviderDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { typ
 
             <div className="field">
               <label className="field-control">
-                <span>API 地址</span>
+                <span>{uiText('API 地址')}</span>
                 <input
                   autoComplete="off"
                   spellCheck={false}
@@ -346,7 +347,7 @@ export function ProviderDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { typ
           </details>
           <div className="field">
             <label className="field-control">
-              <span>API 密钥</span>
+              <span>{uiText('API 密钥')}</span>
               <span className="password-row">
                 <input
                   type={showKey ? 'text' : 'password'}
@@ -354,10 +355,10 @@ export function ProviderDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { typ
                   spellCheck={false}
                   placeholder={
                     existing?.hasKey
-                      ? '已加密保存在本机，留空则保持原密钥不变'
+                      ? uiText('已加密保存在本机，留空则保持原密钥不变')
                       : tab === 'preset' && activePresetObj?.keyOptional
-                        ? '本地服务可留空'
-                        : '输入 API 密钥'
+                        ? uiText('本地服务可留空')
+                        : uiText('输入 API 密钥')
                   }
                   ref={keyInput}
                   disabled={saving||fetching}
@@ -366,7 +367,7 @@ export function ProviderDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { typ
                   }}
                 />
                 <Tool
-                  label={showKey ? '隐藏密钥' : '显示密钥'}
+                  label={showKey ? uiText('隐藏密钥') : uiText('显示密钥')}
                   icon={showKey ? EyeOff : Eye}
                   size={15}
                   onClick={() => setShowKey(!showKey)}
@@ -375,7 +376,7 @@ export function ProviderDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { typ
             </label>
             {window.astra && (
               <small className="key-note">
-                <KeyRound size={12} /> 密钥通过系统级安全存储加密保存在本机，绝不会随主机配置导出。
+                <KeyRound size={12} /> {uiText('密钥通过系统级安全存储加密保存在本机，绝不会随主机配置导出。')}
               </small>
             )}
           </div>
@@ -384,7 +385,7 @@ export function ProviderDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { typ
 
           <div className="provider-models-section">
             <div className="provider-models-head">
-              <span>模型</span>
+              <span>{uiText('模型')}</span>
               <button
                 type="button"
                 className="secondary small-button"
@@ -392,21 +393,21 @@ export function ProviderDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { typ
                 onClick={() => void handleFetchModels()}
               >
                 {fetching && <LoaderCircle size={13} className="spin" />}
-                获取可用模型
+                {uiText('获取可用模型')}
               </button>
             </div>
 
-            {tab==='preset' && <div className="preset-models" role="group" aria-label="推荐模型">
+            {tab==='preset' && <div className="preset-models" role="group" aria-label={uiText('推荐模型')}>
               {[...new Set([...(activePresetObj?.models??[]),...models])].map(m=><label key={m}><input type="checkbox" checked={models.includes(m)} onChange={()=>toggleModel(m)}/><code>{m}</code></label>)}
             </div>}
             {tab==='custom'&&models.length > 0 && (
-              <div className="model-chip-list" aria-label="已添加模型">
+              <div className="model-chip-list" aria-label={uiText('已添加模型')}>
                 {models.map(m => (
                   <span key={m} className="model-chip selected">
                     <code>{m}</code>
                     <button
                       type="button"
-                      aria-label={`移除模型 ${m}`}
+                      aria-label={uiText('移除模型 {0}', m)}
                       onClick={() => setModels(cur => cur.filter(x => x !== m))}
                     >
                       <X size={12} />
@@ -420,8 +421,8 @@ export function ProviderDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { typ
               <div className="model-add-inline">
                 <input
                   autoFocus
-                  aria-label="输入模型名称"
-                  placeholder="输入模型 ID，如 gpt-4.1 / deepseek-chat / claude-sonnet-4-20250514"
+                  aria-label={uiText('输入模型名称')}
+                  placeholder={uiText('输入模型 ID，如 gpt-4.1 / deepseek-chat / claude-sonnet-4-20250514')}
                   value={newModelInput}
                   onChange={e => setNewModelInput(e.target.value)}
                   onKeyDown={e => {
@@ -436,7 +437,7 @@ export function ProviderDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { typ
                   }}
                 />
                 <button type="button" className="small-button primary" onClick={commitNewModel}>
-                  确认
+                  {uiText('确认')}
                 </button>
                 <button
                   type="button"
@@ -446,20 +447,20 @@ export function ProviderDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { typ
                     setNewModelInput('')
                   }}
                 >
-                  取消
+                  {uiText('取消')}
                 </button>
               </div>
             ) : (
               <div>
                 <button type="button" className="secondary add-model-btn" onClick={() => setAddingModel(true)}>
-                  <Plus size={14} /> 添加模型
+                  <Plus size={14} /> {uiText('添加模型')}
                 </button>
               </div>
             )}
 
             {fetchedModels.length > 0 && (
               <div className="fetched-models-box">
-                <small>接口返回的可用模型（点击切换选用，共 {fetchedModels.length} 个）：</small>
+                <small>{uiText('接口返回的可用模型（点击切换选用，共')} {fetchedModels.length} {uiText('个）：')}</small>
                 <div className="model-chip-list">
                   {fetchedModels.slice(0, 60).map(m => {
                     const active = models.includes(m)
@@ -494,16 +495,16 @@ export function ProviderDialog({ ws, sheet }: UI & { sheet: Extract<Sheet, { typ
                 ws.dismiss()
               }}
             >
-              <Trash2 size={14} /> 移除
+              <Trash2 size={14} /> {uiText('移除')}
             </button>
           )}
           <span className="space" />
           <button type="button" className="secondary" onClick={() => ws.dismiss()}>
-            取消
+            {uiText('取消')}
           </button>
-          {manual&&<button className="secondary" disabled={saving||fetching} type="button" onClick={()=>void handleSave(true)}>按手填模型保存</button>}
+          {manual&&<button className="secondary" disabled={saving||fetching} type="button" onClick={()=>void handleSave(true)}>{uiText('按手填模型保存')}</button>}
           <button disabled={saving||fetching} type="submit" className="primary">
-            {saving?'检测中…':tab==='preset'?'测试并启用':isEditing?'保存提供商':'创建提供商'}
+            {saving?uiText('检测中…'):tab==='preset'?uiText('测试并启用'):isEditing?uiText('保存提供商'):uiText('创建提供商')}
           </button>
         </footer>
       </form>

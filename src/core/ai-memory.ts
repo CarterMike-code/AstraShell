@@ -1,3 +1,4 @@
+import { uiText } from './ui-text'
 import { redactForChat } from './privacy'
 import type { AgentToolDef } from './llm-types'
 import { id } from './shared'
@@ -14,10 +15,10 @@ export interface AiMemoryEntry {
 }
 
 export const MEMORY_KINDS: { value: AiMemoryKind; label: string }[] = [
-  { value: 'user', label: '用户偏好' },
-  { value: 'host', label: '主机习惯' },
-  { value: 'software', label: '软件用法' },
-  { value: 'lesson', label: '经验记录' },
+  { value: 'user', get label() { return uiText('用户偏好') } },
+  { value: 'host', get label() { return uiText('主机习惯') } },
+  { value: 'software', get label() { return uiText('软件用法') } },
+  { value: 'lesson', get label() { return uiText('经验记录') } },
 ]
 
 export const MAX_MEMORIES = 200
@@ -57,7 +58,7 @@ function validKind(kind: unknown): AiMemoryKind {
 /** Clean and de-duplicate memory text; empty or oversized values are rejected or cut. */
 export function normalizeMemoryText(text: unknown): string {
   const clean = String(text ?? '').replace(/\s+/g, ' ').trim()
-  if (!clean) throw new Error('记忆内容不能为空')
+  if (!clean) throw new Error(uiText('记忆内容不能为空'))
   return clean.length > MAX_MEMORY_CHARS ? clean.slice(0, MAX_MEMORY_CHARS) : clean
 }
 
@@ -160,15 +161,15 @@ export function exportMemoriesJson(entries: AiMemoryEntry[], scope?: string): st
 
 /** Import memories into an explicit target scope; strips secrets and prevents cross-host bleed. */
 export function importMemoriesJson(raw: string, targetScope: string, existing: AiMemoryEntry[] = []): { merged: AiMemoryEntry[]; added: number; skipped: number } {
-  if (!targetScope || targetScope.length > 4096) throw new Error('导入记忆必须指定明确的作用域')
+  if (!targetScope || targetScope.length > 4096) throw new Error(uiText('导入记忆必须指定明确的作用域'))
   let parsed: unknown
-  try { parsed = JSON.parse(raw) } catch { throw new Error('记忆文件不是有效的 JSON') }
+  try { parsed = JSON.parse(raw) } catch { throw new Error(uiText('记忆文件不是有效的 JSON')) }
   const list = Array.isArray(parsed)
     ? parsed
     : (parsed && typeof parsed === 'object' && Array.isArray((parsed as { items?: unknown }).items))
       ? (parsed as { items: unknown[] }).items
       : null
-  if (!list) throw new Error('不是有效的 AstraShell 记忆导出文件')
+  if (!list) throw new Error(uiText('不是有效的 AstraShell 记忆导出文件'))
   const out = [...existing]
   let added = 0, skipped = 0
   for (const item of list.slice(0, MAX_MEMORIES)) {
@@ -193,13 +194,13 @@ export function importMemoriesJson(raw: string, targetScope: string, existing: A
   return { merged: out.slice(-MAX_MEMORIES), added, skipped }
 }
 export function formatMemoriesForPrompt(entries: AiMemoryEntry[], budget = MEMORY_PROMPT_BUDGET,query=""): string {
-  if (!entries.length) return '（暂无长期记忆）'
+  if (!entries.length) return uiText('（暂无长期记忆）')
   const labels = Object.fromEntries(MEMORY_KINDS.map(k => [k.value, k.label]))
   const sorted = rankMemories(entries,query)
   const lines: string[] = []
   let used = 0
   for (const entry of sorted) {
-    const line = `- [${labels[entry.kind] ?? '记录'} ${entry.id}] ${entry.text}`
+    const line = `- [${labels[entry.kind] ?? uiText('记录')} ${entry.id}] ${entry.text}`
     if (used + line.length + 1 > budget) continue
     lines.push(line)
     used += line.length
@@ -282,7 +283,7 @@ export function distillTurnMemory(
       ? `${cleanedQ.slice(0, 60)}（${summary.slice(0, 90)}）`
       : (summary || cleanedQ.slice(0, 140))
     if (!body || containsSecretLike(body)) return null
-    return { kind: 'user', text: `偏好：${body}`.slice(0, 180) }
+    return { kind: 'user', text: uiText('偏好：{0}', body).slice(0, 180) }
   }
 
   // 2) Durable host / ops discovery (only when tools ran or concrete system/path/service facts appeared)
@@ -418,11 +419,11 @@ export const MEMORY_TOOL_NAMES = MEMORY_TOOLS.map(t => t.name)
 export function executeMemoryTool(ctrl: MemoryController, name: string, args: Record<string, unknown>): string {
   if (name === 'remember') {
     const entry = ctrl.save({ text: String(args.text ?? ''), kind: typeof args.kind === 'string' ? args.kind : undefined, id: typeof args.id === 'string' ? args.id : undefined })
-    return `已记住 [${entry.id}] ${entry.text}`
+    return uiText('已记住 [{0}] {1}', entry.id, entry.text)
   }
   if (name === 'forget_memory') {
     const removed = ctrl.forget(String(args.id ?? ''))
-    return removed ? '已删除该条记忆' : '未找到对应的记忆'
+    return removed ? uiText('已删除该条记忆') : uiText('未找到对应的记忆')
   }
-  throw new Error('未知的记忆工具：' + name)
+  throw new Error(uiText('未知的记忆工具：') + name)
 }

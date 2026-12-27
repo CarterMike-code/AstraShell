@@ -18,7 +18,7 @@ test('R5: settings language switch toggles locale and persists cleanly in dark a
   await shot(page, 'settings-en-dark')
   await dialog.getByRole('button', { name: 'Light', exact: true }).click()
   await shot(page, 'settings-en-light')
-  await dialog.getByRole('button', { name: '简体中文', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Simplified Chinese', exact: true }).click()
   await expect(dialog).toContainText('语言')
   await dialog.getByRole('button', { name: '关闭对话框', exact: true }).click()
 })
