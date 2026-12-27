@@ -28,7 +28,18 @@ let ws:Workspace|undefined
 let current:LockState|undefined
 const render=(state?:LockState)=>{
   current=state
-  if(!state?.locked)ws??=new Workspace()
+  if(!state?.locked){
+    ws??=new Workspace()
+    if(!window.astra){
+      const preview=ws
+      Object.assign(window,{astraPreview:{
+        rewrite:(hostId:string,path:string,text:string)=>{
+          const session=preview.sessions.find(item=>item.host.id===hostId)
+          session?.demo?.rewrite(path,text)
+        },
+      }})
+    }
+  }
   else if (ws) ws.stopChat()
   else restoreLockLocale()
   root.render(<>

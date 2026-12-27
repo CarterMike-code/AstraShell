@@ -24,7 +24,8 @@ import { yaml } from '@codemirror/legacy-modes/mode/yaml'
 import { dockerFile } from '@codemirror/legacy-modes/mode/dockerfile'
 import { standardSQL } from '@codemirror/legacy-modes/mode/sql'
 import { toml } from '@codemirror/legacy-modes/mode/toml'
-import { errorMessage, paths } from '../core/shared'
+import { compareText } from '../core/compare'
+import { errorMessage, paths, validName } from '../core/shared'
 import { TEXT_ENCODINGS, type TextEncoding } from '../core/encoding'
 import { mod, type Sheet } from '../core/workspace'
 import { Tool, type UI, Spinner } from './common'
@@ -108,6 +109,8 @@ export function Editor({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'editor'}>}) {
   const [error, fail] = useState('')
   const [busy, saving] = useState(false)
   const [warn, confirm] = useState(false)
+  const [conflict, setConflict] = useState<{ remote: string; revision: string }>()
+  const [saveAs, setSaveAs] = useState('')
   const dirty = text !== initialText
   const crlf = docSource.text.includes('\r\n')
   const dark = ws.prefs.theme === 'dark' || (ws.prefs.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
@@ -129,13 +132,53 @@ export function Editor({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'editor'}>}) {
     finally { saving(false) }
   }
 
-  const save = async () => {
-    if (!dirty || busy) return
+  const payload = () => crlf ? text.replace(/\r?\n/g,'\r\n') : text
+  const finishSave = () => { ws.dismiss(); ws.notify(encoding === 'utf-8' ? uiText('文件已保存') : uiText('文件已按 UTF-8 保存')) }
+  const save = async (mode: 'normal' | 'overwrite' = 'normal') => {
+    if ((!dirty && mode === 'normal') || busy) return
+    saving(true); fail('')
+    try {
+      if (mode === 'normal') {
+        const fresh = await session.read(path, encoding)
+        if (fresh.revision !== docSource.revision) {
+          setConflict({ remote: fresh.text, revision: fresh.revision })
+          saving(false)
+          return
+        }
+      }
+      await session.change({op:'write',path,text:payload(), revision: mode === 'overwrite' ? undefined : docSource.revision, overwrite: mode === 'overwrite'})
+      finishSave()
+    } catch(e) {
+      const message = errorMessage(e)
+      if (/远程内容已变更|文件已更改/.test(message)) {
+        try {
+          const fresh = await session.read(path, encoding)
+          setConflict({ remote: fresh.text, revision: fresh.revision })
+        } catch { fail(message) }
+      } else fail(message)
+      saving(false)
+    }
+  }
+  const reloadRemote = async () => {
+    if (!conflict || busy) return
     saving(true)
     try {
-      await session.change({op:'write',path,text:crlf ? text.replace(/\r?\n/g,'\r\n') : text, revision:docSource.revision})
-      ws.dismiss(); ws.notify(encoding === 'utf-8' ? uiText('文件已保存') : uiText('文件已按 UTF-8 保存'))
-    } catch(e) { fail(errorMessage(e)); saving(false) }
+      const fresh = await session.read(path, encoding)
+      setDocSource(fresh)
+      const normalized = fresh.text.replace(/\r\n/g, '\n')
+      setText(normalized)
+      view.current?.dispatch({ changes: { from: 0, to: view.current.state.doc.length, insert: normalized } })
+      setConflict(undefined)
+    } catch (e) { fail(errorMessage(e)) }
+    finally { saving(false) }
+  }
+  const saveCopy = async () => {
+    if (!validName(saveAs) || busy) { fail(uiText('请输入有效的名称，不能包含斜杠或控制字符')); return }
+    saving(true)
+    try {
+      await session.change({op:'write', path: paths.join(paths.parent(path), saveAs), text: payload()})
+      finishSave()
+    } catch (e) { fail(errorMessage(e)); saving(false) }
   }
   const saveRef = useRef(save)
   saveRef.current = save
@@ -204,6 +247,16 @@ export function Editor({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'editor'}>}) {
       <div ref={host} className="cm-host" aria-label={uiText('文件内容')}/>
     </div>
     <FormError message={error}/>
+    {conflict && <div className="edit-conflict" role="alertdialog" aria-label={uiText('远程文件已变更')}>
+      <p>{uiText('保存前发现远程文件已被修改。请选择覆盖、另存为或重新加载，避免静默覆盖他人的更改。')}</p>
+      <pre className="paste-preview">{(() => { try { return compareText(conflict.remote, text).rows.slice(0, 12).map(row => row.kind === 'skip' ? '…' : row.kind === 'same' ? '  ' + row.left.text : (row.left ? '- ' + row.left.text : '') + (row.right ? '\n+ ' + row.right.text : '')).join('\n') } catch { return conflict.remote.slice(0, 1200) } })()}</pre>
+      <div className="dialog-actions">
+        <button className="secondary" disabled={busy} onClick={() => void reloadRemote()}>{uiText('重新加载')}</button>
+        <input aria-label={uiText('另存为文件名')} value={saveAs} placeholder={paths.basename(path) + '.local'} onChange={e => setSaveAs(e.target.value)}/>
+        <button className="secondary" disabled={busy || !saveAs.trim()} onClick={() => void saveCopy()}>{uiText('另存为')}</button>
+        <button className="destructive" disabled={busy} onClick={() => void save('overwrite')}>{uiText('覆盖远程文件')}</button>
+      </div>
+    </div>}
     <footer className="dialog-actions">
       {warn ? <>
         <span>{uiText('放弃未保存的更改？')}</span><span className="space"/>
@@ -215,7 +268,7 @@ export function Editor({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'editor'}>}) {
           {TEXT_ENCODINGS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select><span className="space"/>
         <button className="secondary" disabled={busy} onClick={close}>{uiText('关闭')}</button>
-        <button className="primary" disabled={!dirty || busy} onClick={() => void save()}>{busy?<Spinner/>:<Save size={15}/>}{uiText('保存')}</button>
+        <button className="primary" disabled={!dirty || busy || !!conflict} onClick={() => void save()}>{busy?<Spinner/>:<Save size={15}/>}{uiText('保存')}</button>
       </>}
     </footer>
   </Frame>

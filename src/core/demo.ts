@@ -55,7 +55,7 @@ export function demoMetric(host: Host, tick: number, time: number): Metrics {
   }
 }
 
-interface DemoNode extends RemoteEntry { data?: Uint8Array; revision: string }
+interface DemoNode extends RemoteEntry { data?: Uint8Array; revision: string; link?: string }
 const encoder = new TextEncoder()
 export class DemoFiles {
   readonly home: string
@@ -90,6 +90,9 @@ export class DemoFiles {
     put('logs/error.log', '')
     put('backups/manifest.json', '{\n  "status": "complete",\n  "source": "/var/www"\n}\n')
     put('/var/log/syslog', 'systemd[1]: Started Daily Cleanup of Temporary Directories.\n')
+    this.set('/tmp/bulk', 'dir')
+    this.link(this.home + '/readme-link', 'README.md')
+    this.link(this.home + '/broken-link', 'missing-target.txt')
     let i = 0
     for (const node of this.nodes.values()) node.mtime -= (1 + noise(i++) * 700) * 3600000
   }
@@ -99,6 +102,31 @@ export class DemoFiles {
       mtime: Date.now(), mode: type === 'dir' || path.endsWith('.sh') ? 0o755 : 0o644, revision: id(),
     })
   }
+  private link(path: string, target: string) {
+    const resolved = target.startsWith('/') ? target : paths.join(paths.parent(path), target)
+    const exists = this.nodes.has(resolved)
+    this.nodes.set(path, {
+      name: paths.basename(path), type: 'link', size: target.length, owner: this.host.user,
+      mtime: Date.now(), mode: 0o777, revision: id(), target, broken: !exists, link: resolved,
+    })
+  }
+  private ensureBulk() {
+    const dir = '/tmp/bulk'
+    if (this.nodes.has(dir + '/file-00000.txt')) return
+    this.set(dir, 'dir')
+    for (let i = 0; i < 10000; i++) {
+      const name = 'file-' + String(i).padStart(5, '0') + '.txt'
+      this.set(dir + '/' + name, 'file', encoder.encode('bulk ' + i + '\n'))
+    }
+  }
+  resolveDemoLink(path: string) {
+    const node = this.get(path)
+    if (node.type !== 'link' || !node.link) throw new Error(uiText('符号链接已变化，请刷新目录'))
+    if (!this.nodes.has(node.link)) throw new Error(uiText('符号链接目标不存在'))
+    const target = this.get(node.link)
+    if (target.type !== 'file' && target.type !== 'dir') throw new Error(uiText('只允许打开指向普通文件或目录的链接'))
+    return { type: target.type, path: node.link }
+  }
   get(path: string) {
     const node = this.nodes.get(path)
     if (!node) throw new Error(uiText('文件或目录不存在'))
@@ -106,27 +134,35 @@ export class DemoFiles {
   }
   list(path: string): Listing {
     const current = path === '.' ? this.home : path
+    if (current === '/tmp/bulk' || current.startsWith('/tmp/bulk/')) this.ensureBulk()
     if (this.get(current).type !== 'dir') throw new Error(uiText('目标不是目录'))
     const files: RemoteEntry[] = []
     for (const [key, node] of this.nodes) {
       if (key !== '/' && paths.parent(key) === current) {
-        const {data: _, revision: __, ...info} = node
+        const {data: _, revision: __, link: ___, ...info} = node
         files.push(info)
       }
     }
     return {path: current, files}
   }
   bytes(path: string) {
-    const {data} = this.get(path)
+    const node = this.get(path)
+    const data = node.type === 'link' && node.link ? this.get(node.link).data : node.data
     if (!data) throw new Error(uiText('无法打开该文件'))
     return data
+  }
+  rewrite(path: string, text: string) {
+    this.get(path)
+    this.set(path, 'file', encoder.encode(text))
   }
   read(path: string): FileText {
     const bytes = this.bytes(path)
     if (bytes.length > TEXT_LIMIT) throw new Error(uiText('文件超过 1 MB，请下载后查看'))
     try {
       if (bytes.includes(0)) throw new Error()
-      return {text: new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes), revision: this.get(path).revision}
+      const node = this.get(path)
+      const file = node.type === 'link' && node.link ? this.get(node.link) : node
+      return {text: new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes), revision: file.revision, size: file.size, mtime: file.mtime}
     } catch { throw new Error(uiText('仅可编辑 UTF-8 文本，请下载后查看该文件')) }
   }
   private assertNew(path: string) {
@@ -165,8 +201,10 @@ export class DemoFiles {
         break
       }
       case 'write':
-        if (!action.revision) this.assertNew(path)
-        else if (this.get(path).revision !== action.revision) throw new Error(uiText('文件已更改，请重新打开'))
+        if (action.overwrite) {
+          if (this.get(path).type !== 'file') throw new Error(uiText('无法替换非普通文件'))
+        } else if (!action.revision) this.assertNew(path)
+        else if (this.get(path).revision !== action.revision) throw new Error(uiText('文件已更改，远程内容已变更。请复制本地内容并重新打开文件'))
         if (encoder.encode(action.text).length > TEXT_LIMIT) throw new Error(uiText('在线编辑上限为 1 MB'))
         this.set(path, 'file', encoder.encode(action.text))
         break

@@ -43,10 +43,10 @@ function SearchBar({ws, session}: UI & {session: Session}) {
     }
     const args = { caseSensitive:sensitive, regex, wholeWord, decorations:highlight, incremental }
     const found = back ? search.findPrevious(term,args) : search.findNext(term,args)
-    if (!found) setCount('0/0')
+    if (!found) setCount('0 / 0')
   }
   useEffect(() => {
-    const listener = search.onDidChangeResults(r => setCount(r.resultIndex < 0 ? '—' : (r.resultIndex+1) + '/' + r.resultCount))
+    const listener = search.onDidChangeResults(r => setCount(r.resultIndex < 0 ? '—' : (r.resultIndex+1) + ' / ' + r.resultCount))
     return () => { listener.dispose(); search.clearDecorations(); session.terminal.clearSelection() }
   },[search,session])
   useEffect(() => {
@@ -187,6 +187,10 @@ function TerminalPane({ws,session:s,dark}: UI & {session:Session;dark:boolean}) 
         {label:uiText('问 AI · 解释选中内容或排查报错'),disabled:!selection,run:()=>ws.askAi(uiText('请解释这段终端输出并排查报错，只做分析。\n\n')+redactForChat(selection,ws.aiStatus.token).slice(0,6000))},
         {label:uiText('全选'),icon:Check,run:() => term.selectAll()},
         {label:uiText('查找'), icon:Search, shortcut:appMod+'F',run:() => ws.toggleSearch()},
+        {label:uiText('上一条命令'), shortcut:'Ctrl Shift ↑', run:() => ws.jumpCommand(-1)},
+        {label:uiText('下一条命令'), shortcut:'Ctrl Shift ↓', run:() => ws.jumpCommand(1)},
+        {label:uiText('复制当前命令'), run:() => void ws.copyCurrentCommand()},
+        {label:uiText('复制当前输出'), run:() => void ws.copyCurrentOutput()},
         {label:uiText('清空终端'), icon:Eraser, run:() => {s.blocks.clear();term.clear();ws.update();s.focus()}},
         {label:ws.prefs.showCommandBar===false?uiText('显示底部命令栏'):uiText('隐藏底部命令栏'),icon:SquareTerminal,run:()=>ws.preference('showCommandBar',ws.prefs.showCommandBar===false)},
         {label: s.recording ? uiText('停止录制会话日志') : uiText('开始录制会话日志'), icon: SquareTerminal, separate:true, run:() => {

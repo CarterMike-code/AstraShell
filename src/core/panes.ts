@@ -35,3 +35,24 @@ export function layout(tree:Pane|null) {
   if(tree)place(tree,{x:0,y:0,w:100,h:100},'root')
   return {boxes,handles}
 }
+export type PaneDir = 'left'|'right'|'up'|'down'
+export function neighbor(boxes: Map<string, Box>, id: string, dir: PaneDir): string | undefined {
+  const from = boxes.get(id)
+  if (!from) return
+  const cx = from.x + from.w / 2, cy = from.y + from.h / 2
+  let best: { id: string; score: number } | undefined
+  for (const [other, box] of boxes) {
+    if (other === id) continue
+    const ox = box.x + box.w / 2, oy = box.y + box.h / 2
+    const dx = ox - cx, dy = oy - cy
+    if (dir === 'left' && dx >= -0.5) continue
+    if (dir === 'right' && dx <= 0.5) continue
+    if (dir === 'up' && dy >= -0.5) continue
+    if (dir === 'down' && dy <= 0.5) continue
+    const primary = dir === 'left' || dir === 'right' ? Math.abs(dx) : Math.abs(dy)
+    const secondary = dir === 'left' || dir === 'right' ? Math.abs(dy) : Math.abs(dx)
+    const score = primary + secondary * 2
+    if (!best || score < best.score) best = { id: other, score }
+  }
+  return best?.id
+}

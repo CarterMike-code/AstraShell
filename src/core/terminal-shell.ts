@@ -51,6 +51,7 @@ export class ShellBlocks {
   private output?: Point
   private started = 0
   private integrated = false
+  private focusLine?: number
   constructor(private term: Terminal, private changed: ()=>void) {}
   private mark() {
     const marker = this.term.registerMarker()
@@ -64,6 +65,7 @@ export class ShellBlocks {
   clear() {
     this.cancel()
     this.integrated=false
+    this.focusLine=undefined
     this.entries.splice(0).forEach(releaseBlock)
   }
   handle(value: string) {
@@ -92,6 +94,38 @@ export class ShellBlocks {
       this.changed()
     }
     return true
+  }
+  live() {
+    return this.entries.filter(item => !item.command.marker.isDisposed && !item.end.marker.isDisposed)
+  }
+  nearest(line = this.term.buffer.active.viewportY) {
+    const items = this.live()
+    if (!items.length) return
+    let best = items[0], distance = Math.abs(items[0].command.marker.line - line)
+    for (const item of items) {
+      const next = Math.abs(item.command.marker.line - line)
+      if (next < distance) { best = item; distance = next }
+    }
+    return best
+  }
+  jump(direction: -1 | 1) {
+    const items = this.live().slice().sort((a, b) => a.command.marker.line - b.command.marker.line)
+    if (!items.length) return
+    const buffer = this.term.buffer.active
+    const line = this.focusLine ?? (buffer.viewportY < buffer.baseY ? buffer.viewportY : buffer.baseY + buffer.cursorY)
+    let index = direction < 0 ? 0 : items.length - 1
+    if (direction < 0) {
+      for (let i = items.length - 1; i >= 0; i--) if (items[i].command.marker.line < line) { index = i; break }
+    } else {
+      const next = items.findIndex(item => item.command.marker.line > line)
+      if (next >= 0) index = next
+    }
+    const block = items[index]
+    if (!block || block.command.marker.line < 0) return
+    this.focusLine = block.command.marker.line
+    this.term.scrollToLine(block.command.marker.line)
+    this.term.selectLines(block.command.marker.line, Math.max(block.command.marker.line, block.end.marker.line - 1))
+    return block
   }
   command(block: Block, token='') {
     const text = spanText(this.term.buffer.normal, point(block.command), point(block.output), 2048)

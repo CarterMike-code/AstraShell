@@ -103,6 +103,8 @@ export interface Preferences {
   cursorCompletion?: boolean
   showCommandBar?: boolean
   inlineAi?: boolean
+  confirmMultilinePaste?: boolean
+  restoreLayout?: boolean
 }
 export interface Dimensions { cols: number; rows: number }
 export type ConnectionState = 'connecting' | 'connected' | 'disconnected'
@@ -148,6 +150,8 @@ export interface RemoteEntry {
   mtime: number
   mode: number
   owner: string
+  target?: string
+  broken?: boolean
 }
 export interface Listing { path: string; files: RemoteEntry[] }
 export interface FileWindow {
@@ -157,12 +161,12 @@ export interface FileWindow {
   bytes: Uint8Array
 }
 export interface ArchiveSummary {ticket:string;target:string;entries:{name:string;dir:boolean;size:number}[]}
-export interface FileText { text: string; revision: string; encoding?: import('./encoding').TextEncoding }
+export interface FileText { text: string; revision: string; encoding?: import('./encoding').TextEncoding; size?: number; mtime?: number }
 export type FileAction =
   | { op: 'mkdir'; path: string }
   | { op: 'rename'; path: string; target: string }
   | { op: 'remove'; path: string; directory: boolean; recursive?: boolean; revision?: string }
-  | { op: 'write'; path: string; text: string; revision?: string }
+  | { op: 'write'; path: string; text: string; revision?: string; overwrite?: boolean }
   | { op: 'chmod'; path: string; mode: number }
 
 export type TransferState = 'running' | 'complete' | 'cancelled' | 'failed'
@@ -181,6 +185,8 @@ export interface Transfer {
   paused?: boolean
   error?: string
   started: number
+  speed?: number
+  retryable?: boolean
 }
 export type SyncDirection = 'up' | 'down' | 'both'
 export interface SyncDiffSummary {
@@ -329,6 +335,9 @@ export interface DesktopAPI {
   setQuakeHotkey?(enabled: boolean): Promise<boolean>
   pauseTransfer(id: string, paused: boolean): void
   cancelTransfer(id: string): void
+  pauseAllTransfers?(paused: boolean): void
+  cancelAllTransfers?(): void
+  retryTransfer?(id: string): Promise<void>
   knownHosts(): Promise<KnownHost[]>
   forgetHost(target: string, algorithm?: string): Promise<void>
   hasSavedPasswords(hostIds: string[], hosts: Host[]): Promise<Record<string, boolean>>

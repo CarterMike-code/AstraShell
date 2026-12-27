@@ -123,6 +123,7 @@ export const defaultPreferences: Preferences = {
   terminalTheme: 'midnight', fontFamily: '', fontCjk: '', bgImage: '', bgOpacity: 0.35, bgBlur: 0,
   highlightKeywords: true, autoRecordLog: false,
   webgl: true, ligatures: false, scrollback: 10000, cursorCompletion: true, showCommandBar: true, inlineAi: true,
+  confirmMultilinePaste: true, restoreLayout: true,
 }
 // A saved snippet may have been edited. Only translate unmodified bundled entries.
 export function snippetCaption(snippet: Snippet) {

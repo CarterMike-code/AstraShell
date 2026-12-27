@@ -1,5 +1,7 @@
 import { setUiLocale, uiLocale, uiNotice, uiText } from './ui-text'
-import { grid, layout, leaves, pair, substitute, type Axis, type Pane } from './panes'
+import { grid, layout, leaves, neighbor, pair, substitute, type Axis, type Pane, type PaneDir } from './panes'
+import { parseLayout, remapTree, serializeLayout, type LayoutTab } from './workspace-layout'
+import { pasteLines, pasteNeedsGuard } from './paste'
 import type { LucideIcon } from 'lucide-react'
 import { templateParams } from './templates'
 import { parseSshInput } from './beginner'
@@ -62,6 +64,7 @@ export type Sheet =
   | { type: 'relay'; session: Session; path: string; size: number; compare?: boolean; same?:boolean }
   | { type: 'compare'; session: Session; path: string; size: number; other: Session; otherPath: string; local?:string }
   | { type: 'paste'; text: string; session: Session }
+  | { type: 'shell-integration' }
   | { type: 'demo' }
   | { type: 'guide' }
   | { type: 'provider'; provider?: LlmProviderConfig; initialMode?: 'preset' | 'custom'; presetId?: string }
@@ -482,7 +485,47 @@ export class Workspace {
   get inProgress() { return this.transfers.filter(t => t.state === 'running').length }
   subscribe = (fn: () => void) => { this.watchers.add(fn); return () => this.watchers.delete(fn) }
   snapshot = () => this.version
-  update = () => { this.version++; this.watchers.forEach(fn => fn()) }
+  update = () => { this.version++; this.watchers.forEach(fn => fn()); this.scheduleLayout() }
+  private layoutTimer = 0
+  private layoutReady = false
+  private scheduleLayout() {
+    if (!this.layoutReady || this.prefs.restoreLayout === false) return
+    clearTimeout(this.layoutTimer)
+    this.layoutTimer = window.setTimeout(() => this.saveLayout(), 240)
+  }
+  saveLayout() {
+    if (this.prefs.restoreLayout === false) return
+    const tabs: LayoutTab[] = this.sessions.map(s => ({ hostId: s.host.id, path: s.path === '.' ? (s.home || '/') : s.path, tabName: s.tabName || undefined, pinned: s.pinned }))
+    this.persist('layout', serializeLayout(tabs, this.tree, this.sessions.map(s => s.id), this.activeId))
+  }
+  private restoreSavedLayout() {
+    if (this.prefs.restoreLayout === false) return false
+    const saved = parseLayout(read('layout', null))
+    if (!saved) return false
+    const hosts = [...this.hosts, ...this.examples]
+    const opened: Session[] = []
+    for (const tab of saved.tabs) {
+      const host = hosts.find(item => item.id === tab.hostId)
+      if (!host) continue
+      if (!host.demo && web) continue
+      const session = this.create(host)
+      session.tabName = tab.tabName || ''
+      session.pinned = !!tab.pinned
+      session.restorePath = tab.path
+      if (!host.demo) session.restored = true
+      opened.push(session)
+    }
+    if (!opened.length) return false
+    this.sessions = opened
+    this.tree = remapTree(saved.tree, opened.map(s => s.id))
+    if (this.tree && typeof this.tree !== 'string') this.splitLayout = this.tree.axis
+    else if (!this.tree || opened.length < 2) { this.tree = null; this.splitLayout = 'none' }
+    this.activeId = opened[Math.min(saved.active, opened.length - 1)]?.id ?? opened[0].id
+    for (const session of opened) {
+      if (session.restorePath && session.restorePath !== '.') void session.go(session.restorePath)
+    }
+    return true
+  }
   constructor() {
     applyLocale(this.prefs.locale)
     registerCustomThemes(this.customThemes)
@@ -491,12 +534,13 @@ export class Workspace {
     }
     if (this.extensionRegistry.list().length) this.syncExtensionsToRuntime()
     // The preview opens the sandbox. Desktop users choose whether to start a demo.
-    if (web && this.examples.length) {
+    if (!this.restoreSavedLayout() && web && this.examples.length) {
       for (const host of this.examples.filter(h => [0,1,3].includes(sampleHosts.indexOf(h)))) {
         this.sessions.push(this.create(host))
       }
       this.activeId = this.sessions[0]?.id ?? ''
     }
+    this.layoutReady = true
     if (window.astra) {
       window.astra.aiStatus().then(status => { this.aiStatus = status; this.update() }, () => {})
       window.astra.aiAudit().then(items => { this.aiAudit = items; this.update() }, () => {})
@@ -1085,8 +1129,41 @@ export class Workspace {
   paste(text: string, session = this.active) {
     if (!session || session.state !== 'connected') return
     if (text.length > 2 ** 20) { this.notify(uiText('粘贴内容不能超过 1 MB'), 'error'); return }
-    if (/[\r\n\x1b]/.test(text)) this.show({type: 'paste', session, text})
+    if (pasteNeedsGuard(text) && this.prefs.confirmMultilinePaste !== false) this.show({type: 'paste', session, text})
     else { session.terminal.paste(text); session.focus() }
+  }
+  pasteLines(text: string, session = this.active) {
+    if (!session || session.state !== 'connected') return
+    for (const line of pasteLines(text)) session.sendRaw(line, true)
+    session.focus()
+  }
+  jumpCommand(direction: -1 | 1) {
+    const session = this.active
+    if (!session) return
+    const block = session.jumpCommand(direction)
+    if (!block) this.notify(uiText('当前会话还没有可跳转的命令块'), 'info')
+    else session.focus()
+  }
+  copyCurrentCommand() {
+    const session = this.active
+    const block = session?.currentBlock()
+    const command = session && block ? session.blocks.command(block, this.aiStatus.token) : ''
+    if (!command) { this.notify(uiText('没有可复制的命令'), 'info'); return }
+    return this.copy(command)
+  }
+  copyCurrentOutput() {
+    const session = this.active
+    const block = session?.currentBlock()
+    const output = session && block ? session.blocks.outputText(block, this.aiStatus.token) : undefined
+    if (output === undefined) { this.notify(uiText('输出已滚出缓冲区或超过 65,536 字符。'), 'info'); return }
+    if (!output) { this.notify(uiText('无输出。'), 'info'); return }
+    return this.copy(output)
+  }
+  focusPane(dir: PaneDir) {
+    if (!this.split || !this.activeId) return
+    const next = neighbor(this.paneLayout.boxes, this.activeId, dir)
+    const session = next && this.sessions.find(s => s.id === next)
+    if (session) this.activate(session)
   }
   async openText(session: Session, path: string, location?:{line:number;column:number}) {
     const original = await session.read(path)
@@ -1134,10 +1211,14 @@ export class Workspace {
       try {
         if (file.size > 16 * MiB) throw new Error(uiText('示例环境单个文件不能超过 16 MB'))
         const data = new Uint8Array(await file.arrayBuffer())
-        if (item.state === 'cancelled') continue
+        await this.pumpDemo(item.id)
+        if (this.transfers.find(t => t.id === item.id)?.state === 'cancelled') continue
         session.demo.upload(path, data)
-        this.onTransfer({...item, bytes: file.size, state: 'complete'})
-      } catch (err) { this.onTransfer({...item, state: 'failed', error: errorMessage(err)}) }
+        this.onTransfer({...item, bytes: file.size, state: 'complete', paused: false})
+      } catch (err) {
+        this.demoRetries.set(item.id, async () => { await this.upload(session, files) })
+        this.onTransfer({...item, state: 'failed', error: errorMessage(err), retryable: true})
+      }
     }
   }
   async download(session: Session, path: string) {
@@ -1161,15 +1242,39 @@ export class Workspace {
       bytes=zipSync(files,{level:0})
       name+='.zip'
     }else bytes=fs.bytes(path)
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([bytes.slice()]))
-    a.download = name
-    a.click()
-    window.setTimeout(() => URL.revokeObjectURL(a.href), 15000)
-    this.onTransfer({
-      id: id(), path, name, sessionId: session.id, host: session.host.name, bytes: bytes.length,
-      total: bytes.length, state: 'complete', direction: 'down', started: Date.now(),
-    })
+    const task: Transfer = {
+      id: id(), path, name, sessionId: session.id, host: session.host.name, bytes: 0,
+      total: bytes.length, state: 'running', direction: 'down', started: Date.now(),
+    }
+    this.onTransfer(task)
+    try {
+      await this.pumpDemo(task.id)
+      if (this.transfers.find(t => t.id === task.id)?.state === 'cancelled') return
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(new Blob([bytes.slice()]))
+      a.download = name
+      a.click()
+      window.setTimeout(() => URL.revokeObjectURL(a.href), 15000)
+      this.onTransfer({...task, bytes: bytes.length, state: 'complete', paused: false})
+    } catch (err) {
+      this.demoRetries.set(task.id, async () => { await this.download(session, path) })
+      this.onTransfer({...task, state: 'failed', error: errorMessage(err), retryable: true})
+    }
+  }
+  private async pumpDemo(id: string) {
+    const started = Date.now()
+    for (;;) {
+      const task = this.transfers.find(t => t.id === id)
+      if (!task || task.state !== 'running') return
+      const total = Math.max(1, task.total)
+      if (task.bytes >= total) return
+      if (task.paused) await new Promise<void>(resolve => this.demoWait.set(id, resolve))
+      const current = this.transfers.find(t => t.id === id)
+      if (!current || current.state !== 'running') return
+      const next = Math.min(total, current.bytes + Math.max(1, Math.ceil(total / 10)))
+      this.onTransfer({...current, bytes: next, speed: Math.round(next * 1000 / Math.max(1, Date.now() - started))})
+      await new Promise(resolve => setTimeout(resolve, 40))
+    }
   }
   async relay(source: Session, path: string, dest: Session, output: string) {
     if (source === dest || !!source.demo !== !!dest.demo || source.state !== 'connected' || dest.state !== 'connected') {
@@ -1186,8 +1291,52 @@ export class Workspace {
     catch (e) { this.onTransfer({...task,bytes:0,state:'failed',error:errorMessage(e)}) }
   }
   cancel(t: Transfer) {
-    if (this.sessions.find(s => s.id === t.sessionId)?.demo) { t.state = 'cancelled'; this.update() }
+    if (this.sessions.find(s => s.id === t.sessionId)?.demo) {
+      const current = this.transfers.find(item => item.id === t.id) ?? t
+      current.state = 'cancelled'
+      current.retryable = true
+      this.demoRetries.set(t.id, () => this.retryDemo(current))
+      this.demoWait.get(t.id)?.()
+      this.update()
+    }
     else window.astra?.cancelTransfer(t.id)
+  }
+  pauseTransfer(t: Transfer, paused: boolean) {
+    if (this.sessions.find(s => s.id === t.sessionId)?.demo) {
+      const current = this.transfers.find(item => item.id === t.id) ?? t
+      current.paused = paused
+      this.update()
+      if (!paused) this.demoWait.get(t.id)?.()
+      return
+    }
+    window.astra?.pauseTransfer(t.id, paused)
+  }
+  pauseAllTransfers(paused: boolean) {
+    const running = this.transfers.filter(t => t.state === 'running')
+    if (running.every(t => this.sessions.find(s => s.id === t.sessionId)?.demo)) {
+      for (const t of running) this.pauseTransfer(t, paused)
+      return
+    }
+    window.astra?.pauseAllTransfers?.(paused)
+  }
+  cancelAllTransfers() {
+    for (const t of this.transfers.filter(item => item.state === 'running')) this.cancel(t)
+    window.astra?.cancelAllTransfers?.()
+  }
+  async retryTransfer(t: Transfer) {
+    if (t.state !== 'failed' && t.state !== 'cancelled') return
+    const demo = this.demoRetries.get(t.id)
+    if (demo) { this.demoRetries.delete(t.id); await demo(); return }
+    if (!window.astra?.retryTransfer) { this.notify(uiText('该传输无法重试'), 'error'); return }
+    await window.astra.retryTransfer(t.id)
+  }
+  private demoRetries = new Map<string, () => Promise<void>>()
+  private demoWait = new Map<string, () => void>()
+  private async retryDemo(t: Transfer) {
+    const session = this.sessions.find(s => s.id === t.sessionId)
+    if (!session?.demo) throw new Error(uiText('会话已结束'))
+    if (t.direction === 'down') await this.download(session, t.path)
+    else this.notify(uiText('请重新选择要上传的文件'), 'info')
   }
   tunnelsOf(host: Host): TunnelRule[] { return host.tunnels ?? [] }
   batchSelected = new Set<string>()
