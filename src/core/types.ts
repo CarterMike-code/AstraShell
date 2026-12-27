@@ -291,6 +291,7 @@ export interface DesktopAPI {
   retryNow?(sessionId:string):void
   readClipboardText():Promise<string>
   openHttp(url:string):Promise<void>
+  checkUpdate?():Promise<{version:string;url:string}|null>
   chooseKey(): Promise<{ id: string; name: string } | null>
   releaseKey(id: string): void
   stageLogin?(ticket:string,host:Host,credentials:Credentials):void

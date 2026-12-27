@@ -527,7 +527,7 @@ export class AgentApiServer {
           let action:FileAction
           if(tool==='write_file') action={op:'write',path:remote,text:String(args.text),revision:args.revision as string|undefined}
           else if(args.op==='rename') {assertPath(String(args.target),true);action={op:'rename',path:remote,target:String(args.target)}}
-          else if(args.op==='remove')action={op:'remove',path:remote,directory:args.directory===true}
+          else if(args.op==='remove')action={op:'remove',path:remote,directory:args.directory===true,recursive:args.directory===true}
           else if(args.op==='chmod')action={op:'chmod',path:remote,mode:Number(args.mode)}
           else action={op:'mkdir',path:remote}
           const detail=action.op==='rename'?' → '+action.target:action.op==='chmod'?' '+action.mode.toString(8):action.op==='write'?' · '+Buffer.byteLength(action.text)+' B':''

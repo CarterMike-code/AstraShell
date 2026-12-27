@@ -290,6 +290,9 @@ const ZH = {
   'statusbar.log': '日志',
   'statusbar.recording': '录制中',
   'statusbar.diskLog': '写盘中',
+  'update.available': '发现新版本 {version}',
+  'update.open': '查看发布页',
+  'update.dismiss': '忽略此版本',
 } as const
 
 export type MessageKey = keyof typeof ZH
@@ -574,6 +577,9 @@ const EN: Record<MessageKey, string> = {
   'statusbar.log': 'Log',
   'statusbar.recording': 'Recording',
   'statusbar.diskLog': 'Logging',
+  'update.available': 'Version {version} is available',
+  'update.open': 'View release',
+  'update.dismiss': 'Dismiss this version',
 }
 
 const DICTS: Record<Locale, Record<MessageKey, string>> = {

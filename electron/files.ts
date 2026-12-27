@@ -89,7 +89,7 @@ export class RemoteFiles {
     let links = 0
     for (const {filename: name, attrs, longname} of list) {
       if (!validName(name)) continue
-      const type = attrs.isDirectory() ? 'dir' : attrs.isFile() ? 'file' : attrs.isSymbolicLink() ? 'link' : 'other'
+      const type = attrs.isSymbolicLink() ? 'link' : attrs.isDirectory() ? 'dir' : attrs.isFile() ? 'file' : 'other'
       const entry: RemoteEntry = {
         name, type, mode: attrs.mode, size: attrs.size, mtime: attrs.mtime * 1000, owner: listingOwner(longname, attrs.uid),
       }
@@ -287,8 +287,20 @@ export class RemoteFiles {
       case 'remove':
         if (action.revision !== undefined && (action.directory || !action.revision || (await this.read(path)).revision !== action.revision))
           throw new Error('文件已变化，已取消撤销')
-        if (action.recursive === true && action.directory === true) return this.removeTree(path)
-        return action.directory ? sftpCall(done => this.sftp.rmdir(path, done)) : this.unlink(path)
+        if (action.directory) {
+          const info = await this.stat(path)
+          if (info.isSymbolicLink()) return this.unlink(path)
+          if (!info.isDirectory()) throw new Error('目标不是目录')
+          if (action.recursive === true) return this.removeTree(path)
+          try { return await sftpCall(done => this.sftp.rmdir(path, done)) }
+          catch (err) {
+            const children = await sftpCall<FileEntryWithStats[]>(done => this.sftp.readdir(path, done)).catch(() => [])
+            if (children.some(item => item.filename !== '.' && item.filename !== '..'))
+              throw new Error('目录非空，请确认后递归删除全部内容')
+            throw err
+          }
+        }
+        return this.unlink(path)
       case 'chmod': {
         if (!Number.isInteger(action.mode) || action.mode < 0 || action.mode > 0o7777) throw new Error('权限值无效')
         return sftpCall(done => this.sftp.chmod(path, action.mode, done))

@@ -6,6 +6,9 @@
   "description": "A local-first SSH terminal and SFTP workspace",
   "author": "AstraShell",
   "private": true,
+  "engines": {
+    "node": ">=24.0.0"
+  },
   "main": "desktop/main.cjs",
   "type": "module",
   "scripts": {

@@ -13,6 +13,31 @@ import { Definitions, Menu, Toast, Tooltips, type UI } from './components/common
 import { Splash, markSplashSeen, shouldShowSplash } from './components/Splash'
 import { isMac } from './core/workspace'
 import { clamp } from './core/shared'
+import { t } from './core/i18n'
+import { shouldShowNotice, type ReleaseNotice } from './core/update-check'
+
+const UPDATE_DISMISS_KEY = 'astrashell.v1.updateDismissed'
+
+function UpdateNotice({locale}:{locale: 'zh-CN' | 'en-US'}) {
+  const [notice, setNotice] = useState<ReleaseNotice>()
+  useEffect(() => {
+    let cancelled = false
+    const dismissed = localStorage.getItem(UPDATE_DISMISS_KEY)
+    void window.astra?.checkUpdate?.().then(result => {
+      if (!cancelled && shouldShowNotice(result ?? undefined, dismissed)) setNotice(result!)
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [])
+  if (!notice) return null
+  return <div className="update-notice" role="status">
+    <span>{t(locale, 'update.available', { version: notice.version })}</span>
+    <button type="button" className="link" onClick={() => void window.astra?.openHttp(notice.url)}>{t(locale, 'update.open')}</button>
+    <button type="button" className="link" onClick={() => {
+      localStorage.setItem(UPDATE_DISMISS_KEY, notice.version)
+      setNotice(undefined)
+    }}>{t(locale, 'update.dismiss')}</button>
+  </div>
+}
 
 export function App({ws}:UI) {
   useSyncExternalStore(ws.subscribe,ws.snapshot)
@@ -156,6 +181,7 @@ export function App({ws}:UI) {
       </div>
       <main className="work-area">
         <TopBar ws={ws}/>
+        <UpdateNotice locale={ws.prefs.locale === 'en-US' ? 'en-US' : 'zh-CN'}/>
         <div className="panels">
           <div className="main-stack">
             <TerminalStage ws={ws} dark={dark}/>
