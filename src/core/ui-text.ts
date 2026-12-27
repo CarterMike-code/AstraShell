@@ -2386,6 +2386,10 @@ const english = {
   '控制台宿主签名验证失败，已停止启动': 'Console host signature verification failed. Launch stopped.',
   '本地终端已退出（代码 ': 'Local terminal exited (code ',
   '请手动配置跳板机': 'Configure the jump host manually.',
+  '已拒绝越界 Include：': 'Rejected Include outside allowed folders: ',
+  '已跳过循环 Include：': 'Skipped cyclic Include: ',
+  '无法读取 Include：': 'Unable to read Include: ',
+  '无法解析跳板机 ': 'Unable to parse jump host ',
   '无法识别代理，请手动设置': 'Unrecognized proxy. Configure it manually.',
   'SSH 配置文件过大或不可读': 'SSH config too large or unreadable',
   '请手动选择私钥': 'Select the private key manually.',
@@ -2544,6 +2548,26 @@ const english = {
   '便携数据目录不支持重定向': 'Portable data directory cannot be redirected.',
   'API 请求失败 ({0})：{1}': 'API request failed ({0}): {1}',
   '[附件 {0}]\n{1}': '[Attachment {0}]\n{1}',
+  '立即重试': 'Retry now',
+  '失败位置：': 'Failed hop: ',
+  '重新扫描并对比': 'Rescan and compare',
+  '支持 Include、Host * 默认值和 ProxyJump 跳板链。只导入连接信息，不导入密码或执行配置命令。': 'Supports Include, Host * defaults and ProxyJump chains. Only connection details are imported. Passwords are never imported and config commands are never executed.',
+  '同时导入 ~/.ssh/known_hosts 中的主机指纹': 'Also import host fingerprints from ~/.ssh/known_hosts',
+  '配置有变化': 'Changed',
+  '已是最新': 'Up to date',
+  '跳板 ': 'Jump ',
+  '未识别：': 'Unrecognized: ',
+  ' 条主机指纹': ' host fingerprints',
+  ' 条冲突记录': ' conflicting records',
+  '已恢复 ': 'Restored auto-upload for ',
+  ' 个文件的自动回传': ' files',
+  '失败发生在跳板机这一跳，请先确认跳板机地址、端口和登录凭据': 'This hop failed at the jump host. Check the jump host address, port and credentials first.',
+  '若跳板机可达，再检查它能否转发到下一跳或目标主机': 'If the jump host is reachable, check that it can forward to the next hop or target.',
+  '已暂停文本监听': 'Paused text watching',
+  '连接已恢复，继续录制': 'Connection restored; recording continues',
+  '无法读取 known_hosts': 'Unable to read known_hosts',
+  'Include 文件数量超过上限': 'Too many Include files',
+  'Include 嵌套超过上限': 'Include nesting is too deep',
 } as const
 
 // Each renderer owns one workspace. Read the locale when rendering, not at module load.
@@ -2570,7 +2594,15 @@ export function uiNotice(message: string): string {
   if (exact !== message) return exact
   const timeout = /^命令执行超时（(\d+) 秒）$/.exec(message)
   if (timeout) return 'Command timed out after ' + timeout[1] + ' seconds.'
-  for (const prefix of ['主机指纹发生变化，连接已阻止。请联系管理员核对后，在设置中移除旧记录。新指纹 ', '端口已被占用：', '没有权限监听该端口：', '无法监听 ', '连接中断或回滚失败，原文件备份位于 ', '未确认写入结果，请核对备份 ', '未能自动恢复，请核对原文件备份 ', '新文件已写入，请手动清理原文件备份 ', '解压中断，未覆盖目标。请核查远程临时目录 ']) {
+  const ipc = /^\[([A-Z0-9_]+)\]\s*([\s\S]*)$/.exec(message)
+  if (ipc) return uiNotice(ipc[2] || message)
+  const jump = /^跳板机 (.+?)：([\s\S]+)$/.exec(message)
+  if (jump) return 'Jump host ' + jump[1] + ': ' + uiNotice(jump[2])
+  if (message.startsWith('已恢复 ') && message.endsWith(' 个文件的自动回传')) {
+    const count = message.slice('已恢复 '.length, -' 个文件的自动回传'.length)
+    return 'Restored auto-upload for ' + count + ' files'
+  }
+  for (const prefix of ['主机指纹发生变化，连接已阻止。请联系管理员核对后，在设置中移除旧记录。新指纹 ', '端口已被占用：', '没有权限监听该端口：', '无法监听 ', '连接中断或回滚失败，原文件备份位于 ', '未确认写入结果，请核对备份 ', '未能自动恢复，请核对原文件备份 ', '新文件已写入，请手动清理原文件备份 ', '解压中断，未覆盖目标。请核查远程临时目录 ', '已拒绝越界 Include：', '已跳过循环 Include：', '无法读取 Include：', '无法解析跳板机 ']) {
     if (message.startsWith(prefix)) return uiLabel(prefix) + message.slice(prefix.length)
   }
   const proxy = /^(SOCKS5|HTTP CONNECT) 代理 (\S+) (.+)$/.exec(message)

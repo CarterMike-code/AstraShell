@@ -62,6 +62,7 @@ export function validHost(h: Host): boolean {
     && ['password', 'key','agent'].includes(h.auth) && Object.hasOwn(systemNames, h.os)
     && (h.proxy === undefined || validSshProxy(h.proxy))
     && (h.jumpHostId === undefined || (typeof h.jumpHostId === 'string' && h.jumpHostId.length > 0 && h.jumpHostId.length <= 100 && !/[\x00-\x1f\x7f]/.test(h.jumpHostId)))
+    && (h.sshAlias === undefined || (typeof h.sshAlias === 'string' && h.sshAlias.trim() === h.sshAlias && h.sshAlias.length > 0 && h.sshAlias.length <= 100 && !/[\x00-\x1f\x7f]/.test(h.sshAlias)))
     && (h.tags===undefined||Array.isArray(h.tags)&&h.tags.length<=16&&h.tags.every(t=>typeof t==='string'&&/^[^\x00-\x1f,]{1,24}$/.test(t)))
     && (h.terminalPalette===undefined||typeof h.terminalPalette==='string'&&/^[a-zA-Z0-9_-]{0,80}$/.test(h.terminalPalette))
     && (h.encoding===undefined||['utf-8','gb18030','gbk','shift-jis','windows-1252'].includes(h.encoding))
@@ -89,7 +90,8 @@ export function safeHost(h: Host): Host {
     ...(h.production===true?{production:true}:{}), ...(h.compression===true?{compression:true}:{}),
     ...(h.tags?.length?{tags:[...h.tags]}:{}), ...(h.timeout?{timeout:h.timeout}:{}),
     ...(h.keepalive!==undefined?{keepalive:h.keepalive}:{}), ...(h.keepaliveCount?{keepaliveCount:h.keepaliveCount}:{}),
-    ...(jumpHostId ? { jumpHostId } : {}), ...(tunnels ? { tunnels } : {})}
+    ...(jumpHostId ? { jumpHostId } : {}), ...(tunnels ? { tunnels } : {}),
+    ...(h.sshAlias ? { sshAlias: h.sshAlias } : {})}
 }
 /** Returns the jump hosts in connection order (outermost first). The target itself is not included. */
 export function resolveJumpChain(host: Host, hosts: Host[], maxJumps = 3): Host[] {

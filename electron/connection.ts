@@ -3,6 +3,7 @@ import type { ClientChannel, ConnectConfig, VerifyCallback } from 'ssh2'
 import type { Duplex } from 'node:stream'
 import type { Challenge, DesktopEvent, Dimensions, Host, Metrics, KnownHost } from '../src/core/types'
 import { clamp, errorMessage, target } from '../src/core/shared'
+import { formatIpcError, parseIpcError, type IpcErrorCode } from '../src/core/ipc-errors'
 import { connectThroughProxy, resolveSshRoute, type ProxyAuth } from './ssh-proxy'
 import { describeKey } from './known-hosts'
 import { LINUX_SAMPLE, parseSample, type Counters } from './metrics'
@@ -39,6 +40,8 @@ export function isTransientFailure(err: unknown): boolean {
   if (level === 'client-authentication') return false
   if (typeof code === 'string' && TRANSIENT_CODES.has(code)) return true
   const msg = errorMessage(err)
+  const parsed = parseIpcError(msg)
+  if (parsed.code && ['SSH_AUTH', 'SSH_FINGERPRINT', 'SSH_JUMP_AUTH', 'SSH_JUMP_FINGERPRINT', 'HOST_INVALID', 'SSH_CANCELLED'].includes(parsed.code)) return false
   if (/身份验证失败|主机指纹|主机公钥|配置无效|不存在|不支持|找不到/.test(msg)) return false
   return /keepalive|timed out|timeout|超时|reset|ECONN|EPIPE|socket|banner|closed|断开|已取消|连接已结束|握手/i.test(msg)
 }
@@ -69,6 +72,32 @@ function hopLabel(hop: Host, index: number, total: number) {
   return total > 1 && index < total - 1 ? '跳板机 ' + hop.name + '：' : ''
 }
 
+function hopCode(err: unknown, jump: boolean): IpcErrorCode {
+  const { code, level } = (err || {}) as { code?: string | number; level?: string }
+  const parsed = parseIpcError(errorMessage(err))
+  if (parsed.code) return parsed.code
+  if (level === 'client-authentication' || /身份验证失败|authentication failed/i.test(errorMessage(err))) return jump ? 'SSH_JUMP_AUTH' : 'SSH_AUTH'
+  if (/指纹|主机公钥|host key/i.test(errorMessage(err))) return jump ? 'SSH_JUMP_FINGERPRINT' : 'SSH_FINGERPRINT'
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return 'SSH_DNS'
+  if (code === 'ECONNREFUSED') return jump ? 'SSH_JUMP_UNREACHABLE' : 'SSH_REFUSED'
+  if (code === 'ETIMEDOUT' || code === 'EHOSTUNREACH' || code === 'ENETUNREACH' || level === 'client-timeout') return jump ? 'SSH_JUMP_UNREACHABLE' : 'SSH_TIMEOUT'
+  if (/代理|proxy/i.test(errorMessage(err))) return 'SSH_PROXY'
+  if (/转发/.test(errorMessage(err))) return 'SSH_JUMP_FORWARD'
+  return jump ? 'SSH_JUMP_UNREACHABLE' : 'SSH_TIMEOUT'
+}
+
+function wrapHopError(hop: Host, index: number, total: number, err: unknown) {
+  const jump = total > 1 && index < total - 1
+  const message = hopLabel(hop, index, total) + (parseIpcError(explain(err)).message || explain(err))
+  const wrapped = new Error(formatIpcError(hopCode(err, jump), message)) as Error & { hop?: string; code?: IpcErrorCode }
+  wrapped.hop = hop.name
+  wrapped.code = hopCode(err, jump)
+  if ((err as { [FATAL]?: boolean })?.[FATAL] || hopCode(err, jump) === 'SSH_AUTH' || hopCode(err, jump) === 'SSH_JUMP_AUTH' || hopCode(err, jump) === 'SSH_FINGERPRINT' || hopCode(err, jump) === 'SSH_JUMP_FINGERPRINT') {
+    ;(wrapped as Error & { [FATAL]?: boolean })[FATAL] = true
+  }
+  return wrapped
+}
+
 export class RemoteConnection {
   private client = new Client()
   private jumpClients: Client[] = []
@@ -90,6 +119,8 @@ export class RemoteConnection {
   private reconnecting = false
   private reconnectAttempt = 0
   private reconnectTimer?: NodeJS.Timeout
+  private lastFailure = ''
+  private lastHop?: string
   private tcpHandler?: (info: { destIP: string; destPort: number }, accept: () => ClientChannel, reject: () => void) => void
   private onInterrupted?: () => void
   private onReconnected?: () => void
@@ -127,7 +158,8 @@ export class RemoteConnection {
         this.cleanup()
         this.onClosed?.()
         if (!this.established) reject(new Error(reason || '连接已结束'))
-        this.emit({kind: 'closed', sessionId: this.id, reason: reason || '远程会话已结束'})
+        const parsed = parseIpcError(reason || '远程会话已结束')
+        this.emit({kind: 'closed', sessionId: this.id, reason: parsed.message || reason || '远程会话已结束', code: parsed.code, hop: this.lastHop})
         for (const client of [...this.jumpClients, this.client]) {
           try { client.end() } catch {}
           setTimeout(() => { try { client.destroy() } catch {} }, 1500).unref()
@@ -136,7 +168,7 @@ export class RemoteConnection {
       }
       void this.attempt(false).then(resolve, err => {
         if (this.closed) return
-        this.finish?.(this.endReason || explain(err))
+        this.finish?.(this.endReason || errorMessage(err) || explain(err))
       })
     })
   }
@@ -167,12 +199,12 @@ export class RemoteConnection {
         if (verifyError) return reject(fatalError(verifyError))
         const { level } = e as { level?: string }
         const error = level === 'client-authentication' ? fatalError('身份验证失败，请核对用户名和登录凭据') : e
-        reject(new Error(hopLabel(hop.host, index, total) + explain(error)))
+        reject(wrapHopError(hop.host, index, total, error))
       })
       client.once('close', () => {
         if (ready) return
         cleanup()
-        reject(verifyError ? fatalError(verifyError) : new Error(hopLabel(hop.host, index, total) + '连接在就绪前关闭'))
+        reject(verifyError ? wrapHopError(hop.host, index, total, fatalError(verifyError)) : wrapHopError(hop.host, index, total, new Error('连接在就绪前关闭')))
       })
       client.once('ready', () => {
         ready = true
@@ -203,6 +235,7 @@ export class RemoteConnection {
           hostVerifier: (key: Buffer, accept: VerifyCallback) => {
             verify(hop.host, key, prompts.signal).then(() => accept(!this.closed && !signal.aborted), err => {
               verifyError = errorMessage(err)
+              this.lastHop = hop.host.name
               accept(false)
             })
           },
@@ -243,6 +276,8 @@ export class RemoteConnection {
         try {
           client = await this.connectHop(hop, entrySock, signal, i, hops.length)
         } catch (e) {
+          this.lastHop = hop.host.name
+          this.lastFailure = errorMessage(e)
           if (entrySock && i === hops.length - 1 && !sock) entrySock.destroy()
           throw e
         }
@@ -252,7 +287,7 @@ export class RemoteConnection {
           try {
             sock = await new Promise<ClientChannel>((resolve, reject) =>
               client.forwardOut('127.0.0.1', 0, next.address, next.port, (err, stream) =>
-                err ? reject(fatalError('跳板机转发到 ' + next.address + ':' + next.port + ' 失败：' + errorMessage(err))) : resolve(stream)))
+                err ? reject(wrapHopError(hop.host, i, hops.length, fatalError('跳板机转发到 ' + next.address + ':' + next.port + ' 失败：' + errorMessage(err)))) : resolve(stream)))
           } catch (e) { throw e }
         } else {
           sock = undefined
@@ -337,23 +372,47 @@ export class RemoteConnection {
     this.sample = undefined
     for (const c of [...this.jumpClients, this.client]) { try { c.end() } catch {} }
     this.jumpClients = []
-    this.emit({ kind: 'reconnecting', sessionId: this.id, attempt: this.reconnectAttempt, delayMs: delaySec * 1000 })
-    this.reconnectTimer = setTimeout(() => {
+    this.lastFailure = reason
+    this.emit({ kind: 'reconnecting', sessionId: this.id, attempt: this.reconnectAttempt, delayMs: delaySec * 1000, reason, hop: this.lastHop })
+    this.reconnectTimer = setTimeout(() => this.runReconnect(reason), delaySec * 1000)
+  }
+  retryNow() {
+    if (this.closed || !this.reconnecting) return false
+    clearTimeout(this.reconnectTimer)
+    this.reconnectTimer = undefined
+    this.runReconnect(this.lastFailure || '连接中断')
+    return true
+  }
+  async probeLiveness() {
+    if (this.closed || this.manual || this.reconnecting || !this.established || !this.shell) return this.connected
+    const sock = (this.client as Client & { _sock?: { destroyed?: boolean; writable?: boolean; readyState?: string } })._sock
+    if (sock && (sock.destroyed || sock.writable === false || (sock.readyState && sock.readyState !== 'open'))) {
+      this.onConnectionLost(this.client, new Error('SSH 连接意外断开'))
+      return false
+    }
+    try {
+      await this.exec('exit 0', 4000)
+      return true
+    } catch {
+      if (!this.closed && !this.reconnecting) this.onConnectionLost(this.client, new Error('SSH 连接意外断开'))
+      return false
+    }
+  }
+  private runReconnect(reason: string) {
+    if (this.closed) return
+    this.proxyAbort = new AbortController()
+    void this.attempt(true).then(() => {
+      this.reconnecting = false
+      this.reconnectAttempt = 0
+    }, err => {
+      this.reconnecting = false
       if (this.closed) return
-      this.proxyAbort = new AbortController()
-      void this.attempt(true).then(() => {
-        this.reconnecting = false
-        this.reconnectAttempt = 0
-      }, err => {
-        this.reconnecting = false
-        if (this.closed) return
-        if (isTransientFailure(err) && this.reconnectAttempt < RECONNECT_LIMIT) {
-          this.scheduleReconnect(explain(err))
-        } else {
-          this.finish?.(this.endReason || explain(err) || reason)
-        }
-      })
-    }, delaySec * 1000)
+      if (isTransientFailure(err) && this.reconnectAttempt < RECONNECT_LIMIT) {
+        this.scheduleReconnect(errorMessage(err) || explain(err))
+      } else {
+        this.finish?.(this.endReason || errorMessage(err) || explain(err) || reason)
+      }
+    })
   }
   write(data: string) {
     if (!this.closed && typeof data === 'string' && data.length <= 2 ** 21) this.shell?.write(data)

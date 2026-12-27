@@ -251,6 +251,8 @@ export class TunnelManager {
       if (this.pending.get(sessionId) !== pending || !this.getConnection(sessionId)?.connected) return
       pending.delete(rule.id)
       await this.start(sessionId,rule).catch(() => {})
+      const status = this.status(sessionId).find(item => item.ruleId === rule.id)
+      if (status && status.state !== 'running') this.publish(sessionId)
     }
     if (this.pending.get(sessionId) === pending) this.pending.delete(sessionId)
   }

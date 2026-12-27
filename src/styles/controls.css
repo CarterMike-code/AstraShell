@@ -67,11 +67,13 @@ body :is(.quick-connect,.dialog) button.primary:disabled{ background:var(--over)
 .challenge-dialog .form-body { overflow-wrap:anywhere; }
 .challenge-dialog code { font:12px/1.6 var(--mono); user-select:text; overflow-wrap:anywhere; background:var(--fill); padding:8px; }
 .challenge-dialog .danger-text { color:var(--danger); }
-.import-dialog.dialog { width:min(600px,100%); }
+.import-dialog.dialog { width:min(720px,100%); }
 .import-dialog .button-group { flex-wrap:wrap; }
-.import-list label { gap:8px; padding:8px 4px; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+.import-list label { gap:8px; padding:8px 4px; border-top:1px solid var(--line); overflow-wrap:anywhere; align-items:flex-start; }
 .import-list label:hover { background:var(--over); }
-.import-list small { margin-left:auto; color:var(--muted); }
+.import-list small { margin-left:auto; color:var(--muted); display:flex; flex-direction:column; gap:2px; text-align:right; }
+.import-list label.muted { opacity:.72; }
+.import-known { display:flex; align-items:center; gap:8px; font-size:12px; }
 .follow-dir { display:inline-flex; align-items:center; gap:6px; margin:0 4px; color:var(--muted); font-size:12px; flex:none; }
 .follow-dir span{white-space:nowrap}
 .file-pane { container-type:inline-size; }
