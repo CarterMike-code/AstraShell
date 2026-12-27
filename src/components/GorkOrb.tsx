@@ -600,8 +600,8 @@ export function GorkOrb({ mood, reducedMotion = false, locale, statusText, onPok
         ref={btnRef}
         type="button"
         className="gork-orb-btn"
-        aria-label={uiText('Astra AI 助手头像，点击切换表情与建议，拖动可 360° 旋转')}
-        title={uiText('正视 & 360° 球面跟踪 · 点击切换表情与建议 · 按住拖动可任意 360° 旋转')}
+        aria-label={uiText('ai.astraAiAvatarClickToChangeExpression')}
+        title={uiText('ai.followsYourPointerClickToChangeExpression')}
         onPointerDown={handlePointerDown}
         onClick={handleClick}
       >

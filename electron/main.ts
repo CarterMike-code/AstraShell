@@ -17,6 +17,7 @@ import { agentAvailable, agentPath, browserUrl, generateSshKeyPair, readPublicKe
 import { parseKnownHosts, readKnownHostsFile } from './known-hosts-import'
 import { applySessionContinuity } from './session-continuity'
 import { IpcError } from '../src/core/ipc-errors'
+import { validateIpcArgs } from './ipc-validate'
 import { LocalShellManager } from './local-shell'
 import { McpClients } from './mcp-clients'
 import { transferBatch } from './transfer-pool'
@@ -158,6 +159,8 @@ function handle<A extends unknown[]>(name: string, fn: (...args: A) => unknown) 
   ipcMain.handle(name, async (event, ...args) => {
     if (!allowed(event)) throw new Error('请求来源不受信任')
     if(lock.locked&&name!=='lock:status'&&name!=='lock:unlock')throw Error('界面已锁定')
+    const checked = validateIpcArgs(name, args)
+    if (!checked.ok) throw checked.error
     try { return await fn(...args as A) }
     catch (e) {
       if (e instanceof IpcError) throw e
@@ -168,7 +171,12 @@ function handle<A extends unknown[]>(name: string, fn: (...args: A) => unknown) 
   })
 }
 function listen<A extends unknown[]>(name: string, fn: (...args: A) => void) {
-  ipcMain.on(name, (event, ...args) => { if (allowed(event)&&(!lock.locked||['ssh:ack','local:ack','window:control'].includes(name))) fn(...args as A) })
+  ipcMain.on(name, (event, ...args) => {
+    if (!allowed(event) || (lock.locked && !['ssh:ack','local:ack','window:control'].includes(name))) return
+    const checked = validateIpcArgs(name, args)
+    if (!checked.ok) return
+    fn(...args as A)
+  })
 }
 
 function foreground() {

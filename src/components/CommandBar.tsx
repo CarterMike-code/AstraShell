@@ -113,9 +113,9 @@ export function CommandBar({ ws, s }: UI & { s: Session }) {
     for (const id of ws.batchSelected) {
       const target = ws.sessions.find(item => item.id === id)
       if (!target) continue
-      if (target.state !== 'connected') { results.push({ id, name: target.host.name, state: uiText('未连接') }); continue }
-      try { target.sendRaw(text, true); results.push({ id, name: target.host.name, sent: true, state: uiText('已发送（不代表远端执行成功）') }) }
-      catch (e) { results.push({ id, name: target.host.name, state: uiText('发送失败：') + (e instanceof Error ? e.message : String(e)) }) }
+      if (target.state !== 'connected') { results.push({ id, name: target.host.name, state: uiText('chrome.disconnected') }); continue }
+      try { target.sendRaw(text, true); results.push({ id, name: target.host.name, sent: true, state: uiText('cmd.sentRemoteExecutionHasNotBeenVerified') }) }
+      catch (e) { results.push({ id, name: target.host.name, state: uiText('cmd.sendFailed') + (e instanceof Error ? e.message : String(e)) }) }
     }
     setStatuses(results)
     if (results.some(r => r.sent)) setHistory(rememberCommand(text,ws.aiStatus.token))
@@ -124,7 +124,7 @@ export function CommandBar({ ws, s }: UI & { s: Session }) {
   return <div className="command-bar">
     <div className="command-input-wrap">
       <Terminal size={15} aria-hidden="true" className="command-prompt"/>
-      <input ref={inputRef} className="command-input" aria-label={uiText('命令输入栏')} placeholder={t(ws.prefs.locale, 'cmd.placeholder')} title={uiText('按 Tab 补全命令，按住 Ctrl 或 Shift 点击标签可选择多个会话')} value={value}
+      <input ref={inputRef} className="command-input" aria-label={uiText('cmd.commandBar')} placeholder={t(ws.prefs.locale, 'cmd.placeholder')} title={uiText('cmd.pressTabToCompleteCtrlClickOr')} value={value}
         spellCheck={false} autoComplete="off"
         onChange={e => { setValue(e.target.value); setHistoryIndex(-1) }}
         onFocus={() => setOpen(true)}
@@ -142,12 +142,12 @@ export function CommandBar({ ws, s }: UI & { s: Session }) {
           if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (open && candidates.length && active >= 0 && value !== candidates[active]?.value && e.altKey) { applyCandidate(candidates[active]); return } send() }
           if (e.key === 'Escape') { setOpen(false); e.currentTarget.blur() }
         }}/>
-      {connected && selectedCount > 0 && <button type="button" className="secondary small-button batch-send" onClick={sendBatch}><Send size={13}/>{uiText('发送到已选')} {selectedCount} {uiText('个会话')}</button>}
-      {connected && selectedCount > 1 && <button type="button" className={'secondary small-button' + (ws.broadcastInput ? ' broadcast-on' : '')} aria-pressed={ws.broadcastInput} title={uiText('开启后，在终端直接敲击的每个按键都会实时同步到所有已选会话')} onClick={() => ws.toggleBroadcast()}><Radio size={13}/>{ws.broadcastInput ? uiText('广播中') : uiText('键盘广播')}</button>}
-      <button type="button" className="secondary small-button" aria-label={uiText('发送命令')} disabled={!connected || !value.trim()} onClick={send}>{t(ws.prefs.locale, 'cmd.send')}</button>
-      {selectedCount > 0 && <button type="button" className="link" aria-label={uiText('取消多选')} onClick={() => ws.clearBatchSelection()}><X size={13}/>{uiText('取消多选')}</button>}
+      {connected && selectedCount > 0 && <button type="button" className="secondary small-button batch-send" onClick={sendBatch}><Send size={13}/>{uiText('cmd.sendTo')} {selectedCount} {uiText('cmd.sessions')}</button>}
+      {connected && selectedCount > 1 && <button type="button" className={'secondary small-button' + (ws.broadcastInput ? ' broadcast-on' : '')} aria-pressed={ws.broadcastInput} title={uiText('cmd.broadcastEveryKeystrokeInTheTerminalTo')} onClick={() => ws.toggleBroadcast()}><Radio size={13}/>{ws.broadcastInput ? uiText('cmd.broadcasting') : uiText('cmd.broadcastKeystrokes')}</button>}
+      <button type="button" className="secondary small-button" aria-label={uiText('cmd.sendCommand')} disabled={!connected || !value.trim()} onClick={send}>{t(ws.prefs.locale, 'cmd.send')}</button>
+      {selectedCount > 0 && <button type="button" className="link" aria-label={uiText('cmd.clearSelection')} onClick={() => ws.clearBatchSelection()}><X size={13}/>{uiText('cmd.clearSelection')}</button>}
     </div>
-    {open && candidates.length > 0 && <div className="command-suggestions" role="listbox" aria-label={uiText('命令补全')}>
+    {open && candidates.length > 0 && <div className="command-suggestions" role="listbox" aria-label={uiText('cmd.commandCompletion')}>
       {candidates.map((c, i) => <button key={c.value + c.kind} type="button" role="option" aria-selected={i === active}
         className={(i === active ? 'active ' : '') + 'command-suggestion'} onMouseDown={e => { e.preventDefault(); applyCandidate(c) }}>
         <span className="cs-kind">{uiLabel(c.kind)}</span><span className="cs-value">{c.label}</span>

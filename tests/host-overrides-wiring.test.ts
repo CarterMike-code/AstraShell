@@ -33,9 +33,9 @@ test('R6: Zero dead-code islands — all R5/R6 engines are actively imported in 
   const checks: Array<[string, RegExp]> = [
     ['src/core/workspace.ts', /AiUsageTracker/],
     ['src/core/workspace.ts', /ExtensionRegistry/],
-    ['src/core/workspace.ts', /executeFleetRunbook/],
-    ['src/core/workspace.ts', /exportMemoriesJson/],
-    ['src/core/workspace.ts', /importMemoriesJson/],
+    ['src/core/workspace/ai.ts', /executeFleetRunbook/],
+    ['src/core/workspace/ai.ts', /exportMemoriesJson/],
+    ['src/core/workspace/ai.ts', /importMemoriesJson/],
     ['src/components/Settings.tsx', /mergeSyncDatasets/],
     ['src/components/Settings.tsx', /ExtensionsSettings/],
     ['src/components/ExtensionsSettings.tsx', /validateProtocolEndpoint/],

@@ -118,7 +118,7 @@ export function Editor({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'editor'}>}) {
 
   const reloadEncoding = async (next: TextEncoding) => {
     if (next === encoding || busy) return
-    if (dirty) { fail(uiText('请先保存或放弃修改后再切换文件编码')); return }
+    if (dirty) { fail(uiText('editor.saveOrDiscardChangesBeforeSwitchingFile')); return }
     saving(true); fail('')
     try {
       const fresh = await session.read(path, next)
@@ -133,7 +133,7 @@ export function Editor({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'editor'}>}) {
   }
 
   const payload = () => crlf ? text.replace(/\r?\n/g,'\r\n') : text
-  const finishSave = () => { ws.dismiss(); ws.notify(encoding === 'utf-8' ? uiText('文件已保存') : uiText('文件已按 UTF-8 保存')) }
+  const finishSave = () => { ws.dismiss(); ws.notify(encoding === 'utf-8' ? uiText('editor.fileSaved') : uiText('editor.fileSavedAsUtf8')) }
   const save = async (mode: 'normal' | 'overwrite' = 'normal') => {
     if ((!dirty && mode === 'normal') || busy) return
     saving(true); fail('')
@@ -173,7 +173,7 @@ export function Editor({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'editor'}>}) {
     finally { saving(false) }
   }
   const saveCopy = async () => {
-    if (!validName(saveAs) || busy) { fail(uiText('请输入有效的名称，不能包含斜杠或控制字符')); return }
+    if (!validName(saveAs) || busy) { fail(uiText('sftp.enterAValidNameWithoutSlashesOr')); return }
     saving(true)
     try {
       await session.change({op:'write', path: paths.join(paths.parent(path), saveAs), text: payload()})
@@ -207,7 +207,7 @@ export function Editor({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'editor'}>}) {
           ...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, indentWithTab,
         ]),
         EditorView.updateListener.of(update => { if (update.docChanged) setText(update.state.doc.toString()) }),
-        EditorView.contentAttributes.of({ 'aria-label': uiText('文件内容') }),
+        EditorView.contentAttributes.of({ 'aria-label': uiText('editor.fileContents') }),
         EditorView.lineWrapping,
       ],
     })
@@ -236,39 +236,39 @@ export function Editor({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'editor'}>}) {
     if (v) { openSearchPanel(v); const input = v.dom.querySelector<HTMLInputElement>('.cm-search input[name=search]'); input?.focus() }
   }
   const lineCount = useMemo(() => n, [n])
-  return <Frame ws={ws} title={uiText('编辑 ')+paths.basename(path)} hideTitle className="editor" close={close} busy={busy}>
+  return <Frame ws={ws} title={uiText('editor.edit')+paths.basename(path)} hideTitle className="editor" close={close} busy={busy}>
     <header className="dialog-header">
       <FileCode size={19}/><div><h2>{paths.basename(path)}{dirty?' •':''}</h2><small>{session.host.name} · {path}</small></div><span className="space"/>
-      <Tool icon={Search} label={uiText('查找与替换')} shortcut={mod+'F'} onClick={replaceAll}/>
-      <Tool icon={Copy} label={uiText('复制全文')} onClick={() => void ws.copy(text)}/>
-      <Tool icon={X} label={uiText('关闭编辑器')} onClick={close} disabled={busy}/>
+      <Tool icon={Search} label={uiText('editor.findAndReplace')} shortcut={mod+'F'} onClick={replaceAll}/>
+      <Tool icon={Copy} label={uiText('editor.copyAll')} onClick={() => void ws.copy(text)}/>
+      <Tool icon={X} label={uiText('editor.closeEditor')} onClick={close} disabled={busy}/>
     </header>
     <div className="edit-area">
-      <div ref={host} className="cm-host" aria-label={uiText('文件内容')}/>
+      <div ref={host} className="cm-host" aria-label={uiText('editor.fileContents')}/>
     </div>
     <FormError message={error}/>
-    {conflict && <div className="edit-conflict" role="alertdialog" aria-label={uiText('远程文件已变更')}>
-      <p>{uiText('保存前发现远程文件已被修改。请选择覆盖、另存为或重新加载，避免静默覆盖他人的更改。')}</p>
+    {conflict && <div className="edit-conflict" role="alertdialog" aria-label={uiText('error.remoteFileChanged')}>
+      <p>{uiText('error.theRemoteFileChangedBeforeSaveOverwrite')}</p>
       <pre className="paste-preview">{(() => { try { return compareText(conflict.remote, text).rows.slice(0, 12).map(row => row.kind === 'skip' ? '…' : row.kind === 'same' ? '  ' + row.left.text : (row.left ? '- ' + row.left.text : '') + (row.right ? '\n+ ' + row.right.text : '')).join('\n') } catch { return conflict.remote.slice(0, 1200) } })()}</pre>
       <div className="dialog-actions">
-        <button className="secondary" disabled={busy} onClick={() => void reloadRemote()}>{uiText('重新加载')}</button>
-        <input aria-label={uiText('另存为文件名')} value={saveAs} placeholder={paths.basename(path) + '.local'} onChange={e => setSaveAs(e.target.value)}/>
-        <button className="secondary" disabled={busy || !saveAs.trim()} onClick={() => void saveCopy()}>{uiText('另存为')}</button>
-        <button className="destructive" disabled={busy} onClick={() => void save('overwrite')}>{uiText('覆盖远程文件')}</button>
+        <button className="secondary" disabled={busy} onClick={() => void reloadRemote()}>{uiText('error.reload')}</button>
+        <input aria-label={uiText('error.saveAsFilename')} value={saveAs} placeholder={paths.basename(path) + '.local'} onChange={e => setSaveAs(e.target.value)}/>
+        <button className="secondary" disabled={busy || !saveAs.trim()} onClick={() => void saveCopy()}>{uiText('error.saveAs')}</button>
+        <button className="destructive" disabled={busy} onClick={() => void save('overwrite')}>{uiText('error.overwriteRemoteFile')}</button>
       </div>
     </div>}
     <footer className="dialog-actions">
       {warn ? <>
-        <span>{uiText('放弃未保存的更改？')}</span><span className="space"/>
-        <button className="secondary" onClick={() => confirm(false)}>{uiText('继续编辑')}</button>
-        <button className="destructive" onClick={() => ws.dismiss()}>{uiText('放弃更改')}</button>
+        <span>{uiText('editor.discardUnsavedChanges')}</span><span className="space"/>
+        <button className="secondary" onClick={() => confirm(false)}>{uiText('editor.keepEditing')}</button>
+        <button className="destructive" onClick={() => ws.dismiss()}>{uiText('editor.discardChanges')}</button>
       </> : <>
-        <small>{lineCount} {uiText('行 ·')} {encoding.toUpperCase()} · {crlf?'CRLF':'LF'} {uiText('· 支持语法高亮、折叠与 Ctrl+F/H 查找替换')}</small>
-        <select aria-label={uiText('文件编码')} value={encoding} disabled={busy || Boolean(session.demo)} onChange={e => void reloadEncoding(e.target.value as TextEncoding)}>
+        <small>{lineCount} {uiText('editor.lines')} {encoding.toUpperCase()} · {crlf?'CRLF':'LF'} {uiText('editor.syntaxHighlightingFoldingAndCtrlFH')}</small>
+        <select aria-label={uiText('editor.fileEncoding')} value={encoding} disabled={busy || Boolean(session.demo)} onChange={e => void reloadEncoding(e.target.value as TextEncoding)}>
           {TEXT_ENCODINGS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select><span className="space"/>
-        <button className="secondary" disabled={busy} onClick={close}>{uiText('关闭')}</button>
-        <button className="primary" disabled={!dirty || busy || !!conflict} onClick={() => void save()}>{busy?<Spinner/>:<Save size={15}/>}{uiText('保存')}</button>
+        <button className="secondary" disabled={busy} onClick={close}>{uiText('palette.close')}</button>
+        <button className="primary" disabled={!dirty || busy || !!conflict} onClick={() => void save()}>{busy?<Spinner/>:<Save size={15}/>}{uiText('dialogs.save')}</button>
       </>}
     </footer>
   </Frame>

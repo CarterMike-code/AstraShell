@@ -10,19 +10,19 @@ import { Switch, Tool, type UI } from './common'
 
 const SAMPLE_SKILL: ExtensionManifest = {
   id: 'astra.sample-nginx-check',
-  get name() { return uiText('Nginx 快速巡检 Skill') },
+  get name() { return uiText('ext.nginxHealthCheck') },
   version: '1.0.0',
   kind: 'runbook-skill',
-  get description() { return uiText('声明式只读巡检剧本示例（零代码执行、零外链）') },
+  get description() { return uiText('ext.readOnlyExampleRunbookWithNoEmbedded') },
   enabled: true,
   runbook: {
     id: 'nginx-readonly-check',
-    get name() { return uiText('Nginx 配置与进程巡检') },
+    get name() { return uiText('ext.nginxConfigurationAndProcesses') },
     canaryCount: 1,
     stopOnCanaryFailure: true,
     steps: [
-      { id: 'n1', get title() { return uiText('检查主进程') }, command: 'ps aux', timeoutMs: 10000 },
-      { id: 'n2', get title() { return uiText('查看磁盘剩余') }, command: 'df -h /', timeoutMs: 10000 },
+      { id: 'n1', get title() { return uiText('ext.checkTheMainProcess') }, command: 'ps aux', timeoutMs: 10000 },
+      { id: 'n2', get title() { return uiText('ext.checkFreeDiskSpace') }, command: 'df -h /', timeoutMs: 10000 },
     ],
   },
 }
@@ -49,7 +49,7 @@ export function ExtensionsSettings({ ws }: UI) {
       if (!file) return
       try {
         const installed = ws.installExtension(await file.text())
-        ws.notify(uiText('已安装声明式扩展：') + installed.name)
+        ws.notify(uiText('ext.installedExtension') + installed.name)
       } catch (e) { ws.notify(errorMessage(e), 'error') }
     }
     el.click()
@@ -58,7 +58,7 @@ export function ExtensionsSettings({ ws }: UI) {
   const installSample = () => {
     try {
       const installed = ws.installExtension(SAMPLE_SKILL)
-      ws.notify(uiText('已安装示例 Skill：') + installed.name)
+      ws.notify(uiText('ext.installedSampleSkill') + installed.name)
     } catch (e) { ws.notify(errorMessage(e), 'error') }
   }
 
@@ -66,7 +66,7 @@ export function ExtensionsSettings({ ws }: UI) {
     const res = proto === 'serial'
       ? validateProtocolEndpoint({ protocol: 'serial', serial: { device: serialDev.trim(), baudRate: Number(baud), dataBits: 8, parity: 'none', stopBits: 1 } })
       : validateProtocolEndpoint({ protocol: proto, address: addr.trim(), port: Number(port), viaSshTunnel: viaTunnel })
-    setCheckMsg({ ok: res.ok, text: res.error || res.warning || uiText('配置合法，可以安全接入') })
+    setCheckMsg({ ok: res.ok, text: res.error || res.warning || uiText('ext.configurationIsValid') })
   }
 
   const verifyLocalUpdateManifest = () => {
@@ -77,12 +77,12 @@ export function ExtensionsSettings({ ws }: UI) {
       const file = el.files?.[0]
       if (!file) return
       try {
-        if (file.size > 64 * 1024) throw new Error(uiText('更新清单过大'))
+        if (file.size > 64 * 1024) throw new Error(uiText('ext.updateManifestTooLarge'))
         const raw = JSON.parse(await file.text()) as { version?: string; sha256?: string; channel?: string; notes?: string }
-        if (!raw.version || !/^\d+\.\d+\.\d+$/.test(raw.version)) throw new Error(uiText('清单缺少合法 semver 版本号'))
-        if (!raw.sha256 || !/^[0-9a-f]{64}$/i.test(raw.sha256)) throw new Error(uiText('清单缺少 64 位 SHA-256 校验值'))
-        setUpdateMsg(uiText('清单校验通过：目标版本 v{0}（当前 {1}）· SHA-256 {2}… · 零后台自动联网，请核验签名后手动升级', raw.version, packageVersion, raw.sha256.slice(0, 16)))
-      } catch (e) { setUpdateMsg(uiText('清单校验失败：') + errorMessage(e)) }
+        if (!raw.version || !/^\d+\.\d+\.\d+$/.test(raw.version)) throw new Error(uiText('ext.expectedAValidSemanticVersion'))
+        if (!raw.sha256 || !/^[0-9a-f]{64}$/i.test(raw.sha256)) throw new Error(uiText('ext.expectedA64DigitSha256Hash'))
+        setUpdateMsg(uiText('ext.manifestValidVP0InstalledP1Sha', raw.version, packageVersion, raw.sha256.slice(0, 16)))
+      } catch (e) { setUpdateMsg(uiText('ext.manifestVerificationFailed') + errorMessage(e)) }
     }
     el.click()
   }
@@ -112,8 +112,8 @@ export function ExtensionsSettings({ ws }: UI) {
                 <Play size={13}/>{t(loc, 'ext.runSkill')}
               </button>
             )}
-            <Switch label={uiText('启用 ') + ext.name} on={ext.enabled !== false} toggle={v => ws.toggleExtension(ext.id, v)}/>
-            <Tool label={uiText('移除 ') + ext.name} icon={Trash2} onClick={() => ws.removeExtension(ext.id)}/>
+            <Switch label={uiText('ext.enable') + ext.name} on={ext.enabled !== false} toggle={v => ws.toggleExtension(ext.id, v)}/>
+            <Tool label={uiText('ext.remove') + ext.name} icon={Trash2} onClick={() => ws.removeExtension(ext.id)}/>
           </div>
         </div>
       ))}
@@ -142,7 +142,7 @@ export function ExtensionsSettings({ ws }: UI) {
           <p>{t(loc, 'ext.endpointHint')}</p>
         </div>
         <div className="button-group">
-          <select aria-label={uiText('协议类型')} value={proto} onChange={e => {
+          <select aria-label={uiText('ext.protocol')} value={proto} onChange={e => {
             const k = e.target.value as ProtocolKind
             setProto(k)
             const dp = PROTOCOL_CAPABILITIES[k].defaultPort
@@ -152,11 +152,11 @@ export function ExtensionsSettings({ ws }: UI) {
             {Object.values(PROTOCOL_CAPABILITIES).map(c => <option key={c.kind} value={c.kind}>{c.label}</option>)}
           </select>
           {proto === 'serial' ? <>
-            <input aria-label={uiText('串口设备')} style={{ width: 96 }} value={serialDev} onChange={e => setSerialDev(e.target.value)}/>
-            <input aria-label={uiText('波特率')} style={{ width: 84 }} value={baud} onChange={e => setBaud(e.target.value)}/>
+            <input aria-label={uiText('ext.serialDevice')} style={{ width: 96 }} value={serialDev} onChange={e => setSerialDev(e.target.value)}/>
+            <input aria-label={uiText('ext.baudRate')} style={{ width: 84 }} value={baud} onChange={e => setBaud(e.target.value)}/>
           </> : <>
-            <input aria-label={uiText('协议主机地址')} style={{ width: 132 }} value={addr} onChange={e => setAddr(e.target.value)}/>
-            <input aria-label={uiText('协议端口')} style={{ width: 68 }} value={port} onChange={e => setPort(e.target.value)}/>
+            <input aria-label={uiText('ext.hostAddress')} style={{ width: 132 }} value={addr} onChange={e => setAddr(e.target.value)}/>
+            <input aria-label={uiText('ext.port')} style={{ width: 68 }} value={port} onChange={e => setPort(e.target.value)}/>
             <label className="check-inline"><input type="checkbox" checked={viaTunnel} onChange={e => setViaTunnel(e.target.checked)}/><span>{t(loc, 'ext.viaTunnel')}</span></label>
           </>}
           <button type="button" className="small-button" onClick={validateProto}>{t(loc, 'ext.validate')}</button>

@@ -30,7 +30,7 @@ function fromBase64(b64: string): Uint8Array {
 
 async function deriveKey(passphrase: string, salt: Uint8Array, iterations: number): Promise<CryptoKey> {
   const subtle = globalThis.crypto?.subtle
-  if (!subtle) throw new Error(uiText('当前环境不支持 Web Crypto 加密'))
+  if (!subtle) throw new Error(uiText('demo.webCryptoIsUnavailableInThisEnvironment'))
   const base = await subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey'])
   return subtle.deriveKey(
     { name: 'PBKDF2', salt: salt as BufferSource, iterations, hash: 'SHA-256' },
@@ -42,7 +42,7 @@ async function deriveKey(passphrase: string, salt: Uint8Array, iterations: numbe
 }
 
 export async function encryptSyncBundle(payload: unknown, passphrase: string): Promise<EncryptedSyncEnvelope> {
-  if (!passphrase || passphrase.length < 6) throw new Error(uiText('同步口令至少需要 6 个字符'))
+  if (!passphrase || passphrase.length < 6) throw new Error(uiText('demo.theSyncPassphraseMustHaveAtLeast'))
   const salt = globalThis.crypto.getRandomValues(new Uint8Array(16))
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(12))
   const key = await deriveKey(passphrase, salt, ITERATIONS)
@@ -61,12 +61,12 @@ export async function encryptSyncBundle(payload: unknown, passphrase: string): P
 }
 
 export async function decryptSyncBundle<T = unknown>(raw: string, passphrase: string): Promise<T> {
-  if (!passphrase) throw new Error(uiText('请输入同步口令'))
+  if (!passphrase) throw new Error(uiText('demo.enterASyncPassphrase'))
   let env: Partial<EncryptedSyncEnvelope>
   try { env = JSON.parse(raw) as Partial<EncryptedSyncEnvelope> }
-  catch { throw new Error(uiText('同步文件不是有效的 JSON')) }
+  catch { throw new Error(uiText('demo.syncFileIsInvalidJson')) }
   if (env.format !== 'AstraShell-Sync' || env.version !== 1 || !env.salt || !env.iv || !env.ciphertext) {
-    throw new Error(uiText('不是有效的 AstraShell 加密同步包'))
+    throw new Error(uiText('demo.invalidAstrashellEncryptedSyncBundle'))
   }
   const salt = fromBase64(env.salt)
   const iv = fromBase64(env.iv)
@@ -77,7 +77,7 @@ export async function decryptSyncBundle<T = unknown>(raw: string, passphrase: st
     const plain = await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, cipher as BufferSource)
     return JSON.parse(new TextDecoder().decode(plain)) as T
   } catch {
-    throw new Error(uiText('解密失败：同步口令不正确或数据已损坏'))
+    throw new Error(uiText('demo.decryptionFailedIncorrectPassphraseOrDamagedData'))
   }
 }
 

@@ -52,7 +52,7 @@ export function importMetadata(text:string,filename:string):Host[] {
         visit(child,depth+1,group)
       }
     }
-    try{visit(JSON.parse(data))}catch{throw new Error(uiText('无法读取此 JSON 文件'))}
+    try{visit(JSON.parse(data))}catch{throw new Error(uiText('demo.cannotReadThisJsonFile'))}
   }else if(/\.reg$/i.test(filename)){
     // Parse exported PuTTY sessions as inert text. Never query or import the registry.
     for(const section of data.split(/^\[/m)){

@@ -26,50 +26,50 @@ export function ApprovalCard({
   onCopy: () => void
   onReject: () => void
 }) {
-  const riskLabel = model.risk === 'danger' ? uiText('高危') : model.risk === 'caution' ? uiText('需确认') : uiText('只读')
-  const sourceLabel = model.source === 'mcp' ? uiText('MCP 客户端') : uiText('内置 AI')
+  const riskLabel = model.risk === 'danger' ? uiText('error.highRisk') : model.risk === 'caution' ? uiText('error.needsReview') : uiText('error.readOnly')
+  const sourceLabel = model.source === 'mcp' ? uiText('error.mcpClient') : uiText('error.builtInAi')
   const target = [model.hostName, model.hostUser && model.hostAddress ? model.hostUser + '@' + model.hostAddress : model.hostAddress]
     .filter(Boolean).join(' · ')
   return (
-    <section className={'approval-card ' + model.risk + (model.production ? ' production' : '')} aria-label={uiText('操作审批卡片')}>
+    <section className={'approval-card ' + model.risk + (model.production ? ' production' : '')} aria-label={uiText('error.actionApprovalCard')}>
       <header className="approval-card-head">
         <ShieldAlert size={15} aria-hidden="true" />
-        <strong>{uiText('请确认这项操作')}</strong>
+        <strong>{uiText('error.reviewThisAction')}</strong>
         <span className={'approval-risk ' + model.risk}>{riskLabel}</span>
-        {model.production && <em className="prod-tag">{uiText('生产')}</em>}
+        {model.production && <em className="prod-tag">{uiText('chrome.prod')}</em>}
         <span className="approval-source">{sourceLabel}</span>
       </header>
       <dl className="approval-meta">
-        <div><dt>{uiText('目标主机')}</dt><dd>{target}</dd></div>
-        <div><dt>{uiText('风险原因')}</dt><dd>{model.reason}</dd></div>
+        <div><dt>{uiText('relay.destinationHost')}</dt><dd>{target}</dd></div>
+        <div><dt>{uiText('error.whyThisWasFlagged')}</dt><dd>{model.reason}</dd></div>
       </dl>
       {model.production && (
         <div className="risk-banner danger">
           <AlertTriangle size={15} />
-          <span>{uiText('目标为生产主机，需人工确认')}</span>
+          <span>{uiText('runbook.productionHostManualApprovalRequired')}</span>
         </div>
       )}
       {model.risk !== 'safe' && !model.production && (
         <div className={'risk-banner ' + model.risk}>
           <AlertTriangle size={15} />
-          <span>{model.risk === 'danger' ? uiText('高危提醒：') : uiText('操作提示：')}{model.reason}</span>
+          <span>{model.risk === 'danger' ? uiText('dialogs.highRisk') : uiText('dialogs.note')}{model.reason}</span>
         </div>
       )}
       <pre className="paste-preview approval-command" tabIndex={0}>{model.action}</pre>
       {model.preview && (
-        <pre className="agent-patch" aria-label={uiText('修改预览')} tabIndex={0}>
+        <pre className="agent-patch" aria-label={uiText('ai.previewChanges')} tabIndex={0}>
           {model.preview.split('\n').map((line, i) =>
             <span key={i} className={line.startsWith('+') ? 'add' : line.startsWith('-') ? 'del' : ''}>{line + '\n'}</span>)}
         </pre>
       )}
       <div className="approval-actions">
-        <button type="button" className="secondary" disabled={busy} onClick={onReject}>{uiText('拒绝')}</button>
-        <button type="button" className="secondary" disabled={busy} onClick={onCopy}><Copy size={13} />{uiText('复制')}</button>
+        <button type="button" className="secondary" disabled={busy} onClick={onReject}>{uiText('ai.deny')}</button>
+        <button type="button" className="secondary" disabled={busy} onClick={onCopy}><Copy size={13} />{uiText('terminal.copy')}</button>
         {model.canFill && onFill && (
-          <button type="button" className="secondary" disabled={busy} onClick={onFill}><SquareTerminal size={13} />{uiText('填入终端')}</button>
+          <button type="button" className="secondary" disabled={busy} onClick={onFill}><SquareTerminal size={13} />{uiText('ai.insertIntoTerminal')}</button>
         )}
         <button type="button" className={model.risk === 'danger' || model.production ? 'destructive' : 'primary'} disabled={busy} onClick={onExecute}>
-          <Play size={13} />{uiText('执行')}
+          <Play size={13} />{uiText('error.run')}
         </button>
       </div>
     </section>

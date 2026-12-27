@@ -21,18 +21,18 @@ class ApiHttpError extends Error {
     readonly status: number,
     readonly detail: string,
   ) {
-    super(uiText('API 请求失败 ({0})：{1}', status, detail))
+    super(uiText('error.apiRequestFailedP0P1', status, detail))
   }
 }
 
 function safeJsonParse(raw: unknown): Record<string, unknown> {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, unknown>
-  if (typeof raw !== 'string' || !raw.trim()) throw new Error(uiText('工具参数缺失，已停止调用'))
+  if (typeof raw !== 'string' || !raw.trim()) throw new Error(uiText('demo.missingToolArgumentsCallStopped'))
   try {
     const parsed = JSON.parse(raw)
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed
   } catch { /* never print invalid arguments */ }
-  throw new Error(uiText('工具参数不是有效 JSON 对象，已停止调用'))
+  throw new Error(uiText('demo.toolArgumentsMustBeAValidJson'))
 }
 
 export function splitThinkTags(raw: string): { content: string; reasoning: string } {
@@ -64,7 +64,7 @@ async function parseHttpResponse(res: Response,key=''): Promise<Record<string, u
       `HTTP ${res.status}`
     throw new ApiHttpError(res.status, redactForChat(detail,key).slice(0,500))
   }
-  if (!json) throw new Error(uiText('API 返回了非 JSON 响应'))
+  if (!json) throw new Error(uiText('demo.nonJsonApiResponse'))
   return json
 }
 
@@ -133,14 +133,14 @@ export async function completeLlm(
     case 'google-gemini':
       return completeGemini(req, fetchFn, signal, publish)
     default:
-      throw new Error(uiText('不支持的 API 协议'))
+      throw new Error(uiText('demo.unsupportedApiProtocol'))
   }
 }
 
 function attachmentTextNote(m: LlmMessage): string {
   const texts = (m.attachments ?? [])
     .filter(a => a.kind === 'text' && typeof a.text === 'string' && a.text.length > 0)
-    .map(a => uiText('[附件 {0}]\n{1}', a.name, a.text))
+    .map(a => uiText('error.attachmentP0P1', a.name, a.text))
   if (!texts.length) return m.content
   return [m.content, ...texts].filter(Boolean).join('\n\n')
 }
@@ -208,13 +208,13 @@ async function postCompletion(
     signal?.throwIfAborted()
     // A compromised gateway must not smuggle our own key into the renderer,
     // a tool call, provider continuation or saved transcript.
-    if (key && JSON.stringify(data).includes(key.length < 6 ? JSON.stringify(key) : JSON.stringify(key).slice(1,-1))) throw new Error(uiText('模型响应包含凭据信息，已拦截'))
+    if (key && JSON.stringify(data).includes(key.length < 6 ? JSON.stringify(key) : JSON.stringify(key).slice(1,-1))) throw new Error(uiText('demo.blockedAModelResponseContainingCredentials'))
     return data
   } catch (err) {
     // Never silently remove a requested effort, retry an unrelated error, or double bill.
     if (req.reasoningEffort && req.reasoningEffort !== 'auto' && err instanceof ApiHttpError &&
         [400, 422].includes(err.status) && /reasoning(?!_content)|effort|thinking|budget_tokens|思考强度/i.test(err.detail)) {
-      throw new Error(uiText('接口拒绝了当前思考强度相关参数。请尝试「默认」或模型支持的其他档位。\n') + err.message)
+      throw new Error(uiText('demo.theApiRejectedTheseReasoningSettingsChoose') + err.message)
     }
     throw err
   }
@@ -261,7 +261,7 @@ async function completeOpenAiChat(
 
   const choices = Array.isArray(json.choices) ? json.choices : []
   const first = (choices[0] as Record<string, unknown> | undefined)?.message as Record<string, unknown> | undefined
-  if (!first) throw new Error(uiText('模型未返回有效 choices'))
+  if (!first) throw new Error(uiText('demo.noValidChoicesInTheModelResponse'))
 
   const rawContent = first.content
   const joinedContent =

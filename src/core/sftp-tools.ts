@@ -63,9 +63,9 @@ export function planBatchRename(
 
   return rawTargets.map(item => {
     if (!item.changed) return item
-    if (!validName(item.to)) return { ...item, error: uiText('目标名称无效') }
-    if ((targetCounts.get(item.to) ?? 0) > 1) return { ...item, error: uiText('目标名称重复') }
-    if (occupiedOutside.has(item.to)) return { ...item, error: uiText('目录中已存在同名项') }
+    if (!validName(item.to)) return { ...item, error: uiText('sftp.invalidDestinationName') }
+    if ((targetCounts.get(item.to) ?? 0) > 1) return { ...item, error: uiText('sftp.duplicateDestinationName') }
+    if (occupiedOutside.has(item.to)) return { ...item, error: uiText('sftp.nameAlreadyExistsInTheDirectory') }
     return item
   })
 }
@@ -81,7 +81,7 @@ export interface RemoteSearchHit {
 export function buildRemoteSearchCommand(dir: string, query: string, mode: 'name' | 'content'): string {
   const cleanDir = dir.trim() || '.'
   const cleanQuery = query.trim()
-  if (!cleanQuery) throw new Error(uiText('请输入搜索关键词'))
+  if (!cleanQuery) throw new Error(uiText('sftp.enterSearchTerms'))
   if (mode === 'name') {
     const pattern = cleanQuery.includes('*') ? cleanQuery : `*${cleanQuery}*`
     return `find ${shQuote(cleanDir)} -maxdepth 6 -iname ${shQuote(pattern)} 2>/dev/null | head -n 150`

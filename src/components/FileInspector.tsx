@@ -42,12 +42,12 @@ export function FilePreview({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'file-pre
           let pos=0
           const first=await read(0,256*1024)
           if(closed)return
-          if(first.size>IMAGE_LIMIT)throw new Error(uiText('图片预览上限为 8 MB，请下载后查看'))
+          if(first.size>IMAGE_LIMIT)throw new Error(uiText('files.imagePreviewsAreLimitedTo8Mb'))
           const type=imageType(first.bytes)
           while(pos<first.size){
             const part=pos===0?first:await read(pos,256*1024)
             if(closed)return
-            if(!part.bytes.length || part.offset!==pos || part.mtime!==first.mtime || part.size!==first.size)throw new Error(uiText('图片已被修改，请刷新'))
+            if(!part.bytes.length || part.offset!==pos || part.mtime!==first.mtime || part.size!==first.size)throw new Error(uiText('files.imageChangedRefreshToContinue'))
             buffers.push(new Uint8Array(part.bytes).buffer)
             pos+=part.bytes.length
           }
@@ -84,35 +84,35 @@ export function FilePreview({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'file-pre
     if(el)el.scrollTop=tail && !paused?el.scrollHeight:0
   },[data,tail,paused])
   const end=data?Math.min(data.size,data.offset+(tail?data.bytes.length:size)):0
-  return <Frame ws={ws} title={uiText('只读预览 · ')+paths.basename(path)} icon={FileSearch} className="file-inspector">
+  return <Frame ws={ws} title={uiText('files.readOnlyPreview')+paths.basename(path)} icon={FileSearch} className="file-inspector">
     <div className="inspect-tools">
-      <Segments label={uiText('预览模式')} value={mode} onChange={v=>{pick(v);pause(false);setOffset(0);setSearch('')}} items={[
-        {value:'text',label:uiText('文本')}, {value:'hex',label:'Hex'}, {value:'tail',label:uiText('跟踪日志')}, {value:'image',label:uiText('图片')},
+      <Segments label={uiText('files.previewMode')} value={mode} onChange={v=>{pick(v);pause(false);setOffset(0);setSearch('')}} items={[
+        {value:'text',label:uiText('files.text')}, {value:'hex',label:'Hex'}, {value:'tail',label:uiText('files.followLog')}, {value:'image',label:uiText('files.image')},
       ] as const}/>
-      {mode!=='image' && <input aria-label={uiText('过滤预览行')} placeholder={uiText('过滤当前行…')} value={search} onChange={e=>setSearch(e.target.value)}/>}
-      {(tail||mode==='text') && <select aria-label={uiText('预览编码')} value={encoding} onChange={e=>setEncoding(e.target.value)}>
+      {mode!=='image' && <input aria-label={uiText('files.filterPreviewLines')} placeholder={uiText('files.filterLines')} value={search} onChange={e=>setSearch(e.target.value)}/>}
+      {(tail||mode==='text') && <select aria-label={uiText('files.previewEncoding')} value={encoding} onChange={e=>setEncoding(e.target.value)}>
         {['utf-8','gbk','gb18030','shift_jis'].map(f=><option key={f} value={f}>{f.toUpperCase()}</option>)}
       </select>}
-      {tail && <Tool icon={paused?Play:Pause} label={paused?uiText('恢复跟踪'):uiText('暂停跟踪')} onClick={()=>pause(!paused)}/>}
-      <Tool icon={RefreshCw} label={uiText('刷新预览')} onClick={()=>{pause(false);reload(tick+1)}}/>
+      {tail && <Tool icon={paused?Play:Pause} label={paused?uiText('files.resumeFollowing'):uiText('files.pauseFollowing')} onClick={()=>pause(!paused)}/>}
+      <Tool icon={RefreshCw} label={uiText('files.refreshPreview')} onClick={()=>{pause(false);reload(tick+1)}}/>
     </div>
     <div className="inspect-content">
       {!data && !error && <Spinner/>}
-      {data && (mode==='image'?<img alt={paths.basename(path)} src={image} onError={()=>fail(uiText('图片无法解码'))}/>:
-        <pre ref={output} className={mode==='hex'?'hex':''}>{text || (search?uiText('没有匹配的行'):uiText('空文件'))}</pre>)}
+      {data && (mode==='image'?<img alt={paths.basename(path)} src={image} onError={()=>fail(uiText('files.cannotDecodeImage'))}/>:
+        <pre ref={output} className={mode==='hex'?'hex':''}>{text || (search?uiText('files.noMatchingLines'):uiText('files.emptyFile'))}</pre>)}
     </div>
     <FormError message={error}/>
     <footer className="dialog-actions">
-      <small title={session.host.name+' · '+path}>{session.host.name} · {data && formatBytes(data.size)} {tail?(paused?uiText('已暂停'):uiText('每 1.5 秒更新 · 最近 64 KB')):mode!=='image' && data?'· '+data.offset+' – '+end+uiText(' 字节'):''}</small>
+      <small title={session.host.name+' · '+path}>{session.host.name} · {data && formatBytes(data.size)} {tail?(paused?uiText('sftp.paused'):uiText('files.updatedEvery15SLast64')):mode!=='image' && data?'· '+data.offset+' – '+end+uiText('files.bytes'):''}</small>
       <span className="space"/>
       {!tail && mode!=='image' && <>
-        <Tool icon={ChevronLeft} label={uiText('上一页')} disabled={!offset} onClick={()=>setOffset(Math.max(0,offset-size))}/>
-        <input type="number" min="1" max={data?Math.max(Math.ceil(data.size/size),1):1} aria-label={uiText('预览页码')} key={offset} defaultValue={1+Math.floor(offset/size)}
+        <Tool icon={ChevronLeft} label={uiText('files.previousPage')} disabled={!offset} onClick={()=>setOffset(Math.max(0,offset-size))}/>
+        <input type="number" min="1" max={data?Math.max(Math.ceil(data.size/size),1):1} aria-label={uiText('files.previewPage')} key={offset} defaultValue={1+Math.floor(offset/size)}
           onKeyDown={e=>{if(e.key==='Enter' && e.currentTarget.checkValidity() && data && e.currentTarget.value)setOffset((Number(e.currentTarget.value)-1)*size)}}/>
         <small>/ {data?Math.max(Math.ceil(data.size/size),1):'—'}</small>
-        <Tool icon={ChevronRight} label={uiText('下一页')} disabled={!data||end>=data.size} onClick={()=>setOffset(offset+size)}/>
+        <Tool icon={ChevronRight} label={uiText('files.nextPage')} disabled={!data||end>=data.size} onClick={()=>setOffset(offset+size)}/>
       </>}
-      <button className="secondary" onClick={()=>ws.dismiss()}>{uiText('关闭')}</button>
+      <button className="secondary" onClick={()=>ws.dismiss()}>{uiText('palette.close')}</button>
     </footer>
   </Frame>
 }
@@ -129,12 +129,12 @@ export function DirectorySync({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'direct
   const [error,fail]=useState('')
   const [offset,page]=useState(0)
   const rows=useMemo(()=>plan?[
-    ...plan.updated.map(name=>({name,op:uiText('覆盖远程'),up:true})),
-    ...plan.replacedLocal.map(name=>({name,op:uiText('覆盖本地'),up:false})),
-    ...plan.added.map(name=>({name,op:uiText('新增远程'),up:true})),
-    ...plan.downloads.map(name=>({name,op:uiText('新增本地'),up:false})),
-    ...(plan.deletes??[]).map(name=>({name,op:uiText('镜像删除'),up:null as boolean|null})),
-    ...plan.conflicts.map(name=>({name,op:uiText('冲突跳过'),up:null as boolean|null})),
+    ...plan.updated.map(name=>({name,op:uiText('files.overwriteRemote'),up:true})),
+    ...plan.replacedLocal.map(name=>({name,op:uiText('files.overwriteLocal'),up:false})),
+    ...plan.added.map(name=>({name,op:uiText('files.addRemote'),up:true})),
+    ...plan.downloads.map(name=>({name,op:uiText('files.addLocal'),up:false})),
+    ...(plan.deletes??[]).map(name=>({name,op:uiText('files.mirrorDeletion'),up:null as boolean|null})),
+    ...plan.conflicts.map(name=>({name,op:uiText('files.skipConflict'),up:null as boolean|null})),
   ]:[],[plan])
   const chooseDirectory=async()=>{
     wait(true);fail('');setListen(false);setConfirmDelete(false);preview(undefined);page(0)
@@ -145,53 +145,53 @@ export function DirectorySync({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'direct
   }
   const apply=async()=>{
     if(!plan || busy)return
-    if((plan.deletes?.length??0)>0 && !confirmDelete){fail(uiText('请先勾选确认删除多余文件'));return}
+    if((plan.deletes?.length??0)>0 && !confirmDelete){fail(uiText('files.confirmDeletionOfExtraFilesFirst'));return}
     wait(true);fail('')
     try{
       const result=await window.astra!.runSyncDir!(session.id,plan.ticket,listen,confirmDelete)
       if(ws.sheet===sheet)ws.dismiss()
-      ws.notify(uiText('已上传 ')+result.uploaded+uiText(' 项，下载 ')+result.downloaded+uiText(' 项')+(result.deleted?uiText('，删除 ')+result.deleted+uiText(' 项'):'')+uiText('，跳过 ')+(result.skipped+plan.conflicts.length)+uiText(' 项'))
+      ws.notify(uiText('files.uploaded')+result.uploaded+uiText('files.downloaded')+result.downloaded+uiText('sftp.items')+(result.deleted?uiText('files.deleted')+result.deleted+uiText('sftp.items'):'')+uiText('files.skipped')+(result.skipped+plan.conflicts.length)+uiText('sftp.items'))
     }catch(e){fail(errorMessage(e));preview(undefined)}finally{wait(false);void session.refresh()}
   }
   const deleteCount=plan?.deletes?.length??0
   const count=plan?rows.length-plan.conflicts.length:0
-  return <Frame ws={ws} title={uiText('目录增量同步')} icon={FolderSync} className="directory-sync" busy={busy}>
+  return <Frame ws={ws} title={uiText('sftp.incrementalFolderSync')} icon={FolderSync} className="directory-sync" busy={busy}>
     <div className="form-body">
       <p>{session.host.name} · {path}</p>
       <fieldset disabled={busy}>
-        <Segments label={uiText('同步方向')} value={direction} onChange={d=>{choose(d);preview(undefined)}} items={[
-          {value:'up',label:uiText('本地 → 远程')},{value:'down',label:uiText('远程 → 本地')},{value:'both',label:uiText('双向')},
+        <Segments label={uiText('files.syncDirection')} value={direction} onChange={d=>{choose(d);preview(undefined)}} items={[
+          {value:'up',label:uiText('files.localRemote')},{value:'down',label:uiText('files.remoteLocal')},{value:'both',label:uiText('files.twoWay')},
         ] as const}/>
-        <Field label={uiText('排除规则')} hint={uiText('逗号分隔，支持 *、** 和 ?。自动排除 .git、node_modules、链接和常见密钥文件。')}>
+        <Field label={uiText('files.exclusions')} hint={uiText('files.separatePatternsWithCommasSupportsAndAlways')}>
           <input value={exclude} onChange={e=>{setExclude(e.target.value);preview(undefined)}}/>
         </Field>
-        {direction!=='both'&&<label className="save-choice"><input type="checkbox" checked={allowDelete} onChange={e=>{setAllowDelete(e.target.checked);setConfirmDelete(false);preview(undefined)}}/>{uiText('允许镜像删除目标多余文件（默认关闭，预览后需再次确认）')}</label>}
-        <button type="button" className="secondary" onClick={()=>void chooseDirectory()}>{plan?uiText('重新选择并预览'):uiText('选择本地目录并预览')}</button>
+        {direction!=='both'&&<label className="save-choice"><input type="checkbox" checked={allowDelete} onChange={e=>{setAllowDelete(e.target.checked);setConfirmDelete(false);preview(undefined)}}/>{uiText('files.allowMirrorDeletionOfExtraFilesAt')}</label>}
+        <button type="button" className="secondary" onClick={()=>void chooseDirectory()}>{plan?uiText('files.selectAgainAndPreview'):uiText('files.chooseLocalDirectoryAndPreview')}</button>
       </fieldset>
-      <p>{direction==='both'?uiText('双向以较新版本为准。修改时间相差不足 2 秒的不同文件将跳过。'):uiText('单向按选定方向覆盖有差异的文件，包括目标较新的文件。')}{allowDelete?uiText('已启用镜像删除预览，需二次核对后才执行。'):uiText('默认不删除文件，不复制空目录。')}{uiText('预览 5 分钟内有效。')}</p>
+      <p>{direction==='both'?uiText('files.twoWaySyncKeepsTheNewerCopy'):uiText('files.oneWaySyncOverwritesDifferingFilesAt')}{allowDelete?uiText('files.mirrorDeletionsAreInThePreviewReview'):uiText('files.byDefaultNoFilesAreDeletedEmpty')}{uiText('files.previewExpiresIn5Minutes')}</p>
       {plan && <>
         <strong>{plan.localDir}</strong>
-        {deleteCount>0 && <label className="save-choice danger-text"><input type="checkbox" checked={confirmDelete} disabled={busy} onChange={e=>setConfirmDelete(e.target.checked)}/>{uiText('我已核对并确认镜像删除以上')} {deleteCount} {uiText('项多余文件（不可撤销）')}</label>}
+        {deleteCount>0 && <label className="save-choice danger-text"><input type="checkbox" checked={confirmDelete} disabled={busy} onChange={e=>setConfirmDelete(e.target.checked)}/>{uiText('files.iHaveReviewedAndAgreeToPermanently')} {deleteCount} {uiText('files.extraFilesThisCannotBeUndone')}</label>}
         {!!plan.watchable?.length&&!session.watchCount&&window.astra?.stopWatch&&<div>
-          <label><input type="checkbox" checked={listen} disabled={busy} onChange={e=>setListen(e.target.checked)}/> {uiText('同步后自动回传下列')} {plan.watchable.length} {uiText('个文本文件的修改')}</label>
-          <details><summary>{uiText('核对监听文件')}</summary><p>{uiText('仅限列表中 256 KiB 内的 UTF-8 文本。不同步新增和删除，冲突或锁屏停止。')}</p>
+          <label><input type="checkbox" checked={listen} disabled={busy} onChange={e=>setListen(e.target.checked)}/> {uiText('files.afterSyncAutomaticallyUploadEditsToThese')} {plan.watchable.length} {uiText('files.textFiles')}</label>
+          <details><summary>{uiText('files.reviewWatchedFiles')}</summary><p>{uiText('files.onlyListedUtf8FilesUpTo')}</p>
           {plan.watchable.map(x=><div key={x}>{x}</div>)}</details>
         </div>}
-        <div className="sync-total" aria-live="polite">{uiText('变更')} {count} {uiText('项 ·')} {formatBytes(plan.totalBytes)} {uiText('· 跳过')} {plan.skipped} {uiText('· 排除')} {plan.excluded} {uiText('· 冲突')} {plan.conflicts.length}</div>
+        <div className="sync-total" aria-live="polite">{uiText('files.changes')} {count} {uiText('files.items')} {formatBytes(plan.totalBytes)} {uiText('files.skipped2')} {plan.skipped} {uiText('files.excluded')} {plan.excluded} {uiText('files.conflicts')} {plan.conflicts.length}</div>
         {rows.length>0 && <ul>{rows.slice(offset,offset+100).map(row=><li key={row.name}>
           {row.up===null?'—':row.up?<ArrowUpRight size={15}/>:<ArrowDownLeft size={15}/>} <span>{row.op}</span><code>{row.name}</code>
         </li>)}</ul>}
         {rows.length>100 && <div className="sync-pages">
-          <Tool icon={ChevronLeft} label={uiText('上一批')} disabled={!offset} onClick={()=>page(offset-100)}/>
+          <Tool icon={ChevronLeft} label={uiText('files.previousBatch')} disabled={!offset} onClick={()=>page(offset-100)}/>
           {offset+1}–{Math.min(offset+100,rows.length)} / {rows.length}
-          <Tool icon={ChevronRight} label={uiText('下一批')} disabled={offset+100>=rows.length} onClick={()=>page(offset+100)}/>
+          <Tool icon={ChevronRight} label={uiText('files.nextBatch')} disabled={offset+100>=rows.length} onClick={()=>page(offset+100)}/>
         </div>}
       </>}
       <FormError message={error}/>
     </div>
     <footer className="dialog-actions">
-      <button type="button" className="secondary" disabled={busy} onClick={()=>ws.dismiss()}>{uiText('关闭')}</button>
-      <button type="button" className="primary" disabled={busy||(deleteCount>0&&!confirmDelete)||(!count&&!(listen&&plan?.watchable?.length))} onClick={()=>void apply()}>{busy?<Spinner/>:null}{uiText('确认同步')} {count} {uiText('项')}{listen?uiText('并监听'):''}</button>
+      <button type="button" className="secondary" disabled={busy} onClick={()=>ws.dismiss()}>{uiText('palette.close')}</button>
+      <button type="button" className="primary" disabled={busy||(deleteCount>0&&!confirmDelete)||(!count&&!(listen&&plan?.watchable?.length))} onClick={()=>void apply()}>{busy?<Spinner/>:null}{uiText('files.confirmSync')} {count} {uiText('sftp.items2')}{listen?uiText('files.andWatch'):''}</button>
     </footer>
   </Frame>
 }
@@ -214,24 +214,24 @@ export function ArchiveView({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'archive'
       await window.astra!.extractArchive!(session.id,plan.ticket)
       await session.refresh()
       if(ws.sheet===sheet)ws.dismiss()
-      ws.notify(uiText('已解压到 ')+plan.target)
+      ws.notify(uiText('files.extractedTo')+plan.target)
     }catch(e){fail(errorMessage(e));preview(undefined)}
     finally{wait(false)}
   }
-  return <Frame ws={ws} title={uiText('预览与安全解压')} icon={FileSearch} className="directory-sync" busy={busy}>
+  return <Frame ws={ws} title={uiText('sftp.previewAndExtractSafely')} icon={FileSearch} className="directory-sync" busy={busy}>
     <div className="form-body">
       <p>{session.label} · {path}</p>
-      <p>{uiText('仅新建目录。拒绝链接、路径冲突和已有目标。压缩包上限 16 MiB，展开上限 48 MiB，最多 1000 项。预览 2 分钟内有效。')}</p>
-      {plan?<><strong>{plan.entries.length} {uiText('项 ·')} {formatBytes(plan.entries.reduce((n,e)=>n+e.size,0))}</strong>
-        <Field label={uiText('筛选路径')}><input value={q} onChange={e=>filter(e.target.value)}/></Field>
-        <ul>{plan.entries.filter(e=>e.name.includes(q)).map(e=><li key={e.name}><span>{e.dir?uiText('目录'):formatBytes(e.size)}</span><code>{e.name}</code></li>)}</ul>
-        <p>{uiText('解压全部到')} {plan.target}</p>
+      <p>{uiText('files.extractsToANewDirectoryOnlyLinks')}</p>
+      {plan?<><strong>{plan.entries.length} {uiText('files.items')} {formatBytes(plan.entries.reduce((n,e)=>n+e.size,0))}</strong>
+        <Field label={uiText('files.filterPaths')}><input value={q} onChange={e=>filter(e.target.value)}/></Field>
+        <ul>{plan.entries.filter(e=>e.name.includes(q)).map(e=><li key={e.name}><span>{e.dir?uiText('files.directory'):formatBytes(e.size)}</span><code>{e.name}</code></li>)}</ul>
+        <p>{uiText('files.extractAllTo')} {plan.target}</p>
       </>:!error&&<Spinner/>}
       <FormError message={error}/>
     </div>
     <footer className="dialog-actions">
-      <button className="secondary" disabled={busy} onClick={()=>ws.dismiss()}>{uiText('关闭')}</button>
-      <button className="primary" disabled={busy||!plan} onClick={()=>void extract()}>{uiText('确认解压全部')}</button>
+      <button className="secondary" disabled={busy} onClick={()=>ws.dismiss()}>{uiText('palette.close')}</button>
+      <button className="primary" disabled={busy||!plan} onClick={()=>void extract()}>{uiText('files.confirmExtraction')}</button>
     </footer>
   </Frame>
 }

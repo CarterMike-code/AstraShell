@@ -100,9 +100,9 @@ export function resolveJumpChain(host: Host, hosts: Host[], maxJumps = 3): Host[
   let current: Host | undefined = host
   while (current?.jumpHostId) {
     const next = hosts.find(h => h.id === current!.jumpHostId)
-    if (!next || next.demo) throw new Error(uiText('找不到跳板机“') + current.jumpHostId + uiText('”，请检查连接配置'))
-    if (seen.has(next.id)) throw new Error(uiText('跳板机配置出现循环引用，请检查连接配置'))
-    if (chain.length >= maxJumps) throw new Error(uiText('跳板机最多支持 ') + maxJumps + uiText(' 级'))
+    if (!next || next.demo) throw new Error(uiText('shared.jumpHost') + current.jumpHostId + uiText('shared.wasNotFoundCheckTheConnectionSettings'))
+    if (seen.has(next.id)) throw new Error(uiText('shared.jumpHostsFormACycleCheckThe'))
+    if (chain.length >= maxJumps) throw new Error(uiText('shared.jumpHostsAreLimitedTo') + maxJumps + uiText('shared.hops'))
     seen.add(next.id)
     chain.unshift(next)
     current = next
@@ -152,7 +152,7 @@ export const uptime = (seconds: number) => {
   const d = Math.floor(seconds / 86400)
   const h = Math.floor(seconds / 3600) % 24
   const m = Math.floor(seconds / 60) % 60
-  return (d ? d + uiText(' 天 ') : '') + (h || d ? h + uiText(' 小时 ') : '') + m + uiText(' 分钟')
+  return (d ? d + uiText('shared.d') : '') + (h || d ? h + uiText('shared.h') : '') + m + uiText('shared.m')
 }
 export const fileTime = (time: number) => {
   const d = new Date(time)

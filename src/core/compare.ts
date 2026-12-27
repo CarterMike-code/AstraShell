@@ -8,10 +8,10 @@ export type DiffRow =
   | {kind:'change';left?:FileLine;right?:FileLine;group:number}
 export interface Comparison {rows:DiffRow[];groups:number;removed:number;added:number}
 
-const sizeWarning = () => uiText('差异过大，建议下载后在本地编辑器中对比')
+const sizeWarning = () => uiText('demo.diffTooLargeDownloadTheFilesAnd')
 const lines = (text:string) => text.match(/[^\n]*\n|[^\n]+$/g) ?? []
 function line(text:string,number:number):FileLine {
-  const ending = text.endsWith('\r\n')?'CRLF':text.endsWith('\n')?'LF':uiText('无换行')
+  const ending = text.endsWith('\r\n')?'CRLF':text.endsWith('\n')?'LF':uiText('demo.noNewline')
   return {number,text:text.replace(/\r?\n$/,''),ending}
 }
 
@@ -74,6 +74,6 @@ export function mergeChanges(source:string,diff:Comparison,groups:ReadonlySet<nu
     if(row.left)i++
   }
   if(!diff.groups)return source
-  if(i!==original.length)throw Error(uiText('文件差异已失效，请重新对比'))
+  if(i!==original.length)throw Error(uiText('demo.thisDiffIsOutOfDateCompare'))
   return result.join('')
 }
