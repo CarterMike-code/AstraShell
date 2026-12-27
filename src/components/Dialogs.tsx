@@ -1,0 +1,162 @@
+import { lazy, Suspense, useState } from 'react'
+import { AlertTriangle, Clipboard, FilePenLine, ShieldAlert, SquareTerminal } from 'lucide-react'
+import { fillTemplate } from '../core/templates'
+import { detectRisk } from '../core/beginner'
+import { errorMessage, id } from '../core/shared'
+import type { Sheet } from '../core/workspace'
+import { Spinner, type UI } from './common'
+import { Field, FormError, Frame, submit } from './DialogFrame'
+import { ImportHosts } from './ImportHosts'
+import { DemoDialog, HostDialog, LoginDialog } from './Connections'
+import { GuideDialog } from './Guide'
+import { ProviderDialog } from './ProviderDialog'
+import { AiBridgeDialog } from './AiPanel'
+import { Relay } from './Relay'
+import { Compare } from './Compare'
+import { Palette } from './Palette'
+
+const SettingsDialog = lazy(async () => ({ default: (await import('./Settings')).SettingsDialog }))
+
+const FilePreview = lazy(async()=>({default:(await import('./FileInspector')).FilePreview}))
+const ArchiveView=lazy(async()=>({default:(await import('./FileInspector')).ArchiveView}))
+const DirectorySync = lazy(async()=>({default:(await import('./FileInspector')).DirectorySync}))
+const Fleet=lazy(async()=>({default:(await import('./Fleet')).Fleet}))
+const RunbookDialog=lazy(async()=>({default:(await import('./RunbookDialog')).RunbookDialog}))
+const Editor = lazy(async()=>({default:(await import('./Editor')).Editor}))
+
+function ConfirmDialog({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'confirm'|'prompt'}>}) {
+  const [error, fail] = useState('')
+  const prompt = sheet.type==='prompt'
+  const [value,set] = useState(prompt?sheet.initial:'')
+  const [busy,wait] = useState(false)
+  const run = async () => {
+    if (busy) return
+    wait(true)
+    try {
+      if (prompt) await sheet.action(value.trim())
+      else await sheet.action()
+      if (ws.sheet===sheet) ws.dismiss()
+    } catch(e) {fail(errorMessage(e)); wait(false)}
+  }
+  return <Frame ws={ws} title={sheet.title} icon={prompt?FilePenLine:AlertTriangle} className="confirm-dialog" busy={busy}>
+    <form onSubmit={submit(run)}>
+      <div className="form-body">
+        {prompt ? <input autoFocus aria-label={sheet.placeholder} autoComplete="off" spellCheck="false" value={value} placeholder={sheet.placeholder}
+          onFocus={e=>e.target.select()} maxLength={255} onChange={e=>{set(e.target.value);fail('')}}/> : <p>{sheet.message}</p>}
+        <FormError message={error}/>
+      </div>
+      <footer className="dialog-actions">
+        <button type="button" className="secondary" disabled={busy} onClick={()=>ws.dismiss()}>取消</button>
+        <button type="submit" className={!prompt&&sheet.danger?'destructive':'primary'} disabled={busy || prompt && !value.trim()}>
+          {busy && <Spinner/>}{sheet.confirm}
+        </button>
+      </footer>
+    </form>
+  </Frame>
+}
+function TemplateDialog({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'template'}>}) {
+  const [values,setValues]=useState<Record<string,string>>({})
+  const preview=fillTemplate(sheet.command,values)
+  const ready=sheet.names.every(name=>Object.hasOwn(values,name) && values[name].trim()) && preview.length<=65536
+  return <Frame ws={ws} title="填写参数" icon={SquareTerminal} className="snippet-dialog template-dialog">
+    <form autoComplete="off" onSubmit={submit(()=>{
+      if(!ready)return
+      ws.dismiss()
+      sheet.insert(preview)
+    })}>
+      <div className="form-body">
+        {sheet.names.map((name,index)=><Field key={name} label={name}>
+          <input autoFocus={index===0} spellCheck={false} required maxLength={512} aria-label={name}
+            value={Object.hasOwn(values,name)?values[name]:''}
+            onChange={e=>setValues({...values,[name]:e.target.value})}/>
+        </Field>)}
+        <small>命令预览 · 仅填入，按回车后才会执行</small>
+        <pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:180,overflow:'auto',margin:0}}>{preview}</pre>
+      </div>
+      <footer className="dialog-actions">
+        <button className="secondary" type="button" onClick={()=>ws.dismiss()}>取消</button>
+        <button className="primary" disabled={!ready}>插入预览</button>
+      </footer>
+    </form>
+  </Frame>
+}
+
+function SnippetDialog({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'snippet'}>}) {
+  const initial=sheet.snippet
+  const [name,rename] = useState(initial?.name??'')
+  const [command,edit] = useState(initial?.command??'')
+  const save = () => {
+    if (!name.trim() || !command.trim()) return
+    const snippet = {id:initial?.id??id(),name:name.trim(),command:command.trim()}
+    ws.saveSnippets(initial ? ws.snippets.map(s=>s.id===initial.id?snippet:s) : [snippet,...ws.snippets])
+    ws.dismiss(); ws.notify('快捷命令已保存')
+  }
+  return <Frame ws={ws} title={initial?'编辑快捷命令':'添加快捷命令'} icon={SquareTerminal}>
+    <form onSubmit={submit(save)}>
+      <div className="form-body">
+        <Field label="名称"><input autoFocus value={name} onChange={e=>rename(e.target.value)} maxLength={60} placeholder="例如 查看磁盘空间"/></Field>
+        <Field label="命令" hint="保存在本机，避免写入密码或其他凭据。"><textarea rows={4} value={command} onChange={e=>edit(e.target.value)}
+          maxLength={8192} placeholder="df -h" spellCheck={false}/></Field>
+      </div>
+      <footer className="dialog-actions">
+        <button type="button" className="secondary" onClick={()=>ws.dismiss()}>取消</button>
+        <button type="submit" className="primary" disabled={!name.trim()||!command.trim()}>保存</button>
+      </footer>
+    </form>
+  </Frame>
+}
+export function Dialogs({ws}:UI) {
+  const sheet=ws.sheet
+  if (!sheet) return null
+  switch (sheet.type) {
+    case 'fleet':return <Suspense fallback={<Spinner/>}><Fleet ws={ws}/></Suspense>
+    case 'runbook':return <Suspense fallback={<Spinner/>}><RunbookDialog ws={ws} sheet={sheet}/></Suspense>
+    case 'import-hosts':return <ImportHosts ws={ws}/>
+    case 'host': return <HostDialog ws={ws} sheet={sheet}/>
+    case 'login': return <LoginDialog ws={ws} sheet={sheet}/>
+    case 'file-preview': return <Suspense fallback={<Spinner/>}><FilePreview ws={ws} sheet={sheet}/></Suspense>
+    case 'archive':return <Suspense fallback={<Spinner/>}><ArchiveView ws={ws} sheet={sheet}/></Suspense>
+    case 'directory-sync': return <Suspense fallback={<Spinner/>}><DirectorySync ws={ws} sheet={sheet}/></Suspense>
+    case 'editor': return <Suspense fallback={<div role="status" className="connection-notice"><Spinner/>正在加载编辑器…</div>}><Editor ws={ws} sheet={sheet}/></Suspense>
+    case 'settings': return <Suspense fallback={<Spinner/>}><SettingsDialog ws={ws} sheet={sheet}/></Suspense>
+    case 'palette': return <Palette ws={ws}/>
+    case 'demo': return <DemoDialog ws={ws}/>
+    case 'guide': return <GuideDialog ws={ws}/>
+    case 'provider': return <ProviderDialog ws={ws} sheet={sheet}/>
+    case 'ai-bridge': return <AiBridgeDialog ws={ws}/>
+    case 'ai-approval':
+      return <Frame ws={ws} title="AI 高危操作确认" icon={ShieldAlert} className="confirm-dialog">
+        <div className="form-body">
+          <p>外部 AI 请求在 <strong>{sheet.request.hostName}</strong> 执行以下操作，系统已为你暂停：</p>
+          <div className="risk-banner danger"><AlertTriangle size={15}/><span>{sheet.request.reason}</span></div>
+          <pre className="paste-preview">{sheet.request.command}</pre>
+        </div>
+        <footer className="dialog-actions">
+          <button className="secondary" onClick={() => ws.respondAiApproval(sheet.request.id, false)}>拒绝执行</button>
+          <button className="destructive" onClick={() => ws.respondAiApproval(sheet.request.id, true)}>仍要允许</button>
+        </footer>
+      </Frame>
+    case 'template':return <TemplateDialog ws={ws} sheet={sheet}/>
+    case 'snippet': return <SnippetDialog ws={ws} sheet={sheet}/>
+    case 'compare': return <Compare ws={ws} sheet={sheet}/>
+    case 'relay': return <Relay ws={ws} sheet={sheet}/>
+    case 'paste': {
+      const risk = detectRisk(sheet.text)
+      return <Frame ws={ws} title="确认粘贴到终端" icon={Clipboard}>
+        <div className="form-body">
+          <p>内容含换行或控制字符，粘贴到 {sheet.session.host.name} 后可能立即执行命令。请先核对。</p>
+          {risk.level !== 'safe' && <div className={'risk-banner ' + risk.level}>
+            <AlertTriangle size={15}/><span>{risk.level === 'danger' ? '高危提醒：' : '操作提示：'}{risk.reason}</span>
+          </div>}
+          <pre className="paste-preview">{sheet.text.replace(/\r\n/g,'\n').replace(/\r/g,'\n').replaceAll('\x1b','␛')}</pre>
+        </div>
+        <footer className="dialog-actions">
+          <button className="secondary" onClick={()=>ws.dismiss()}>取消</button>
+          <button className={risk.level === 'danger' ? 'destructive' : 'primary'} disabled={sheet.session.state!=='connected'}
+            onClick={()=>{sheet.session.terminal.paste(sheet.text);ws.dismiss()}}>确认粘贴</button>
+        </footer>
+      </Frame>
+    }
+    case 'confirm':case 'prompt': return <ConfirmDialog key={sheet.type} ws={ws} sheet={sheet}/>
+  }
+}

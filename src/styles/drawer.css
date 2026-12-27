@@ -1,0 +1,229 @@
+.drawer {
+  border-top: 1px solid var(--line); background: var(--drawer-bg); display: flex; flex-direction: column; min-width: 0; overflow: hidden;
+  container: drawer / inline-size; --x: clamp(14px, 1.4vw, 22px);
+}
+.drawer-head {
+  flex: none; height: 42px; display: flex; align-items: center;
+  padding: 0 calc(var(--x) - 4px) 0 var(--x); gap: 12px; border-bottom: 1px solid var(--line);
+}
+.drawer-tabs { position: relative; display: flex; height: 100%; gap: clamp(16px, 1.8vw, 28px) }
+.drawer-tabs button { height: 100%; position: relative; border-radius: 0; color: var(--muted); font-size: 12.5px; font-weight: 500 }
+.drawer-tabs button[aria-selected=true] { color: var(--text) }
+.drawer-tabs button:not([aria-selected=true]):hover { color: var(--text) }
+.drawer-tabs button small {
+  display: grid; place-items: center; border-radius: 999px; background: var(--text); color: var(--bg);
+  font-size: 10px; margin-left: -2px; min-width: 16px; height: 16px; padding: 0 4px;
+}
+.tab-indicator {
+  position: absolute; bottom: -1px; left: 0; height: 1.5px;
+  background: var(--text); transition: transform 200ms var(--out), width 200ms var(--out);
+}
+.drawer-head .tools { gap: 4px }
+.drawer-tools .tool { width: 26px; height: 26px; border-radius: 6px }
+.upload-file { color: var(--body); gap: 5px; font-size: 12px; padding: 0 8px; min-height: 26px; border-radius: 6px }
+.upload-file:hover:not(:disabled) { color: var(--text); background: var(--over) }
+.drawer-close { display: none }
+.drawer-body { flex: 1; min-height: 0; min-width: 0; animation: fade-in 150ms var(--out) }
+
+.file-pane { display: flex; flex-direction: column; min-height: 0; height: 100% }
+.path-row {
+  display: flex; flex: none; align-items: center; gap: 3px; height: 36px;
+  padding: 0 calc(var(--x) - 4px) 0 calc(var(--x) - 6px);
+  border-bottom: 1px solid var(--line); color: var(--tools);
+}
+.path-row .tool { height: 24px; width: 24px; border-radius: 6px }
+.path-row .divider { height: 13px; margin: 0 4px }
+.crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; height: 100%; overflow-x: auto; scrollbar-width: none }
+.crumbs::-webkit-scrollbar { display: none }
+.crumbs button { padding: 0 5px; height: 23px; font-weight: 450; font-size: 12px; border-radius: 5px; font-family: var(--mono) }
+.crumbs button:hover { background: var(--over) }
+.crumbs .slash, .crumb span { color: var(--subtle); font-size: 12px }
+.crumb { display: flex; flex: none; align-items: center; gap: 2px }
+.crumb:nth-last-child(2) { color: var(--text) }
+.crumbs .path-space { flex: 1; min-width: 35px; cursor: text }
+.crumbs .path-space:hover { background: none }
+.path-input { flex: 1; min-width: 0 }
+.path-input input, .file-filter {
+  color: var(--text); width: 100%; font-size: 12px; height: 25px; border-radius: 6px;
+  padding: 0 8px; background: var(--field); border: 1px solid var(--field-line);
+}
+.file-filter { width: min(170px, 27%); margin: 0 4px }
+.file-filter:focus, .path-input input:focus { border-color: var(--focus) }
+.file-warning { display: flex; align-items: center; background: color-mix(in srgb, var(--warn) 10%, transparent); color: var(--warn); flex: none; padding: 4px var(--x); font-size: 12px; gap: 10px }
+.file-warning span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.file-warning .tool { width: 22px; height: 22px }
+
+/* File table: rule only under header, rows apart by space & quiet hover fill (taste-skill craft.md) */
+.file-list { flex: 1; min-height: 0; overflow: auto; font-size: 12.5px; outline: 0; scrollbar-width: none; padding-bottom: 6px }
+.file-list::-webkit-scrollbar { display: none }
+.file-grid {
+  display: grid; grid-template-columns: minmax(100px, 1fr) 14% 24% minmax(90px, 17%) 44px;
+  align-items: center; gap: 8px; padding: 0 calc(var(--x) - 6px) 0 var(--x);
+}
+.file-header {
+  height: 29px; position: sticky; top: 0; z-index: 1;
+  border-bottom: 1px solid var(--line); background: var(--drawer-bg);
+}
+.file-header button {
+  border-radius: 0; height: 100%; color: var(--muted); font-weight: 500;
+  justify-content: flex-start; gap: 5px; font-size: 11.5px; text-align: left; background: none;
+}
+.file-header button:hover { color: var(--text) }
+.file-row {
+  height: 33px; color: var(--muted); font-size: 12.5px;
+  font-variant-numeric: tabular-nums; white-space: nowrap; transition: background-color 110ms;
+}
+.file-row:hover { background: var(--over) }
+.file-row.selected { background: var(--selected) }
+.file-row .file-name { height: 100%; color: var(--body); justify-content: flex-start; gap: 9px; min-width: 0; font-weight: 450 }
+.file-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.file-row .file-name:hover { color: var(--text) }
+.file-row .file-name:active { transform: none }
+.file-name > .lucide { color: var(--muted) }
+.file-name > .folder-glyph { color: var(--text) }
+.file-row .file-mode { font-family: var(--mono); font-size: 11.5px }
+.row-menu { justify-self: end; display: flex; align-items: center; justify-content: flex-end; gap: 2px }
+.row-menu .tool { width: 22px; height: 22px; border-radius: 5px; color: var(--muted); opacity: 0 }
+.row-menu .tool:last-child { opacity: .65 }
+.file-row:hover .tool, .file-row.selected .tool, .row-menu .tool:focus-visible { opacity: 1 }
+.list-empty { padding: 20px; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 8px }
+
+.activity-list { height: 100%; overflow: auto; padding: 4px var(--x) }
+.activity-list > div {
+  display: flex; align-items: center; gap: 10px; min-height: 52px;
+  padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 12.5px;
+}
+.activity-list > div:last-child { border-bottom: 0 }
+.activity-list .list-symbol {
+  display: grid; place-items: center; color: var(--body); width: 28px; height: 28px;
+  border-radius: 7px; background: var(--fill-2); border: 1px solid var(--line); flex: none;
+}
+.activity-list > div > div { flex: 1; min-width: 0; display: grid; gap: 2px }
+.activity-list strong { font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.activity-list small, .activity-list code { color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11.5px }
+.activity-list code { font-family: var(--mono); user-select: text }
+.activity-list .tool { width: 25px; height: 25px }
+.insert {
+  height: 26px; padding: 0 10px; border-radius: 6px;
+  color: var(--body); background: var(--fill); border: 1px solid var(--field-line); font-size: 12px;
+}
+.insert:hover:not(:disabled) { color: var(--primary-ink); background: var(--primary); border-color: var(--primary) }
+.transfer-row > span:not(:first-child) { display: flex; gap: 5px; align-items: center; margin-left: 12px; color: var(--muted); font-size: 12px }
+.transfer-row.complete .transfer-state svg { color: var(--success) }
+.transfer-row.failed .transfer-state svg { color: var(--danger) }
+.transfer-row progress { height: 4px; width: 100%; accent-color: var(--text) }
+
+@container drawer (max-width:680px) {
+  .file-grid { grid-template-columns: minmax(100px, 1fr) 13% 24% 17% 24px; gap: 5px }
+  .file-row, .file-row .file-mode { font-size: 11.5px }
+  .row-menu .tool:first-child:not(:only-child) { display: none }
+  .drawer-head .tools { gap: 2px }
+  .drawer-tabs { gap: 16px }
+  .drawer-tabs button { font-size: 12px }
+  .upload-file span { display: none }
+}
+@container drawer (max-width:570px) {
+  .file-grid { grid-template-columns: minmax(80px, 1fr) 19% 130px 24px }
+  .file-mode, .drawer-tools .new-file { display: none }
+  .drawer-tabs button { gap: 0 }
+  .drawer-tabs button svg { display: none }
+  .drawer-head { gap: 4px }
+}
+@container drawer (max-width:440px) {
+  .file-grid { grid-template-columns: minmax(70px, 1fr) 24% 24px }
+  .file-mtime { display: none }
+  .drawer-tabs { gap: 12px }
+  .drawer-tools .link span { display: none }
+  .activity-list > div { gap: 5px }
+  .activity-list .list-symbol { display: none }
+  .transfer-row > span:not(:first-child) { margin-left: 5px; font-size: 11px }
+}
+
+/* Port-forwarding tunnels page */
+.tunnel-page { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; overflow: auto; height: 100%; }
+.tunnel-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tunnel-form input { width: 132px; }
+.tunnel-form .select-wrap { min-width: 240px; }
+.tunnel-auto { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2, #9a9a9a); }
+.tunnel-list { display: flex; flex-direction: column; border-top: 1px solid var(--line, #2a2a2a); }
+.tunnel-row { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line, #2a2a2a); }
+.tunnel-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tunnel-main code { font-size: 12px; opacity: .78; word-break: break-all; }
+.tunnel-main small { font-size: 12px; color: var(--text-2, #9a9a9a); }
+.tunnel-main small.ok-text { color: var(--green, #52c98f); }
+.tunnel-main small.error-text { color: var(--red, #e5646a); }
+
+/* Processes and network pages */
+.ops-page { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; overflow: hidden; height: 100%; }
+.ops-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ops-toolbar input { min-width: 180px; }
+.ops-count { font-size: 12px; opacity: .65; }
+.ops-table-wrap { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--line, #2a2a2a); }
+.ops-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.ops-table th { position: sticky; top: 0; background: var(--panel, #161616); text-align: left; font-weight: 550; padding: 6px 8px; border-bottom: 1px solid var(--line, #2a2a2a); white-space: nowrap; }
+.ops-table td { padding: 5px 8px; border-bottom: 1px solid var(--line-soft, #ffffff0d); white-space: nowrap; }
+.ops-table td.num { text-align: right; }
+.ops-table td.cmd { max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
+.ops-signals { display: flex; gap: 6px; }
+.ops-signals .link { font-size: 11px; padding: 0; }
+.proc-sort { display: inline-flex; align-items: center; gap: 3px; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+.ops-empty { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 22px; opacity: .7; font-size: 13px; }
+.ops-subtabs { display: inline-flex; gap: 4px; }
+.ops-subtabs button { background: none; border: 0; border-radius: 7px; padding: 5px 10px; font: inherit; font-size: 12px; color: inherit; opacity: .65; cursor: pointer; }
+.ops-subtabs button[aria-selected="true"] { background: var(--elevated, #262626); opacity: 1; }
+.ops-diag { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; }
+.ops-inline { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; opacity: .8; }
+.ops-inline input { width: 54px; min-width: 0; }
+.ops-hint { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; opacity: .6; margin: 0; }
+.ops-output { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 10px 12px; border: 1px solid var(--line, #2a2a2a); border-radius: 8px; font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+
+/* Keep many tool tabs usable in narrow windows */
+.drawer-tabs { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.drawer-tabs::-webkit-scrollbar { display: none; }
+.drawer-tabs button { flex: none; white-space: nowrap; }
+
+/* systemd service management status badges and journalctl log viewer */
+.svc-state { display: inline-flex; align-items: center; gap: 4px; font: 500 11.5px/1.2 var(--mono); white-space: nowrap; }
+.svc-state::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); flex: none; }
+.svc-state.active { color: var(--success); }
+.svc-state.active::before { background: var(--success); }
+.svc-state.failed { color: var(--danger); }
+.svc-state.failed::before { background: var(--danger); }
+.svc-state.inactive { color: var(--muted); }
+.svc-auto { font: 11.5px var(--mono); color: var(--muted); white-space: nowrap; }
+.svc-log-pane {
+  display: flex; flex-direction: column; gap: 6px; max-height: 44%; min-height: 110px;
+  border: 1px solid var(--line); border-radius: 4px; background: var(--bg); padding: 8px 10px; overflow: hidden;
+}
+.svc-log-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; font-size: 12px; }
+.svc-log-head strong { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: var(--text); }
+.svc-log-actions { display: inline-flex; align-items: center; gap: 10px; }
+.svc-log-actions .link { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.svc-log-pane .ops-output { flex: 1; min-height: 0; overflow: auto; margin: 0; }
+
+/* SFTP recursive remote search & batch rename */
+.sftp-subpane {
+  display: flex; flex-direction: column; gap: 6px; padding: 6px 10px;
+  border-bottom: 1px solid var(--line); background: var(--side-bg); flex: none;
+}
+.sftp-search-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sftp-search-bar input {
+  flex: 1; min-width: 110px; height: 26px; padding: 0 8px;
+  border: 1px solid var(--field-line); border-radius: 4px; background: var(--field); color: var(--text); font-size: 12px;
+}
+.sftp-search-results, .batch-rename-preview {
+  list-style: none; margin: 0; padding: 0; max-height: 128px; overflow: auto;
+  display: flex; flex-direction: column; gap: 2px; font-size: 12px;
+}
+.sftp-search-results li { display: flex; align-items: center; gap: 8px; padding: 2px 4px; border-radius: 3px; }
+.sftp-search-results li:hover { background: var(--over); }
+.sftp-hit-main {
+  flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; text-align: left;
+  overflow: hidden; white-space: nowrap; color: var(--text);
+}
+.sftp-hit-main code { font: 12px var(--mono); color: var(--text); flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
+.sftp-hit-main span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.sftp-search-empty { font-size: 11.5px; color: var(--muted); }
+.batch-rename-preview li { display: flex; align-items: center; gap: 6px; font: 11.5px var(--mono); color: var(--muted); }
+.batch-rename-preview li.changed strong { color: var(--text); font-weight: 500; }
+.batch-rename-preview li.err strong, .batch-rename-preview li.err em { color: var(--danger); font-style: normal; }

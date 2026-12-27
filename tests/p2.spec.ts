@@ -1,0 +1,36 @@
+import { test, expect } from '@playwright/test'
+
+test('command bar sends to the active session, recalls history and batch-sends only to explicitly selected tabs', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('.terminal-pane.active .xterm-rows')).toContainText('fastfetch')
+  const bar = page.getByRole('textbox', { name: '命令输入栏' })
+  await expect(bar).toBeVisible()
+  await bar.fill('echo 命令栏测试')
+  await bar.press('Enter')
+  await expect(page.locator('.terminal-pane.active .xterm-rows')).toContainText('命令栏测试')
+  await bar.press('ArrowUp')
+  await expect(bar).toHaveValue('echo 命令栏测试')
+  await bar.fill('')
+  // Ctrl+click another tab selects it without switching away from the active tab.
+  await page.locator('.tab', { hasText: 'Database' }).locator('.tab-main').click({ modifiers: ['Control'] })
+  await expect(page.locator('.tab.batch-selected')).toHaveCount(1)
+  await expect(page.locator('.batch-send')).toContainText('发送到已选 1 个会话')
+  await bar.fill('echo 批量测试')
+  await page.locator('.batch-send').click()
+  await expect(page.locator('.batch-status')).toContainText('已发送（不代表远端执行成功）')
+  await page.getByRole('button', { name: '取消多选' }).click()
+  await expect(page.locator('.tab.batch-selected')).toHaveCount(0)
+})
+
+test('terminal theme picker offers at least 20 schemes and persists the choice', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '设置', exact: true }).click()
+  const picker = page.getByRole('combobox', { name: '终端配色' })
+  await expect(picker).toBeVisible()
+  const count = await picker.locator('option').count()
+  expect(count).toBeGreaterThanOrEqual(20)
+  await picker.selectOption('dracula')
+  await page.reload()
+  const prefs = await page.evaluate(() => JSON.parse(localStorage.getItem('astrashell.v1.prefs')!))
+  expect(prefs.terminalTheme).toBe('dracula')
+})

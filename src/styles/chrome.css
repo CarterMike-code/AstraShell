@@ -1,0 +1,61 @@
+/* Calm, razor-sharp workspace chrome following taste-skill product window & sidebar rules */
+.shell {
+  width: 100%; height: 100%; display: flex; overflow: hidden; background: var(--bg); isolation: isolate;
+}
+.work-area { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0 }
+.panels { flex: 1; display: flex; min-height: 0; min-width: 0 }
+.main-stack { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0 }
+.side-slot, .monitor-slot, .drawer-slot { position: relative; flex: none; z-index: 2 }
+.side-slot, .monitor-slot { height: 100%; width: 0; transition: width var(--layout) }
+.drawer-slot { height: 0; transition: height var(--layout) }
+.with-side .side-slot { width: var(--side) }
+.with-monitor .monitor-slot { width: var(--monitor) }
+.with-drawer .drawer-slot { height: var(--drawer) }
+.sidebar {
+  position: absolute; inset: 0 0 0 auto; width: var(--side);
+  display: flex; flex-direction: column;
+}
+.monitor { position: absolute; inset: 0 auto 0 0; width: var(--monitor) }
+.drawer { position: absolute; inset: 0 0 auto; height: var(--drawer) }
+.resizer { position: absolute; z-index: 6; touch-action: none }
+.resizer-side, .resizer-monitor, .resizer-split { width: 7px; height: 100%; top: 0; cursor: col-resize }
+.resizer-side { right: -3px }
+.resizer-monitor { left: -3px }
+.resizer-drawer { width: 100%; height: 7px; left: 0; top: -3px; cursor: row-resize }
+.resizer::after { content: ''; position: absolute; background: var(--line-strong); opacity: 0; transition: opacity 140ms }
+.resizer-side::after, .resizer-monitor::after, .resizer-split::after { inset: 0 3px }
+.resizer-drawer::after { inset: 3px 0 }
+.resizer:hover::after, .resizer:active::after { opacity: 1 }
+.dragging .shell * { transition: none !important; pointer-events: none }
+.dragging .shell .resizer { pointer-events: auto }
+
+.led { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--subtle); flex: none; opacity: .45 }
+.led.connected { background: var(--success); opacity: 1 }
+.led.connecting { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); opacity: 1 }
+.led.disconnected { background: var(--danger); opacity: .85 }
+
+.os-icon {
+  display: inline-grid; place-items: center; flex: none; border-radius: 7px;
+  background: var(--fill-2); color: var(--body);
+  box-shadow: inset 0 0 0 1px var(--line); overflow: hidden;
+}
+[data-theme=light] .os-icon {
+  background: #ffffff; color: #262626;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / .09), 0 1px 2px rgb(0 0 0 / .05);
+}
+.os-icon svg { display: block; width: 58%; height: 58% }
+
+.statusbar {
+  position: relative; z-index: 3; width: 100%; height: var(--status-h);
+  border-top: 1px solid var(--line); display: flex; align-items: center; flex: none;
+  background: var(--top-bg); padding: 0 14px; gap: 15px; color: var(--muted);
+  font-size: 11.5px; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.statusbar span, .statusbar button { display: inline-flex; align-items: center; gap: 5px; height: 100%; white-space: nowrap; border-radius: 0 }
+.statusbar button:hover { color: var(--text) }
+.statusbar .security { margin-right: -8px }
+.statusbar .security.good { color: var(--text) }
+.statusbar .security.good svg { color: var(--success) }
+.statusbar .endpoint { max-width: 32%; overflow: hidden; display: block; text-overflow: ellipsis; font-family: var(--mono); font-size: 11px }
+.statusbar .demo-badge { color: var(--muted) }
+.statusbar .font-size { gap: 3px }

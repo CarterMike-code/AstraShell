@@ -1,0 +1,332 @@
+name: Release Windows
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    name: Build Windows x64
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      signing: ${{ steps.signing.outputs.enabled }}
+    steps:
+      # Only flags reach the runner here. The signing credentials stay in the signing steps.
+      - name: Check optional SignPath configuration
+        id: signing
+        shell: pwsh
+        env:
+          HAS_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+          HAS_ORG: ${{ secrets.SIGNPATH_ORGANIZATION_ID != '' }}
+          HAS_PROJECT: ${{ secrets.SIGNPATH_PROJECT_SLUG != '' }}
+          HAS_POLICY: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG != '' }}
+        run: |
+          $flags = @($env:HAS_TOKEN, $env:HAS_ORG, $env:HAS_PROJECT, $env:HAS_POLICY)
+          $count = @($flags | Where-Object { $_ -eq 'true' }).Count
+          if ($count -notin 0, 4) { throw 'Incomplete SignPath configuration. Refusing unsigned fallback.' }
+          $enabled = ($count -eq 4).ToString().ToLowerInvariant()
+          "enabled=$enabled" >> $env:GITHUB_OUTPUT
+
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      # pack runs build (including typecheck), checks ASAR and reads back Electron Fuses.
+      - name: Typecheck, build and package desktop app
+        run: npm run pack
+
+      - name: Create portable ZIP, NSIS Setup.exe, and SHA256SUMS.txt
+        id: meta
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match package.json version $version."
+          }
+
+          $unpacked = Join-Path (Get-Location) "artifacts\$version\AstraShell-win32-x64"
+          if (-not (Test-Path (Join-Path $unpacked 'AstraShell.exe'))) {
+            throw "Packaged app not found: $unpacked\AstraShell.exe"
+          }
+
+          $assets = Join-Path (Get-Location) 'release-assets'
+          New-Item -ItemType Directory -Force -Path $assets | Out-Null
+
+          $zip = Join-Path $assets "AstraShell-$version-Windows-x64.zip"
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          [IO.Compression.ZipFile]::CreateFromDirectory($unpacked, $zip, 'Optimal', $true)
+
+          $makensis = @(
+            (Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'),
+            (Join-Path $env:ProgramFiles 'NSIS\makensis.exe')
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $makensis) {
+            $cmd = Get-Command makensis -ErrorAction SilentlyContinue
+            if ($cmd) { $makensis = $cmd.Source }
+          }
+          if (-not $makensis) {
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Could not install NSIS.' }
+            $makensis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+          }
+          if (-not (Test-Path $makensis)) { throw 'makensis.exe was not found.' }
+
+          $setup = Join-Path $assets "AstraShell-$version-Setup.exe"
+          # SOURCE_DIR / OUT_FILE overrides are absolute so NSIS path resolution
+          # (relative to scripts\installer.nsi) does not matter.
+          & $makensis "/DAPP_VERSION=$version" "/DSOURCE_DIR=$unpacked" "/DOUT_FILE=$setup" "scripts\installer.nsi"
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path $setup)) { throw "Installer was not created: $setup" }
+
+          $lines = foreach ($file in @($zip, $setup)) {
+            $hash = (Get-FileHash -Algorithm SHA256 -Path $file).Hash
+            "$hash  $(Split-Path $file -Leaf)"
+          }
+          [IO.File]::WriteAllLines((Join-Path $assets 'SHA256SUMS.txt'), [string[]]$lines)
+          Get-Content (Join-Path $assets 'SHA256SUMS.txt')
+
+      - name: Upload unsigned release assets
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-unsigned
+          path: release-assets/*
+          if-no-files-found: error
+
+      - name: Upload unpacked app for signing
+        if: steps.signing.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-unpacked
+          path: artifacts/${{ steps.meta.outputs.version }}/AstraShell-win32-x64
+          if-no-files-found: error
+
+  sign:
+    name: Sign with SignPath Foundation
+    needs: build
+    if: needs.build.outputs.signing == 'true'
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download unpacked app
+        uses: actions/download-artifact@v8
+        with:
+          name: windows-unpacked
+          path: unpacked
+
+      - name: Stage AstraShell.exe for signing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Get-ChildItem -Path unpacked -Recurse -Filter AstraShell.exe | Select-Object -First 1
+          if (-not $exe) { throw 'AstraShell.exe not found in unpacked artifact.' }
+          # Keep the AstraShell-win32-x64 folder name so the rebuilt ZIP matches the portable layout.
+          $appdir = Join-Path (Get-Location) 'app\AstraShell-win32-x64'
+          New-Item -ItemType Directory -Force -Path $appdir | Out-Null
+          Copy-Item (Join-Path $exe.Directory.FullName '*') $appdir -Recurse -Force
+          New-Item -ItemType Directory -Force -Path sign-app | Out-Null
+          Copy-Item (Join-Path $appdir 'AstraShell.exe') (Join-Path 'sign-app' 'AstraShell.exe') -Force
+          "appdir=$appdir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Upload unsigned AstraShell.exe
+        id: upload-app
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-astrashell-exe
+          path: sign-app/AstraShell.exe
+          if-no-files-found: error
+
+      - name: Submit AstraShell.exe to SignPath
+        uses: SignPath/github-action-submit-signing-request@v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload-app.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: "21600"
+          output-artifact-directory: signed-app
+
+      - name: Rebuild portable ZIP and Setup.exe with the signed AstraShell.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = '${{ needs.build.outputs.version }}'
+          $signed = Get-ChildItem -Path signed-app -Recurse -Filter AstraShell.exe | Select-Object -First 1
+          if (-not $signed) { throw 'Signed AstraShell.exe was not downloaded from SignPath.' }
+          $sig = Get-AuthenticodeSignature $signed.FullName
+          if ($sig.Status -ne 'Valid') { throw "Signed AstraShell.exe Authenticode status is $($sig.Status)" }
+          Copy-Item $signed.FullName (Join-Path $env:appdir 'AstraShell.exe') -Force
+
+          $appdir = $env:appdir
+          $assets = Join-Path (Get-Location) 'release-assets'
+          New-Item -ItemType Directory -Force -Path $assets | Out-Null
+          $zip = Join-Path $assets "AstraShell-$version-Windows-x64.zip"
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          [IO.Compression.ZipFile]::CreateFromDirectory($appdir, $zip, 'Optimal', $true)
+
+          $makensis = @(
+            (Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'),
+            (Join-Path $env:ProgramFiles 'NSIS\makensis.exe')
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $makensis) {
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Could not install NSIS.' }
+            $makensis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+          }
+          $setup = Join-Path $assets "AstraShell-$version-Setup.exe"
+          & $makensis "/DAPP_VERSION=$version" "/DSOURCE_DIR=$appdir" "/DOUT_FILE=$setup" "scripts\installer.nsi"
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed with exit code $LASTEXITCODE" }
+
+          New-Item -ItemType Directory -Force -Path sign-setup | Out-Null
+          Copy-Item $setup (Join-Path 'sign-setup' "AstraShell-$version-Setup.exe") -Force
+
+      - name: Upload unsigned Setup.exe
+        id: upload-setup
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-setup-exe
+          path: sign-setup/AstraShell-${{ needs.build.outputs.version }}-Setup.exe
+          if-no-files-found: error
+
+      - name: Submit Setup.exe to SignPath
+        uses: SignPath/github-action-submit-signing-request@v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload-setup.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: "21600"
+          output-artifact-directory: signed-setup
+
+      - name: Collect signed assets and write SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = '${{ needs.build.outputs.version }}'
+          $assets = Join-Path (Get-Location) 'release-assets'
+          $signedSetup = Get-ChildItem -Path signed-setup -Recurse -Filter "AstraShell-$version-Setup.exe" | Select-Object -First 1
+          if (-not $signedSetup) { throw 'Signed Setup.exe was not downloaded from SignPath.' }
+          $sig = Get-AuthenticodeSignature $signedSetup.FullName
+          if ($sig.Status -ne 'Valid') { throw "Signed Setup.exe Authenticode status is $($sig.Status)" }
+          Copy-Item $signedSetup.FullName (Join-Path $assets "AstraShell-$version-Setup.exe") -Force
+
+          $zip = Join-Path $assets "AstraShell-$version-Windows-x64.zip"
+          $setup = Join-Path $assets "AstraShell-$version-Setup.exe"
+          $lines = foreach ($file in @($zip, $setup)) {
+            $hash = (Get-FileHash -Algorithm SHA256 -Path $file).Hash
+            "$hash  $(Split-Path $file -Leaf)"
+          }
+          [IO.File]::WriteAllLines((Join-Path $assets 'SHA256SUMS.txt'), [string[]]$lines)
+          Get-Content (Join-Path $assets 'SHA256SUMS.txt')
+
+      - name: Upload signed release assets
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-signed
+          path: release-assets/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [build, sign]
+    if: >-
+      !cancelled() && github.ref_type == 'tag' && needs.build.result == 'success' &&
+      ((needs.build.outputs.signing == 'true' && needs.sign.result == 'success') ||
+       (needs.build.outputs.signing == 'false' && needs.sign.result == 'skipped'))
+    permissions:
+      actions: read
+      contents: write
+    runs-on: windows-latest
+    steps:
+      - name: Download signed assets
+        if: ${{ needs.sign.result == 'success' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: windows-signed
+          path: release-assets
+
+      - name: Download unsigned assets
+        if: ${{ needs.sign.result != 'success' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: windows-unsigned
+          path: release-assets
+
+      - name: Create or update the GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+          SIGNED: ${{ needs.build.outputs.signing }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:TAG
+          $repo = $env:GITHUB_REPOSITORY
+          if ($tag -cne "v$env:VERSION" -or $tag -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?$') {
+            throw 'Release tag does not match the packaged version.'
+          }
+
+          $zip = "AstraShell-$env:VERSION-Windows-x64.zip"
+          $setup = "AstraShell-$env:VERSION-Setup.exe"
+          $files = @($zip, $setup, 'SHA256SUMS.txt') | ForEach-Object {
+            $file = Get-Item -LiteralPath (Join-Path 'release-assets' $_)
+            if ($file.PSIsContainer -or !$file.Length) { throw "Bad release asset: $_" }
+            $file.FullName
+          }
+          $sums = Get-Content -LiteralPath $files[2]
+          if ($sums.Count -ne 2) { throw 'Expected exactly two SHA256SUMS records.' }
+          foreach ($path in $files[0..1]) {
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash
+            if ($sums -notcontains "$hash  $(Split-Path $path -Leaf)") {
+              throw "Release asset failed SHA256 verification: $path"
+            }
+          }
+
+          $signing = if ($env:SIGNED -eq 'true') { '已通过 Authenticode 签名校验。' } else { '此版本未签名，Windows 可能提示未知发布者。' }
+          $notes = @(
+            'AstraShell 是本地优先的 SSH 终端和 SFTP 工作台，支持实时监控、中英文界面与 AI 运维助手。'
+            ''
+            '### Windows x64'
+            "- **安装版** · $setup，安装到当前用户目录。"
+            "- **便携版** · $zip，完整解压后运行 AstraShell.exe。"
+            "- **校验** · 使用同页的 SHA256SUMS.txt 核对所下载文件的 SHA-256。$signing"
+            ''
+            "[功能与验收范围](https://github.com/$repo/blob/$tag/RELEASE_NOTES_$env:VERSION.md)"
+          ) -join [Environment]::NewLine
+
+          # A missing release is expected when publishing a new tag.
+          $PSNativeCommandUseErrorActionPreference = $false
+          gh release view $tag --repo $repo *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @files --clobber --repo $repo
+          } else {
+            gh release create $tag @files --verify-tag --title "AstraShell $tag" --notes $notes --repo $repo
+          }
+          if ($LASTEXITCODE -ne 0) { throw "GitHub Release update failed with exit code $LASTEXITCODE" }

@@ -1,0 +1,225 @@
+/* Shared desktop surfaces. The terminal owns its ANSI palette independently. */
+:root, :root[data-theme=light] {
+  --ui: var(--ui-font);
+  --mono: var(--terminal-font);
+  --bg: var(--ui-bg);
+  --side-bg: var(--ui-sidebar);
+  --top-bg: var(--ui-sidebar);
+  --drawer-bg: var(--ui-bg);
+  --inspector: var(--ui-sidebar);
+  --text: var(--ui-text);
+  --body: var(--ui-text);
+  --muted: var(--ui-muted);
+  --subtle: var(--ui-muted);
+  --tools: var(--ui-muted);
+  --line: var(--ui-line);
+  --line-strong: var(--ui-line);
+  --field-line: #4A4741;
+  --over: var(--ui-hover);
+  --over-strong: var(--ui-selected);
+  --fill: var(--ui-sidebar);
+  --fill-2: var(--ui-hover);
+  --field: var(--ui-bg);
+  --selected: var(--ui-selected);
+  --selected-line: var(--field-line);
+  --focus: var(--ui-accent);
+  --primary: var(--ui-accent);
+  --primary-hover: var(--ui-accent);
+  --primary-ink: white;
+  --accent: var(--text);
+  --blue: var(--text);
+  --success: var(--ui-success);
+  --danger: var(--ui-error);
+  --warn: var(--ui-warning);
+  --popover: var(--ui-bg);
+  --glass: var(--popover);
+  --grid: var(--line);
+  --cpu: var(--text);
+  --memory: var(--text);
+  --disk: var(--muted);
+  --rx: var(--text);
+  --tx: var(--muted);
+  --raised: var(--ui-hover);
+  --folder: var(--text);
+  --panel: var(--drawer-bg);
+  --elevated: var(--raised);
+  --text-2: var(--muted);
+  --line-soft: var(--line);
+  --green: var(--success);
+  --red: var(--danger);
+  --yellow: var(--warn);
+  --cyan: var(--cpu);
+  --status-h: 28px;
+}
+:root[data-theme=light] { --field-line: #D5D1C9 }
+body { font-family: var(--ui); font-size: var(--ui-size); letter-spacing: normal }
+button, input:not([type=range]), textarea, select, .tool, .file-pick, .switch, .secondary, .primary, .small-button, .destructive, .link {
+  border-radius: var(--radius-control);
+  box-shadow: none;
+}
+.drawer .tools .tool, .drawer .upload-file, .drawer .crumbs button, .drawer .path-row .tool,
+.drawer .row-menu .tool, .monitor .rate, .monitor .model-selector, .dialog .tool, .dialog .preset-chip,
+.menu button, .dialog .select-wrap select, .dialog .choices button { border-radius: var(--radius-control) }
+button:active:not(:disabled), .tool:active:not(:disabled) { transform: none }
+body :is(.primary,.secondary,.destructive,.small-button) { height: 28px; padding-inline: 12px; font-size: 13px; box-shadow: none }
+body .primary, body .primary:hover:not(:disabled) { color: white; background: var(--primary); border-color: transparent }
+body .primary:hover:not(:disabled) { filter: brightness(1.08) }
+body .tool.active { color: var(--text); background: var(--selected); box-shadow: none }
+body :is(.tool,.link):hover:not(:disabled) { background: var(--over); color: var(--text) }
+body :is(button,input,select,textarea):focus-visible { outline: 1px solid var(--focus); outline-offset: -1px }
+.shell, .work-area { background: var(--bg) }
+.panels { padding: 0; gap: 0 }
+.stage, .drawer, .monitor { border-radius: 0; box-shadow: none }
+.statusbar { padding-inline: 12px; gap: 12px; font-size: 12px }
+.statusbar .endpoint { font-size: 12px; color: var(--body) }
+.statusbar .security.good { color: var(--body) }
+.statusbar .latency svg { color: var(--muted) }
+.statusbar button:hover { background: var(--over) }
+@media (max-width:1119px) {
+  .monitor-slot .monitor { padding: 0 }
+  .monitor-slot, .shell.with-monitor .monitor-slot { width: min(348px, 91vw) }
+  .scrim { backdrop-filter: none }
+}
+@media (max-width:649px) { .statusbar { gap: 8px; font-size: 11px; padding-inline: 8px } }
+
+/* Terminal, split panes and command strip */
+.stage { background: var(--ui-bg); color: var(--ui-text); --term-pad: 12px }
+.stage .xterm-mount { margin: 12px 4px 8px var(--term-pad) }
+.stage .alpine::after { background: color-mix(in srgb,var(--ui-bg) 82%, transparent) }
+.stage.welcome-stage { background: var(--bg) }
+.welcome-stage .empty { overflow: auto; justify-content: safe center; color: var(--muted); background: none }
+.stage .empty :is(strong,svg,p) { color: var(--muted) }
+.stage .empty strong { color: var(--text); font-size: 16px }
+.stage .empty .button-group { margin-top: 12px; flex-wrap: wrap; justify-content: center; gap: 8px }
+.stage .empty .secondary { color: var(--text); border-color: var(--field-line); background: var(--fill) }
+.stage .empty .secondary:hover { background: var(--over) }
+.pane-caption, .split .terminal-pane.active .pane-caption {
+  height: 28px; padding-inline: 12px; color: var(--muted); background: var(--side-bg); border-bottom: 1px solid var(--line); box-shadow: none
+}
+.split .terminal-pane.active .pane-caption { color: var(--text); border-bottom-color: var(--focus) }
+.split .terminal-pane:not(.active) { background: transparent }
+.split .resizer-split { background: none }
+.split .resizer-split::after { opacity: 1; background: #454545 }
+.split .resizer-split:hover::after { background: var(--focus) }
+.stage :is(.terminal-search, .connection-notice, .disconnect) {
+  background: var(--popover); color: var(--text); border: 1px solid var(--field-line); border-radius: 4px; box-shadow: none
+}
+.stage :is(.connection-notice .link,.disconnect .small-button) { color: var(--text) }
+.command-bar { z-index: 2; margin: 0; padding: 4px 8px 4px 12px; border-top: 1px solid var(--line); background: var(--bg); color: var(--text) }
+.command-bar:focus-within { border-top-color: var(--focus) }
+.command-prompt { color: var(--muted) }
+.command-input-wrap { gap: 8px }
+.command-bar .command-input { min-width: 60px; height: 28px; font: 13px var(--mono), var(--ui); outline: none }
+.command-input::placeholder { color: var(--muted); font: 13px var(--ui) }
+.command-bar .small-button { height: 28px; padding: 0 12px; border: 0; color: var(--text); background: var(--over) }
+.command-bar .small-button:disabled { opacity: 1; color: var(--muted); background: transparent }
+.command-suggestions { bottom: 100%; left: 0; right: 0; background: var(--popover); border-radius: 4px; box-shadow: none }
+.command-suggestion { min-height: var(--row-height); padding: 4px 12px }
+.command-suggestion .cs-value { font-family: var(--mono) }
+
+/* The lower tools and inspector use the same tab geometry as the session strip. */
+.drawer { --x: 12px }
+.drawer-head, .monitor > header.inspector-header {
+  height: var(--tab-height); padding: 0 8px 0 0; gap: 4px; border-bottom: 1px solid var(--line); background: var(--side-bg)
+}
+.drawer-tabs,.inspector-tabs {
+  display: flex; min-width: 0; height: 100%; gap: 0; padding: 0; border: none; border-radius: 0; background: transparent;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none
+}
+.drawer .drawer-tabs button,.monitor .inspector-tabs button {
+  height: 100%; flex: none; padding-inline: 12px; position: relative; color: var(--muted); font: 400 13px var(--ui);
+  border-radius: 0; border-right: 1px solid var(--line); background: none
+}
+.drawer .drawer-tabs button:hover,.monitor .inspector-tabs button:hover { color: var(--text); background: var(--over) }
+.drawer .drawer-tabs button[aria-selected=true], .monitor .inspector-tabs button[aria-selected=true], [data-theme=light] .inspector-tabs button[aria-selected=true] {
+  background: var(--bg); color: var(--text); box-shadow: none
+}
+:is(.drawer-tabs,.inspector-tabs) button[aria-selected=true]::before {
+  content: ''; position: absolute; inset: 0 0 auto; height: 2px; background: var(--ui-accent)
+}
+.drawer-tabs button small { background: transparent; color: var(--muted); padding: 0; font-size: 12px; border-radius: 0 }
+.drawer-tools { flex: none }
+.drawer-head .tools { gap: 0 }
+.drawer-tools .tool, .path-row .tool { width: 28px; height: 28px }
+.drawer-tools .upload-file { height: 28px; padding: 0 8px; font-size: 13px; background: transparent; color: var(--text) }
+.path-row { padding-inline: 4px; height: 32px; gap: 0 }
+.crumbs button { height: 24px; padding-inline: 4px; font-size: 13px }
+.crumbs .crumb:last-of-type button { color: var(--text) }
+.path-input input,.file-filter { height: 28px; border-radius: 4px }
+.file-list { padding-bottom: 0; scrollbar-width: thin }
+.file-list .file-header,.file-list .file-row { height: var(--row-height); gap: 8px; border-radius: 0; margin: 0; padding-inline: var(--x) 8px }
+.file-header { background: var(--side-bg); border-bottom: 1px solid var(--line) }
+.file-header button { font-weight: 400; font-size: 12px; height: 100%; border-radius: 0 }
+.file-row { font-size: 13px; transition: none }
+.file-row .file-name { gap: 8px; font-weight: 400; border-radius: 0 }
+.file-name > :is(.folder-glyph, .lucide,.code-file) { width: 16px; height: 16px; color: var(--muted) }
+.file-row .file-mode { font-size: 12px }
+.file-row.selected { background: var(--selected); color: var(--text) }
+.row-menu .tool { height: 24px; width: 24px }
+.drawer :is(.transfer-row,.snippet-row,.tunnel-row,.ops-toolbar,.tunnel-form) { border-radius: 0; box-shadow: none }
+.drawer :is(.ops-toolbar,.tunnel-form) input:not([type=checkbox]) { padding: 4px 8px; height: 28px; background: var(--field); border: 1px solid var(--field-line) }
+@container drawer (max-width:760px) {
+  .drawer .drawer-tabs button { padding-inline: 8px }
+  .drawer-head { gap: 0; padding-right: 4px }
+  .drawer-tools .tool { width: 24px }
+}
+@container drawer (max-width:520px) {
+  .drawer .drawer-tabs button { font-size: 12px }
+  .drawer-tools .upload-file { padding-inline: 4px }
+}
+
+.monitor .rate { font: 12px var(--mono); border: 0; background: none }
+.monitor .rate:hover { background: var(--over) }
+.metric-list { padding: 0 12px 12px; scrollbar-width: thin }
+.metric-list .health-banner { padding: 8px 0; margin: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent }
+.health-banner.healthy strong { color: var(--success) }
+.health-inline { margin-left: auto }
+.health-head .space { flex: 0 }
+.metric { padding: 12px 0 }
+.metric-heading { gap: 8px }
+.metric-heading h3,.monitor .host-facts h3 { font-size: 13px; font-weight: 600 }
+.metric-heading strong { font: 500 15px var(--mono); letter-spacing: normal }
+.chart { margin-top: 8px; height: clamp(36px,6vh,64px) }
+.disk-bar { height: 4px; margin-top: 12px; border-radius: 0 }
+.disk-bar > div { background: var(--disk); border-radius: 0 }
+.network-values span:first-child svg { color: var(--rx) }
+.network-values span:last-child svg { color: var(--tx) }
+.host-facts { padding-top: 12px }
+.host-facts dl { gap: 8px }
+@container monitor (max-width: 290px) { .monitor .inspector-tabs button { padding-inline: 8px } }
+
+/* Shared controls and dialogs */
+.dialog, .dialog.glass, .palette, .menu, .toast {
+  border-radius: var(--radius-dialog); background: var(--popover); border-color: var(--field-line); backdrop-filter: none
+}
+.dialog-header > svg:first-child { color: var(--text) }
+.dialog .os-icon, [data-theme=light] .dialog .os-icon { border-radius: 0; background: transparent; box-shadow: none; color: var(--text) }
+.dialog .slider-track span, [data-theme=light] .dialog .slider-track span { background: var(--selected); box-shadow: none; border-radius: 0 }
+.dialog .dialog-symbol { background: none; color: var(--text); border: 0; border-radius: 0 }
+.dialog :is(.pref-box, .host-profile, .ssh-route, .ai-status-card, .ai-connect-card, .ai-audit, .ai-policy-chip, .guide-card, .guide-preview) {
+  border-radius: 0; box-shadow: none; border-inline: none; background: transparent
+}
+.dialog .pref-row { padding-block: 8px }
+.dialog .segments { padding: 0; gap: 0; background: var(--fill); border-radius: 4px; border: 1px solid var(--line) }
+.dialog .segments button { height: 28px; border-radius: 0; border: none; background: transparent }
+.dialog .segments button[aria-pressed=true] { color: var(--text); background: var(--selected); box-shadow: none }
+.dialog .form-body :is(input:not([type=checkbox]),textarea,select), .dialog .select-wrap select, .dialog .pref-row input[type=text],
+.dialog .file-pick, .dialog .file-button, .dialog .small-button,.dialog .link,.dialog .ai-field, .dialog .ai-pill {
+  border-radius: 4px; box-shadow: none
+}
+.dialog .form-body :is(input:not([type=checkbox]):not([type=range]), select), .dialog .pref-row input[type=text] {
+  height: 28px; padding-inline: 8px; border: 1px solid var(--field-line); background: var(--field)
+}
+.dialog .select-wrap select { padding-right: 28px }
+.dialog .pref-row .file-button { display: inline-flex; align-items: center; justify-content: center; font-size: 12px }
+.pref-box + .link { margin: 4px 0 12px; font-size: 12px }
+.theme-picker { max-width: 60%; justify-content: end }
+.theme-picker .select-wrap { min-width: 0; max-width: 100% }
+.theme-picker .select-wrap select { max-width: 100% }
+.wallpaper-sample { background: #1f1f1f; border-radius: 0 }
+.range input[type=range], .dialog input[type=checkbox], .tunnel-auto input[type=checkbox] { accent-color: var(--ui-accent) }
+body .switch { border-radius: 4px; box-shadow: none }
+body .switch span { border-radius: 2px; box-shadow: none }
+body .switch[aria-checked=true] { background: var(--ui-accent); border-color: transparent }
+body .switch[aria-checked=true] span { background: white }
+input[type=checkbox]:focus-visible { outline: 1px solid var(--focus); outline-offset: 2px }

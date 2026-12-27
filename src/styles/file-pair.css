@@ -1,0 +1,22 @@
+.file-solo { height:100%; min-height:0; min-width:0 }
+.file-pair { height:100%; min-height:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+.file-pair .file-pane { min-width:0; overflow:hidden }
+.file-pair .file-pane + .file-pane { border-left:1px solid var(--line) }
+.file-pair .pair-caption { display:flex; flex:none; justify-content:space-between; align-items:center; height:28px; padding-inline:10px; color:var(--text); border-bottom:1px solid var(--line); font-size:12px; gap:8px }
+.file-pair .pair-caption span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.file-pair .pair-caption button { flex:none; font-size:12px; white-space:nowrap; gap:4px }
+.file-pair .file-pane .follow-dir,.file-pair .file-pane .dir-count { display:none }
+.file-pair .file-pane .file-row[draggable=true] { cursor:grab }
+@container (max-width:605px) {
+  .file-pair .file-list .file-grid { grid-template-columns:minmax(0,1fr) 72px 52px }
+  .file-pair .file-grid :is(.file-mtime,.file-mode), .file-pair .path-row :is(.divider,.tool:has(.lucide-square-terminal)) { display:none }
+}
+@container (max-width:390px) {
+  .file-pair .path-row { overflow-x:auto; scrollbar-width:none }
+  .file-pair .path-row .crumbs { min-width:68px }
+  .file-pair .file-list .file-grid { grid-template-columns:minmax(0, 1fr) 50px }
+  .file-pair .file-grid .file-size { display:none }
+}
+@container drawer (max-width:550px) {
+  .file-pair { grid-template-columns:repeat(2,minmax(270px,1fr)); overflow-x:auto }
+}

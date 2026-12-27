@@ -1,0 +1,143 @@
+/* The title uses two adjoining drag regions. Both are exactly one tab high. */
+.brand, .topbar {
+  display: flex;
+  position: relative;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+  height: var(--tab-height);
+  font: 400 var(--ui-size)/1.25 var(--ui-font);
+  letter-spacing: normal;
+  color: var(--ui-text);
+  background: var(--ui-sidebar);
+  border-radius: var(--radius-panel);
+}
+.brand::after, .topbar::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--divider-width);
+  background: var(--ui-line);
+}
+.brand { gap: var(--space-2); padding: 0 var(--space-1) 0 var(--space-3) }
+.brand-icon { flex: none; width: 16px; height: 16px; pointer-events: none }
+.brand strong { flex: 1; font-weight: 600 }
+.topbar { z-index: 4 }
+.native-mac .brand, .native-mac:not(.with-side) .topbar { padding-left: 84px }
+.topbar > .tool { margin-inline: var(--space-1) }
+.brand button, .topbar button {
+  color: var(--ui-text);
+  border-radius: var(--radius-control);
+  transition: none;
+  box-shadow: none;
+}
+.brand button:active:not(:disabled), .topbar button:active:not(:disabled) { transform: none }
+.brand button:focus-visible, .topbar button:focus-visible { outline: 1px solid var(--ui-accent); outline-offset: -2px }
+.brand .tool:hover:not(:disabled), .topbar .tool:hover:not(:disabled) {
+  background: var(--ui-hover);
+  color: var(--ui-text);
+}
+.brand .tool:focus-visible, .topbar .tool:focus-visible { background: var(--ui-hover); color: var(--ui-text) }
+.tab-scroll {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-app-region: no-drag;
+}
+.tabs { display: flex; height: 100%; flex: none }
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: var(--tab-height);
+  padding-right: var(--space-1);
+  border-right: var(--divider-width) solid var(--ui-line);
+  border-radius: var(--radius-panel);
+  color: var(--ui-muted);
+}
+.tab:hover, .tab.paired { background: var(--ui-hover); color: var(--ui-text) }
+.tab.active { background: var(--ui-bg); color: var(--ui-text) }
+.tab.active::before, .tab.batch-selected::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--selection-width);
+  background: var(--ui-accent);
+  pointer-events: none;
+}
+.tab.active::before { top: 0 }
+.tab.batch-selected::after { bottom: 0; z-index: 1 }
+.topbar .tab-main {
+  height: 100%;
+  min-width: 88px;
+  max-width: 192px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  gap: var(--space-2);
+  justify-content: flex-start;
+  font: inherit;
+  color: inherit;
+  border-radius: var(--radius-panel);
+}
+.tab-main span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.tab-main .led { width: 6px; height: 6px; box-shadow: none }
+.tab-main .led.connected { background: var(--ui-success) }
+.tab-main .led.disconnected { background: var(--ui-error) }
+.tab-main .led.connecting { outline: 1px solid var(--ui-muted); outline-offset: -1px }
+.tab .tool { width: 20px; height: 20px; color: var(--ui-muted); opacity: 0 }
+.tab.active .tool, .tab:hover .tool, .tab .tool:focus-visible { opacity: 1 }
+.tab .tool:hover:not(:disabled) { background: var(--ui-selected) }
+.topbar .new-tab { margin-inline: var(--space-1) }
+.topbar .tools { margin-left: auto; padding: 0 var(--space-2); gap: 0; flex: none }
+.topbar .tools .divider { height: 16px; margin: 0 var(--space-1); background: var(--ui-line) }
+.topbar .tools .tool, .brand .tool, .topbar .new-tab { width: var(--row-height); height: var(--row-height) }
+.topbar .tools .tool svg { width: 16px; height: 16px }
+.topbar .tools .tool.active { background: var(--ui-selected); color: var(--ui-text); box-shadow: none }
+.topbar .tools .tool.active:hover:not(:disabled) { background: var(--ui-selected) }
+.topbar .tools .layout-toggle { position: relative }
+.topbar .tools .layout-toggle:not(:hover) { background: transparent }
+.topbar .tools .layout-toggle:hover:not(:disabled) { background: var(--ui-hover) }
+/* Fill only the pane represented by the icon. Keep the hit area transparent. */
+.topbar .tools .layout-toggle.active::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  background: currentColor;
+}
+.layout-bottom.active::after { width: 12px; height: 4px; transform: translateY(4px) }
+.layout-right.active::after { width: 4px; height: 12px; transform: translateX(4px) }
+.topbar .tools .tool.ai-live { position: relative }
+.topbar .tools .tool.ai-live::after {
+  content: '';
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  top: var(--space-1);
+  right: var(--space-1);
+  background: var(--ui-success);
+  border-radius: 50%;
+}
+.window-actions { display: flex; flex: none; align-self: stretch }
+.window-actions .tool { width: 44px; height: 100%; border-radius: var(--radius-panel) }
+.topbar .window-actions .tool:last-child:hover:not(:disabled) { background: #C42B1C; color: white }
+@media (max-width: 1260px) {
+  .topbar .tab-main { min-width: 76px; max-width: 144px; padding-left: var(--space-2) }
+  .window-actions .tool { width: 40px }
+}
+@media (max-width: 879px) {
+  .native-mac .topbar { padding-left: 84px }
+  .topbar .tab-main { min-width: 0; max-width: 120px }
+  .topbar .tools { padding-inline: var(--space-1) }
+  .tab:not(.active) .tool { display: none }
+}
+@media (max-width: 360px) {
+  .topbar .tools .divider { display: none }
+  .topbar .tools .tool { width: 24px }
+}

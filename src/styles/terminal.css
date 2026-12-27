@@ -1,0 +1,130 @@
+.stage {
+  position: relative; isolation: isolate; min-height: 0; min-width: 0; flex: 1;
+  background: #0e0e0e; overflow: hidden; color: #ededed; --term-pad: clamp(18px, 1.6vw, 28px);
+}
+.alpine, .alpine::before, .alpine::after { position: absolute; inset: 0; pointer-events: none; content: '' }
+.alpine { z-index: -1; opacity: var(--wallpaper); transition: opacity 240ms var(--out) }
+.alpine::before { background: url('/alpine.webp') center center / cover no-repeat; filter: grayscale(.6) contrast(1.05) }
+.alpine::after {
+  background: linear-gradient(180deg, rgb(14 14 14 / .75), rgb(14 14 14 / .88));
+}
+.terminal-pane { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; opacity: 0; visibility: hidden; pointer-events: none; container: terminal / size }
+.terminal-pane.visible { visibility: visible; pointer-events: auto; opacity: 1 }
+.terminal-pane.visible.ready { animation: terminal-in 160ms var(--out) }
+@keyframes terminal-in { from { opacity: .4 } }
+.xterm-mount { margin: 16px 6px 10px var(--term-pad); flex: 1; min-height: 0; min-width: 0; direction: ltr }
+.xterm-mount .xterm { height: 100% }
+.xterm-mount .xterm .xterm-viewport { background: transparent !important }
+.xterm-mount .xterm-rows { font-variant-ligatures: none; -webkit-font-smoothing: antialiased }
+.xterm-mount[data-ligatures=true] .xterm-rows { font-variant-ligatures: common-ligatures contextual; font-feature-settings: "liga", "calt" }
+.terminal-search {
+  position: absolute; top: 10px; right: 12px; width: min(410px, calc(100% - 24px));
+  display: flex; align-items: center; padding: 5px 6px 5px 10px; gap: 4px; z-index: 7;
+  border-radius: 9px; color: var(--body); animation: pop 150ms var(--out);
+}
+.terminal-search > svg { color: var(--muted) }
+.terminal-search input { flex: 1; min-width: 52px; margin: 0 4px; font-size: 12.5px }
+.terminal-search input[aria-invalid=true] { color: var(--danger) }
+.terminal-search .tool { width: 24px; height: 24px }
+.terminal-search small { color: var(--muted); font-size: 11px; margin-right: 3px }
+.stage .empty { color: #9a9a9a }
+.stage .empty strong { font-size: 18px; color: #f4f4f4; margin-top: 4px; font-weight: 500 }
+.stage .empty > svg { width: 34px; height: 34px; color: #8c8c8c }
+.stage .empty .button-group { margin-top: 14px }
+.stage .empty p { font-size: 13px; color: #9a9a9a }
+.stage .empty .secondary { color: #e5e5e5; border-color: rgb(255 255 255 / .18); background: rgb(255 255 255 / .04) }
+.connection-notice, .disconnect {
+  position: absolute; background: #1a1a1af2; gap: 10px; border: 1px solid rgb(255 255 255 / .14);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .45); color: #e0e0e0; z-index: 4; padding: 8px 12px;
+  border-radius: 9px; display: flex; align-items: center; flex-wrap: wrap; animation: rise 160ms var(--out);
+}
+.connection-notice { left: 18px; top: 18px; max-width: calc(100% - 36px); overflow-wrap: anywhere }
+.connection-notice .link { color: #f4f4f4 }
+.disconnect { bottom: 14px; left: 14px; right: 14px; min-width: 0 }
+.disconnect .small-button { color: #f4f4f4; background: rgb(255 255 255 / .08); border-color: rgb(255 255 255 / .18) }
+.pane-caption {
+  padding: 0 14px; height: 32px; display: flex; align-items: center; gap: 7px;
+  background: #141414; border-bottom: 1px solid rgb(255 255 255 / .08); color: #a3a3a3; font-size: 12px; white-space: nowrap;
+}
+.pane-caption span:last-child { font-size: 11px; color: #7d7d7d; font-family: var(--mono); overflow: hidden; text-overflow: ellipsis }
+.split .xterm-mount { margin: 12px 4px 8px 14px }
+.split .terminal-pane.active .pane-caption { color: #f4f4f4; background: #191919; box-shadow: inset 0 1.5px 0 #f4f4f4 }
+.split .terminal-pane:not(.active) { background: #0a0a0a }
+.split .resizer-split { margin-left: -3.5px; z-index: 4; background: linear-gradient(to right, transparent 3px, rgb(255 255 255 / .12) 3px, rgb(255 255 255 / .12) 4px, transparent 4px) }
+.split .resizer-split-vertical {
+  left: 0; right: 0; top: auto; bottom: auto; width: auto; height: 7px; margin-left: 0; margin-top: -3.5px;
+  cursor: row-resize; background: linear-gradient(to bottom, transparent 3px, rgb(255 255 255 / .14) 3px, rgb(255 255 255 / .14) 4px, transparent 4px);
+}
+.stage.split-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr);
+  gap: 1px; background: var(--line);
+}
+.stage.split-grid .terminal-pane.visible { position: relative; inset: auto; background: var(--ui-bg); }
+.command-bar .broadcast-on { color: var(--warn); border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.statusbar .rec-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); }
+.statusbar .rec-pill.on { color: var(--danger); }
+.statusbar .rec-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+/* Local terminal background image (behind the terminal, never interactive) */
+.terminal-bg { position: absolute; inset: 0; background-size: cover; background-position: center; pointer-events: none; z-index: 0; }
+.xterm-mount { position: relative; z-index: 1; }
+
+/* Local command input bar with completion and batch send */
+.command-bar { position: relative; flex: none; border-top: 1px solid var(--line, #2a2a2a); padding: 6px 12px; }
+.command-input-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.command-input { flex: 1; min-width: 160px; height: 28px; font-size: 12.5px; }
+.command-suggestions { position: absolute; left: 12px; right: 12px; bottom: 100%; max-height: 220px; overflow: auto; display: flex; flex-direction: column; border: 1px solid var(--line, #2a2a2a); border-radius: 8px; background: var(--panel, #181818); box-shadow: 0 8px 24px rgba(0,0,0,.28); z-index: 5; }
+.command-suggestion { display: flex; gap: 8px; align-items: baseline; padding: 6px 10px; text-align: left; background: none; border: 0; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.command-suggestion.active, .command-suggestion:hover { background: var(--elevated, #262626); }
+.cs-kind { flex: none; opacity: .55; font-size: 11px; min-width: 3.4em; }
+.cs-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.batch-status { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 4px; font-size: 12px; }
+.batch-status .ok-text { color: var(--green, #52c98f); }
+.batch-status .error-text { color: var(--red, #e5646a); }
+
+.terminal-bottom-row { display: flex; flex: none; min-width: 0; align-items: stretch; }
+.terminal-bottom-row .command-bar { flex: 1; min-width: 0 }
+.terminal-bottom-row .command-bar + .terminal-block-tray {
+  display: flex; align-items: center; min-width: 0; border-top: 1px solid var(--line); background: var(--bg);
+}
+.terminal-block-tray:only-child .terminal-block-head { position: absolute; right: 8px; bottom: 4px; background: var(--popover); border-radius: 8px }
+.terminal-block-head, .terminal-block-head button, .command-block > div,
+.terminal-inline-ai header, .terminal-inline-ai button, .inline-ai-question {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+}
+.terminal-block-head { position: relative; z-index: 2; padding-right: 6px; gap: 2px }
+.terminal-block-head button, .command-block button:not(.tool), .terminal-inline-ai button:not(.tool) {
+  min-height: 26px; padding-inline: 6px; color: var(--body); border-radius: 6px; white-space: nowrap; font-size: 12px;
+}
+.terminal-block-head button:hover, .command-block button:hover, .terminal-inline-ai button:hover,
+.terminal-inline-ai button[aria-pressed=true], .terminal-completions button:hover { color: var(--text); background: var(--over) }
+.block-status, .block-error { white-space: nowrap; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums }
+.block-error { color: var(--danger) }
+.terminal-float {
+  position: absolute; z-index: 8; overflow: auto; padding: 4px; color: var(--text); background: var(--popover);
+  border: 1px solid var(--field-line); box-shadow: 0 5px 24px rgb(0 0 0 / .16); border-radius: 10px;
+}
+.terminal-blocks { bottom: 40px; right: 8px; max-height: calc(100% - 52px); width: min(360px, calc(100% - 16px)); }
+.command-block { padding: 8px; color: var(--body) }
+.command-block + .command-block { border-top: 1px solid var(--line) }
+.command-block code, .terminal-completions code, .terminal-inline-ai pre { font: 12.5px/1.5 var(--mono); color: var(--text) }
+.command-block code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; margin-bottom: 4px }
+.command-block > div { flex-wrap: wrap; gap: 2px }
+.command-block > div > span { margin-right: auto }
+.terminal-completions button { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; padding: 6px 8px; border-radius: 6px }
+.terminal-completions code, .terminal-inline-ai strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.terminal-completions kbd, .terminal-completions small, .terminal-inline-ai small { font: 11.5px/1.5 var(--ui); color: var(--muted) }
+.terminal-inline-ai { padding: 8px 10px; font-size: 12.5px }
+.terminal-inline-ai .inline-ai-question { margin: 8px 0; padding: 4px 6px; background: var(--fill); border: 1px solid var(--line); border-radius: 7px }
+.terminal-inline-ai input { min-width: 0; flex: 1; color: var(--text) }
+.terminal-inline-ai pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; margin: 8px 0 }
+.terminal-inline-ai p[role=alert] { color: var(--danger) }
+@container terminal (max-width: 500px) {
+  .terminal-block-head button:first-child span, .terminal-block-head button:first-child svg:last-child { display: none }
+  .terminal-block-head button:first-child:has(.block-error) { color: var(--danger) }
+}
+@container terminal (max-width: 360px) {
+  .terminal-search { flex-wrap: wrap }
+  .terminal-search input { min-width: calc(100% - 100px) }
+  .terminal-block-head { flex-wrap: wrap; max-width: 80px }
+}

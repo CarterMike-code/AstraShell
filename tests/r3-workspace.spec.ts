@@ -1,0 +1,182 @@
+import {test,expect,type Page} from '@playwright/test'
+import {createServer} from 'node:http'
+import {once} from 'node:events'
+import {join} from 'node:path'
+
+const btn=(p:Page,name:string)=>p.getByRole('button',{name,exact:true})
+const menu=(p:Page,name:string)=>p.getByRole('menuitem',{name,exact:true})
+const shoot=async(p:Page,name:string)=>{
+  if(process.env.ASTRA_PREVIEW_DIR)await p.screenshot({path:join(process.env.ASTRA_PREVIEW_DIR,'r3-'+name+'.png'),animations:'disabled'})
+}
+test('nested panes, keyboard resize, broadcast warnings and closing a single pane retain siblings',async({page})=>{
+  await page.setViewportSize({width:1550,height:960})
+  await page.goto('/')
+  const panes=page.locator('.terminal-pane.visible')
+  await btn(page,'左右分屏').click()
+  await expect(panes).toHaveCount(2)
+  await btn(page,'分屏布局').click()
+  await menu(page,'当前格向下拆分').click()
+  await expect(panes).toHaveCount(3)
+  const handle=page.getByRole('separator',{name:'调整上下分屏'})
+  await handle.press('ArrowDown')
+  await expect(handle).toHaveAttribute('aria-valuenow','55')
+  const boxes=await panes.evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().toJSON()))
+  expect(boxes[0].bottom).toBeCloseTo(boxes[2].top,0)
+  expect(boxes[1].left).toBeCloseTo(boxes[2].right,0)
+  await btn(page,'分屏布局').click()
+  await menu(page,'广播到可见分屏').click()
+  await expect(page.locator('.broadcast-target')).toHaveCount(0)
+  await btn(page,'开启广播').click()
+  await expect(page.locator('.broadcast-target')).toHaveCount(3)
+  await shoot(page,'panes')
+  await btn(page,'分屏布局').click()
+  await menu(page,'停止键盘广播').click()
+  await btn(page,'关闭 Dev Server').click()
+  await expect(panes).toHaveCount(2)
+  await expect(handle).toHaveCount(0)
+  await expect(page.getByRole('separator',{name:'调整左右分屏'})).toBeVisible()
+})
+test('nested groups preserve paths, drag to reassign, production and tags survive a reload',async({page})=>{
+  await page.addInitScript(()=>{
+    if(localStorage.getItem('astrashell.v1.hosts'))return
+    localStorage.setItem('astrashell.v1.hosts',JSON.stringify(['华东/产品/数据库','预发'].map((group,i)=>({
+      group,id:'group'+i,name:'Fixture'+i,user:'demo',port:22,address:'127.0.0.1',auth:'password',os:'linux',production:i===0,tags:['db-team']
+    }))))
+  })
+  await page.goto('/')
+  const source=page.locator('.host').filter({hasText:'Fixture0'})
+  await expect(source.locator('.prod-tag')).toBeVisible()
+  await page.locator('.group-title').filter({hasText:'产品'}).locator('button').first().click()
+  await expect(page.locator('.group.folded').filter({hasText:'Fixture0'})).toHaveCount(1)
+  await page.locator('.group-title').filter({hasText:'产品'}).locator('button').first().click()
+  await source.dragTo(page.locator('.group-title').filter({hasText:'预发'}))
+  await page.reload()
+  await expect(page.locator('.group').filter({hasText:'预发'}).locator('.host')).toHaveCount(2)
+  await expect(source.locator('.prod-tag')).toBeVisible()
+  await page.getByRole('button',{name:/^搜索主机.*K$/}).click()
+  await page.getByRole('combobox',{name:'搜索主机与操作'}).fill('db-team')
+  await expect(page.getByRole('option').filter({hasText:'Fixture0'})).toBeVisible()
+})
+test('monitor wall reports simulated sessions and activates the correct tab',async({page})=>{
+  await page.goto('/')
+  await btn(page,'多机监控墙').click()
+  const cards=page.locator('.fleet-card')
+  await expect(cards).toHaveCount(3)
+  await expect(cards.first()).toContainText('模拟')
+  await page.getByLabel('告警阈值').selectOption('70')
+  await expect(page.locator('.fleet-row')).toHaveCount(9)
+  await shoot(page,'fleet')
+  await cards.filter({hasText:'Database'}).click()
+  await expect(page.getByRole('tab',{name:'Database',exact:true})).toHaveAttribute('aria-selected','true')
+})
+test('real loopback SSE renders before completion, shows required Diff and restores the edited file',async({page})=>{
+  let unblock!:()=>void
+  const gate=new Promise<void>(r=>{unblock=r})
+  let calls=0
+  const server=createServer(async(req,res)=>{
+    res.setHeader('Access-Control-Allow-Origin','http://127.0.0.1:4173')
+    res.setHeader('Access-Control-Allow-Headers','Content-Type')
+    res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS')
+    if(req.method==='OPTIONS'){res.writeHead(204);res.end();return}
+    if(req.method!=='POST'||req.url!=='/v1/chat/completions'){res.writeHead(404);res.end();return}
+    req.resume()
+    res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'})
+    const part=(delta:unknown,finish_reason:string|null=null)=>res.write('data: '+JSON.stringify({choices:[{index:0,delta,finish_reason}]})+'\n\n')
+    if(++calls===1){
+      part({content:'正在准备局部更新'})
+      await gate
+      part({tool_calls:[{index:0,id:'edit-a',type:'function',function:{name:'edit_file',arguments:JSON.stringify({path:'/root/README.md',old_text:'Web Server',new_text:'Updated fixture'})}}]})
+      part({},'tool_calls')
+    }else{
+      part({content:'已核对结果。'})
+      part({},'stop')
+    }
+    res.end('data: [DONE]\n\n')
+  })
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  try{
+    const address=server.address()
+    if(!address||typeof address==='string')throw Error('loopback only')
+    await page.addInitScript(port=>localStorage.setItem('astrashell.v1.llmProviders',JSON.stringify([{
+      id:'localtest',name:'回环测试',baseUrl:'http://127.0.0.1:'+port+'/v1',protocol:'openai-chat',models:['demo']
+    }])),address.port)
+    await page.goto('/')
+    await btn(page,'AI 助手').click()
+    const input=page.getByRole('textbox',{name:'向 AI 助手提问'})
+    await input.fill('更新演示文件')
+    await input.press('Enter')
+    await expect(page.locator('.ai-msg-text[aria-busy=true]')).toHaveText('正在准备局部更新')
+    unblock()
+    await expect(page.locator('.agent-patch')).toContainText('-# Web Server')
+    await expect(page.locator('.agent-patch')).toContainText('+# Updated fixture')
+    const check=async(text:string)=>{
+      await page.getByRole('cell',{name:'README.md',exact:true}).click()
+      await expect(page.getByRole('textbox',{name:'文件内容'})).toContainText(text)
+      await btn(page,'关闭编辑器').click()
+    }
+    await check('# Web Server')
+    await shoot(page,'diff')
+    await btn(page,'批准执行').click()
+    await expect(page.locator('.ai-msg-text')).toHaveText('已核对结果。')
+    expect(calls).toBe(2)
+    await check('# Updated fixture')
+    await btn(page,'撤销文件修改').click()
+    await btn(page,'确认撤销').click()
+    await expect(btn(page,'撤销文件修改')).toHaveCount(0)
+    await check('# Web Server')
+    expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain('Updated fixture')
+  }finally{unblock();server.closeAllConnections();server.close()}
+})
+
+test('pin, rename, mark, close siblings and persist bookmarks by host',async({page})=>{
+  await page.goto('/')
+  const db=page.getByRole('tab',{name:'Database',exact:true})
+  await db.click({button:'right'})
+  await menu(page,'固定标签').click()
+  await expect(page.locator('.tab').first()).toContainText('Database')
+  await db.click({button:'right'})
+  await menu(page,'重命名标签').click()
+  await page.getByPlaceholder('标签名称').fill('Archive')
+  await btn(page,'应用').click()
+  const tab=page.getByRole('tab',{name:'Archive',exact:true})
+  await tab.click({button:'right'})
+  await menu(page,'标签颜色').click()
+  await menu(page,'蓝色').click()
+  await expect(page.locator('.tab-color')).toHaveCSS('background-color','rgb(82, 150, 229)')
+  await page.getByRole('tab',{name:'Web Server',exact:true}).click({button:'right'})
+  await menu(page,'关闭其他标签').click()
+  await btn(page,'确认关闭').click()
+  await expect(page.locator('.tab')).toHaveCount(2)
+  await btn(page,'常用目录').click()
+  await menu(page,'收藏当前目录').click()
+  await page.reload()
+  await expect(page.getByRole('cell',{name:'README.md'})).toBeVisible()
+  await btn(page,'常用目录').click()
+  await expect(menu(page,'取消收藏当前目录')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('tab',{name:'Database',exact:true}).click()
+  await btn(page,'常用目录').click()
+  await expect(menu(page,'收藏当前目录')).toBeVisible()
+})
+test('reviewed macro uses visible completed commands and never records password lines',async({page})=>{
+  await page.goto('/')
+  const xterm=page.locator('.terminal-pane.active .xterm')
+  await expect(xterm).toContainText('fastfetch')
+  await xterm.click({button:'right'})
+  await menu(page,'录制命令宏 · OSC 133').click()
+  for(const command of ['echo macro-ok','echo password=not-a-secret']){
+    await page.locator('.terminal-pane.active .xterm-helper-textarea').focus()
+    await page.keyboard.type(command)
+    await page.keyboard.press('Enter')
+  }
+  await expect(btn(page,'命令块')).toBeVisible()
+  await xterm.click({button:'right'})
+  await menu(page,'停止录制命令宏').click()
+  await xterm.click({button:'right'})
+  await menu(page,'回放命令宏').click()
+  await expect(page.getByRole('dialog')).toContainText('echo macro-ok')
+  await expect(page.getByRole('dialog')).not.toContainText('password')
+  await btn(page,'确认回放').click()
+  await expect(page.locator('.terminal-pane.active .xterm-rows')).toContainText(/macro-ok[\s\S]*macro-ok[\s\S]*macro-ok/)
+})

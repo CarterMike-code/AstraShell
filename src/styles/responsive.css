@@ -1,0 +1,111 @@
+@media (max-height:820px) {
+  :root { --status-h:29px }
+  .monitor header { height:51px }
+  .metric { padding:14px 0 }
+  .metric:first-child { padding-top:3px }
+  .chart { height:6.8vh; margin-top:8px }
+  .host-facts { padding:13px 0 7px }
+  .host-facts h3 { margin-bottom:10px }
+  .host-facts dl { gap:8px }
+  .drawer-head { height:43px }
+  .path-row { height:37px }
+  .file-header { height:28px }
+  .xterm-mount { margin-top:17px }
+}
+@media (max-height:760px) {
+  .metric { padding:11px 0 }
+  .host-facts { padding-top:11px }
+  .host-facts dl { gap:6px }
+  .network-values { margin-top:6px }
+  .disk-bar { margin-top:12px }
+  .storage .metric-caption { margin-top:8px }
+  .chart { height:clamp(34px,6.4vh,46px) }
+}
+@media (max-height:675px) {
+  .drawer-head,.path-row { height:35px }
+  .file-row { height:29px }
+}
+@media (max-width:1260px) {
+  .tools .divider { margin:0 5px }
+  .statusbar { gap:13px; font-size:11px }
+  .statusbar .security { margin-right:-6px }
+}
+@media (max-width:1119px) {
+  .monitor-slot,.with-monitor .monitor-slot { position:fixed; z-index:35; top:0; right:0; width:min(290px,88vw); transform:translateX(105%); transition:transform var(--layout),visibility 0ms 340ms; visibility:hidden }
+  .monitor { box-shadow:0 0 40px #03061122 }
+  .monitor { width:100%; padding:0 21px }
+  .with-monitor .monitor-slot { visibility:visible; transform:none; transition:transform var(--layout) }
+  .scrim { z-index:30; border-radius:0; background:#02051166; backdrop-filter:blur(2px) }
+  .scrim:active:not(:disabled) { transform:none }
+  .statusbar { gap:11px; padding:0 10px }
+  .statusbar .timer,.statusbar .encoding { display:none }
+}
+@media (max-width:879px) {
+  .side-slot,.with-side .side-slot { position:fixed; z-index:35; top:0; left:0; width:min(276px,88vw); transform:translateX(-105%); transition:transform var(--layout),visibility 0ms 340ms; visibility:hidden }
+  .sidebar { width:100% }
+  .with-side .side-slot { visibility:visible; transform:none; transition:transform var(--layout) }
+  .statusbar .size-info { display:none }
+  .row-menu .tool:last-child { opacity:1 }
+}
+@media (max-width:649px) {
+  :root { --status-h:32px }
+  .shell { height:100dvh }
+  .statusbar { padding:0 10px; gap:9px; font-size:10.5px }
+  .statusbar .endpoint { min-width:0; flex:0 1 auto; max-width:50% }
+  .statusbar .font-size { display:none }
+  .statusbar .security { margin-right:-4px }
+  .drawer-close { display:inline-flex }
+  .with-drawer .drawer-slot,.drawer { height:var(--drawer) }
+  .drawer-head { height:42px; padding-left:13px; padding-right:8px }
+  .path-row { height:37px }
+  .drawer { --x:13px }
+  .drawer-head .tools { gap:0 }
+  .drawer-tools .tool { width:26px }
+  .drawer-tools .upload-file { padding:0 6px }
+  .drawer-tabs button { font-size:12px }
+  .drawer-tabs { gap:13px }
+  .drawer-body>.empty p { display:none }
+  .stage { --term-pad:13px }
+  .xterm-mount { margin:14px 4px 6px var(--term-pad) }
+  .alpine::before { background-position:67% 50% }
+  .alpine::after { background:linear-gradient(135deg,#0b1020ef,#0b10204d) }
+  .dialog-backdrop { padding:12px }
+  .dialog { border-radius:17px }
+  .dialog-header { padding:15px 15px 14px }
+  .form-body { padding:4px 16px 16px; gap:14px }
+  .form-grid { gap:10px }
+  .address-line { grid-template-columns:minmax(0,1fr) 70px }
+  .dialog-actions { padding:13px 16px; gap:7px }
+  .dialog-actions>button { min-width:0; padding:0 13px }
+  .settings-tabs { margin:0 15px 11px }
+  .settings-tabs .segments button { flex-basis:auto; gap:4px }
+  .pref-scroll { padding:0 15px 12px; max-height:64dvh }
+  .pref-row { gap:10px; flex-wrap:wrap }
+  .pref-row .segments { flex-shrink:0 }
+  .pref-row .segments button { padding:0 7px }
+  .pref-row .segments button svg,.settings-tabs .segments button svg { display:none }
+  .pref-row:has(.range) { flex-wrap:wrap }
+  .pref-row .button-group { gap:6px }
+  .pref-row .range input { width:85px }
+  .palette { margin-top:4vh; max-height:75dvh }
+  .choices button .tiny-tag { display:none }
+  .editor { height:90dvh }
+  .editor .dialog-header { padding:11px 12px; gap:7px }
+  .editor .dialog-header>svg { display:none }
+  .editor .edit-area pre { min-width:33px; padding:12px 7px }
+  .editor .edit-area textarea { padding:12px 9px }
+  .editor .dialog-actions small { max-width:140px }
+  .toast { bottom:42px }
+}
+@media (max-width:360px) {
+  .statusbar .latency,.drawer-tools .tool:has(.lucide-refresh-cw) { display:none }
+  .pref-row .segments { width:100% }
+  .dialog-actions>small { display:none }
+  .drawer-tabs { gap:9px }
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; transition-delay:0ms!important; scroll-behavior:auto!important }
+}
+.reduce-motion *,.reduce-motion *::before,.reduce-motion *::after {
+  animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; transition-delay:0ms!important; scroll-behavior:auto!important;
+}

@@ -1,0 +1,100 @@
+.monitor {
+  display: flex; flex-direction: column; background: var(--inspector); border-left: 1px solid var(--line);
+  padding: 0; overflow: hidden; container: monitor / inline-size;
+}
+.monitor > header.inspector-header {
+  flex: none; height: 44px; display: flex; align-items: center; gap: 8px;
+  padding: 0 14px; border-bottom: 1px solid var(--line);
+}
+.inspector-tabs {
+  display: inline-flex; padding: 2px; border-radius: 7px;
+  background: var(--fill); border: 1px solid var(--line); gap: 2px;
+}
+.inspector-tabs button {
+  height: 24px; padding: 0 10px; border-radius: 5px;
+  font-size: 12px; font-weight: 500; color: var(--muted);
+}
+.inspector-tabs button[aria-selected=true] {
+  background: var(--over-strong); color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+[data-theme=light] .inspector-tabs button[aria-selected=true] {
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .06), inset 0 0 0 1px var(--line-strong);
+}
+.inspector-tabs button:not([aria-selected=true]):hover { color: var(--text) }
+
+.rate {
+  font-size: 11.5px; height: 24px; gap: 4px; color: var(--muted);
+  padding: 0 6px 0 8px; border-radius: 6px; background: var(--fill); border: 1px solid var(--line);
+}
+.rate:hover { background-color: var(--over-strong); color: var(--text) }
+
+.metric-list {
+  overflow-y: auto; overflow-x: hidden; flex: 1; min-height: 0;
+  display: flex; flex-direction: column; scrollbar-width: none; padding: 12px 16px 14px;
+}
+.metric-list::-webkit-scrollbar { display: none }
+.metric { padding: clamp(10px, 1.6vh, 18px) 0; flex: 0 0 auto }
+.metric + .metric, .host-facts { border-top: 1px solid var(--line) }
+.metric-heading { display: flex; align-items: center; gap: 7px; height: 20px }
+.metric-heading > svg { color: var(--muted) }
+.metric-heading small { font-size: 11px; color: var(--muted); font-weight: 400 }
+.monitor h3 { font-size: 12.5px; font-weight: 500; color: var(--body) }
+.metric-heading strong {
+  font-size: 16px; line-height: 1.2; margin-left: auto; font-weight: 550;
+  letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--text);
+}
+.metric-heading strong span { font-size: 12px; font-weight: 400; color: var(--muted); padding-left: 1px }
+.chart-wrap { position: relative; margin-top: 6px }
+.chart-meta {
+  display: flex; justify-content: flex-end; min-height: 14px; margin-bottom: 2px;
+  font: 400 10.5px/14px var(--mono); font-variant-numeric: tabular-nums;
+}
+.chart-scale { color: var(--muted); opacity: .72 }
+.chart-readout.active { color: var(--text) }
+.chart { display: block; width: 100%; height: clamp(36px, 6.2vh, 68px); margin: 0; overflow: hidden; cursor: crosshair }
+.chart-hover { pointer-events: none }
+.series { animation: trace-in 420ms var(--out) }
+@keyframes trace-in { from { opacity: .82 } }
+.metric-caption {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 11.5px; margin-top: 6px; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.metric-totals { margin-top: 4px; font-size: 11px; opacity: .82 }
+.nic-pick {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 6px;
+  border: 1px solid var(--line); border-radius: 4px; background: var(--fill); color: var(--muted);
+  font: 400 11px var(--mono);
+}
+.nic-pick:hover { background: var(--over); color: var(--text) }
+.disk-bar { margin: 12px 0 0; width: 100%; height: 4px; border-radius: 999px; overflow: hidden; background: var(--over-strong) }
+.disk-bar > div { height: 100%; background: var(--text); border-radius: inherit; transition: width 400ms var(--out) }
+.storage .metric-caption { margin-top: 8px }
+.network-values {
+  margin-top: 7px; display: flex; align-items: center; justify-content: space-between;
+  font-size: 11.5px; white-space: nowrap; gap: 4px; color: var(--body); font-variant-numeric: tabular-nums;
+}
+.network-values span { display: flex; align-items: center; gap: 4px }
+.network-values span:first-child svg { color: var(--text) }
+.network-values span:last-child svg { color: var(--muted) }
+.host-facts { flex: 0 0 auto; padding: 12px 0 4px }
+.host-facts h3 { margin-bottom: 10px }
+.host-facts dl { display: grid; gap: 8px }
+.host-facts dl div { display: flex; align-items: center; justify-content: space-between; font-size: 12px; gap: 10px; font-variant-numeric: tabular-nums }
+.host-facts dt { color: var(--muted); flex: none }
+.host-facts dd { color: var(--body); text-align: right; user-select: text; font-weight: 400; overflow-wrap: anywhere; white-space: pre-wrap }
+
+/* Disk partitions and top memory processes */
+.partition-list, .top-memory-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.partition-list li { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "mount value" "bar bar"; gap: 3px 8px; font-size: 12px; }
+.partition-mount { grid-area: mount; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.partition-value { grid-area: value; font-variant-numeric: tabular-nums; opacity: .78; }
+.partition-bar { grid-area: bar; height: 4px; border-radius: 2px; background: var(--grid, #ffffff1a); overflow: hidden; }
+.partition-bar i { display: block; height: 100%; background: var(--cyan, #6ac4c8); border-radius: 2px; }
+.partition-list li.warn .partition-bar i { background: var(--yellow, #dfb864); }
+.partition-list li.crit .partition-bar i { background: var(--red, #e5646a); }
+.top-memory-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; align-items: baseline; font-size: 12px; }
+.top-memory-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top-memory-user, .top-memory-pid { opacity: .6; font-variant-numeric: tabular-nums; }
+.top-memory-list strong { font-weight: 550; font-variant-numeric: tabular-nums; }

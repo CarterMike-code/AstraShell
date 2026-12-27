@@ -1,0 +1,49 @@
+import { createRoot } from 'react-dom/client'
+import { App } from './App'
+import { Workspace } from './core/workspace'
+import '@xterm/xterm/css/xterm.css'
+import '@fontsource-variable/cascadia-mono/index.css'
+import './styles/tokens.css'
+import './styles/base.css'
+import './styles/chrome.css'
+import './styles/terminal.css'
+import './styles/monitor.css'
+import './styles/drawer.css'
+import './styles/dialogs.css'
+import './styles/compare.css'
+import './styles/polish.css'
+import './styles/responsive.css'
+import './styles/workbench.css'
+import './styles/assistant.css'
+import './styles/titlebar.css'
+import './styles/sidebar.css'
+import './styles/controls.css'
+import './styles/splash.css'
+import './styles/next.css'
+
+import {Locked} from './components/ScreenLock'
+import type {LockState} from './core/types'
+const root = createRoot(document.getElementById('root')!)
+let ws:Workspace|undefined
+let current:LockState|undefined
+const render=(state?:LockState)=>{
+  current=state
+  if(!state?.locked)ws??=new Workspace()
+  else ws?.stopChat()
+  root.render(<>
+    <div className="desk-surface" inert={!!state?.locked} hidden={!!state?.locked}>
+      {ws&&<App ws={ws}/>}
+    </div>
+    {state?.locked&&<Locked state={state}/>}
+  </>)
+}
+const off=window.astra?.onLock?.(render)
+if(window.astra?.lockStatus)void window.astra.lockStatus().then(s=>{if(!current)render(s)})
+else render()
+window.addEventListener('keydown',e=>{
+  if(current?.locked){e.stopPropagation();return}
+  if(current?.enabled&&e.ctrlKey&&e.shiftKey&&e.code==='KeyL'){
+    e.preventDefault();e.stopImmediatePropagation();window.astra?.lockNow?.()
+  }
+},true)
+if(import.meta.hot)import.meta.hot.dispose(()=>{off?.();root.unmount();ws?.dispose()})

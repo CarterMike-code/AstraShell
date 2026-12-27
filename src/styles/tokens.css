@@ -1,0 +1,58 @@
+:root {
+  /* Claude 夜间暖炭默认配色 */
+  --bg-primary: #21201E;
+  --bg-secondary: #2B2A27;
+  --text-primary: #EAE8E3;
+  --text-secondary: #9A9893;
+  --accent-color: #E08365;
+  --border-color: #383632;
+
+  --ui-bg: var(--bg-primary);
+  --ui-sidebar: var(--bg-secondary);
+  --ui-line: var(--border-color);
+  --ui-text: var(--text-primary);
+  --ui-muted: var(--text-secondary);
+  --ui-accent: var(--accent-color);
+  --ui-hover: #33312D;
+  --ui-selected: #3D3B36;
+  --ui-success: #4EC97D;
+  --ui-warning: #D8A94B;
+  --ui-error: #E56A6A;
+
+  --ui-font: "Newsreader", "LXGW WenKai", "Segoe UI", "Microsoft YaHei UI", serif;
+  --ui-size: 13.5px;
+  --terminal-font: "Cascadia Mono", "Cascadia Mono Variable", "LXGW WenKai", Consolas, monospace;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --row-height: 28px;
+  --host-height: 44px;
+  --tab-height: 35px;
+  --radius-panel: 0;
+  --radius-control: 4px;
+  --radius-dialog: 8px;
+  --divider-width: 1px;
+  --selection-width: 2px;
+}
+:root[data-theme=light] {
+  /* Claude 经典日间暖白默认配色 */
+  --bg-primary: #F9F8F6;
+  --bg-secondary: #F0EEEA;
+  --text-primary: #1F1E1D;
+  --text-secondary: #6B6A68;
+  --accent-color: #D97757;
+  --border-color: #E5E3DE;
+
+  --ui-bg: var(--bg-primary);
+  --ui-sidebar: var(--bg-secondary);
+  --ui-line: var(--border-color);
+  --ui-text: var(--text-primary);
+  --ui-muted: var(--text-secondary);
+  --ui-accent: var(--accent-color);
+  --ui-hover: #E7E4DE;
+  --ui-selected: #DFDCD4;
+  --ui-success: #22863A;
+  --ui-warning: #9A6700;
+  --ui-error: #C53838;
+}
