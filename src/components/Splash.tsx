@@ -8,12 +8,17 @@ export interface SplashProps {
 
 const HOLD_MS = 1250
 const EXIT_MS = 220
+const COOLDOWN_MS = 4 * 60 * 60 * 1000
 
 export function shouldShowSplash(reducedMotion: boolean): boolean {
   if (reducedMotion) return false
   if (typeof window === 'undefined') return false
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return false
   if (navigator.webdriver || /Headless/i.test(navigator.userAgent)) return false
+  try {
+    const seen = Number(localStorage.getItem('astrashell.splash.seen') || 0)
+    if (Number.isFinite(seen) && seen > 0 && Date.now() - seen < COOLDOWN_MS) return false
+  } catch { /* storage may be unavailable */ }
   return true
 }
 

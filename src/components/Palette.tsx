@@ -5,7 +5,7 @@ import { useLayoutEffect, useState } from 'react'
 import { ArrowDown, ArrowLeftRight, ArrowUp, Columns2, CornerDownLeft, FolderOpen, HelpCircle, Maximize, Plug, Plus, Search, Settings, MessageSquare, Sparkles, SquareTerminal, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { appMod, mod, type Workspace } from '../core/workspace'
-import { SNIPPET_LIBRARY } from '../core/beginner'
+import { looksLikeQuickConnect, SNIPPET_LIBRARY } from '../core/beginner'
 import type { Host } from '../core/types'
 import { Frame } from './DialogFrame'
 import { OSIcon, Tool, type UI } from './common'
@@ -67,7 +67,11 @@ export function Palette({ws}:UI) {
   const options = [...recent,...hosts.filter(p=>!recent.some(x=>x.host===p.host)),...commands(ws),...tabs,...snippets].map(p=>({p,n:rank(
     [p.title,p.info,p.host?.group,p.host?.tags?.join(' '),p.host?.os,p.section].filter(Boolean).join(' '),q)}))
     .filter(v=>Number.isFinite(v.n)).sort((a,b)=>a.n-b.n).map(v=>v.p)
-  if(/^[\w.-]+@[\w.\[\]:-]+$/i.test(query.trim()))options.unshift({title:uiText('快速连接'),info:query.trim(),section:'SSH',icon:Plug,run:()=>ws.run(()=>ws.quickConnect(query))})
+  const typed = query.trim()
+  const knownHost = ws.allHosts.some(host =>
+    host.address === typed || host.name.toLowerCase() === q ||
+    host.user+'@'+host.address === typed || host.user+'@'+host.address+':'+host.port === typed)
+  if(!knownHost && looksLikeQuickConnect(typed))options.unshift({title:uiText('快速连接'),info:typed,section:'SSH',icon:Plug,run:()=>ws.run(()=>ws.quickConnect(typed))})
   const choose = (i:number) => {
     if (!options[i]) return
     ws.dismiss()

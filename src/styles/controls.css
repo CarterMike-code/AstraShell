@@ -79,7 +79,7 @@ body :is(.quick-connect,.dialog) button.primary:disabled{ background:var(--over)
 .file-pane .file-row.selected .file-name { color:var(--text); }
 .file-pane .file-row { user-select:none; }
 @container (max-width: 620px) { .path-row .follow-dir>span,.path-row .dir-count{display:none} }
-@container (max-width: 440px) { .path-row>.divider,.path-row>button[aria-label="前进"],.path-row>button[aria-label="常用目录"]{display:none} }
+@container (max-width: 440px) { .path-row>.divider,.path-row>.path-forward,.path-row>.path-bookmarks{display:none} }
 
 /* Claude-warm tactile effort & budget slider (inspired by modern desktop AI dials) */
 .agent-field.agent-range > span:first-child { display:flex; align-items:center; justify-content:space-between; gap:4px; }

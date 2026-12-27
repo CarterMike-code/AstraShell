@@ -199,7 +199,7 @@ test('#5 #6 #15 confirmed recursive removal, file link resolution and recoverabl
   })
   raw.realpath=(path,cb)=>realpath(path==='/link'?'/shared.txt':path,cb)
   assert.deepEqual(await fs.resolveLink('/link'),{type:'file',path:'/shared.txt'})
-  await assert.rejects(fs.read('/link'))
+  assert.equal((await fs.read('/link')).text, 'saved')
   const transfer=new TransferManager(()=>{},join(base,'metadata'))
   const source=join(base,'source')
   await mkdir(source)

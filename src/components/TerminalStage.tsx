@@ -4,6 +4,7 @@ import type { CSSProperties } from 'react'
 import { CaseSensitive, Check, ChevronDown, ChevronUp, Clipboard, Copy, Eraser, Keyboard,
   LogOut, RefreshCw, Regex, Search, Settings2, SquareTerminal, Unplug, WholeWord, X } from 'lucide-react'
 import { diagnoseConnectionError } from '../core/beginner'
+import { isCleanDisconnect } from '../core/connection-errors'
 import { validateExpectReply } from '../core/output-rules'
 import { font, type Session } from '../core/session'
 import { t } from '../core/i18n'
@@ -233,15 +234,17 @@ function TerminalPane({ws,session:s,dark}: UI & {session:Session;dark:boolean}) 
       <div className="disconnect-main">
         <Unplug size={17}/>
         <span>{uiNotice(s.reason)}</span>
-        <button className="small-button" onClick={() => ws.reconnect(s)}><RefreshCw size={14}/>{uiText('重新连接')}</button>
+        <button className="small-button" onClick={() => void ws.reconnect(s)}><RefreshCw size={14}/>{uiText('重新连接')}</button>
+        {!s.demo&&<button className="small-button" onClick={() => void ws.reconnect(s, true)}>{uiText('更换登录凭据')}</button>}
+        {!s.demo&&<button className="small-button" onClick={() => ws.show({type:'host', host:s.host})}>{uiText('编辑连接')}</button>}
         {!s.demo&&<button className="small-button" disabled={probe} onClick={()=>ws.run(async()=>{
           probing(true)
           try{const r=await window.astra!.probeSsh(s.host);ws.notify(uiText('SSH 握手成功 · ')+r.elapsedMs+' ms · '+(r.verified?uiText('指纹匹配'):uiText('请核对首次指纹')))}finally{probing(false)}
         })}>{probe?uiText('测试中…'):uiText('一键测试握手')}</button>}
         <Tool icon={X} label={uiText('关闭会话')} onClick={() => ws.close(s)}/>
       </div>
-      {!s.demo && s.reason !== '连接已断开' && s.reason !== '远程会话已结束' && <ul className="disconnect-tips">
-        {diagnoseConnectionError(s.reason).map(tip => <li key={tip}>{tip}</li>)}
+      {!s.demo && !isCleanDisconnect(s.reason) && <ul className="disconnect-tips">
+        {diagnoseConnectionError(uiNotice(s.reason)).map(tip => <li key={tip}>{tip}</li>)}
       </ul>}
     </div>}
     {s.trigger&&active&&s.state==='connected'&&<div className="output-action" role="status">
