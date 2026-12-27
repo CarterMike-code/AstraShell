@@ -2045,7 +2045,7 @@ export class Workspace {
             return uiText('已修改权限：{0} → {1}', full, modeStr)
           }
           if (op === 'remove') {
-            await s.change({ op: 'remove', path: full, directory: Boolean(args.directory) })
+            await s.change({ op: 'remove', path: full, directory: Boolean(args.directory), recursive: Boolean(args.directory) })
             return uiText('已删除：{0}', full)
           }
           if (op === 'compress') {

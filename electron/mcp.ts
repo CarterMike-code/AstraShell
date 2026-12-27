@@ -28,7 +28,7 @@ export const tools=[
   tool('list_files','列出远端目录，默认使用当前文件面板目录',{sessionId,path}),
   tool('read_file','读取远端 UTF-8 文本和版本标识',{sessionId,path},['path']),
   tool('write_file','写入 UTF-8 文本。覆盖时必须提供 read_file 返回的 revision。',{sessionId,path,text:str(1024*1024),revision:str(128)},['path','text'],false),
-  tool('file_action','创建目录、重命名、删除单个文件或空目录、修改权限。mode 是十进制整数，例如 420 表示 0644。',{sessionId,path,op:choice('mkdir','rename','remove','chmod'),target:path,directory:bool,mode:integer(0,0o7777)},['op','path'],false),
+  tool('file_action','创建目录、重命名、删除文件或目录（非空目录会递归删除，符号链接只删除链接本身）、修改权限。mode 是十进制整数，例如 420 表示 0644。',{sessionId,path,op:choice('mkdir','rename','remove','chmod'),target:path,directory:bool,mode:integer(0,0o7777)},['op','path'],false),
   tool('exec_command','执行一条非交互 SSH 命令，受本机权限和确认限制',{sessionId,command:str(65536),timeoutMs:integer(1000,120000)},['command'],false),
   tool('send_terminal_input','向交互式终端发送文本。appendEnter 默认为 true。',{sessionId,text:str(65536),appendEnter:bool},['text'],false),
   tool('ui_action','控制界面、切换面板或定位目录',{sessionId,action:choice('activate_session','switch_drawer','toggle_split','toggle_monitor','set_theme','notify','navigate_dir'),drawer:choice('files','transfers','snippets','ai','tunnels','services','processes','network'),theme:choice('dark','light','system'),message:str(1000),path},['action'],false),

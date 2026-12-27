@@ -38,6 +38,7 @@ import { SessionLogs } from './session-log'
 import { filteredLog, logFormats, type LogFormat } from '../src/core/session-log'
 import { ScreenLock } from './screen-lock'
 import { systemFonts } from './system-fonts'
+import { checkForReleaseUpdate } from './update-check'
 if(app.isPackaged&&process.platform==='win32'){
   const root=portableRoot(dirname(app.getPath('exe')))
   if(root){app.setPath('userData',root);app.setPath('sessionData',root)}
@@ -209,6 +210,10 @@ function registerIpc() {
   })
   listen('challenge:answer',(id:string,answer:ChallengeAnswer)=>challenges.answer(id,answer))
   handle('link:open',(url:string)=>shell.openExternal(browserUrl(url)))
+  handle('update:check',()=>checkForReleaseUpdate({
+    currentVersion: app.getVersion(),
+    stateFile: join(app.getPath('userData'), 'update-check.json'),
+  }))
   handle('ssh:agent',()=>agentAvailable())
   handle('key:list',async()=> (await scanKeyFiles(join(app.getPath('home'),'.ssh'))).map(registerKey))
   handle('key:generate', (opts: { name: string; comment?: string; passphrase?: string }) =>

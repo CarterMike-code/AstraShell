@@ -36,6 +36,7 @@ const bridge: DesktopAPI = {
   retryNow:id=>ipcRenderer.send('ssh:retry-now',id),
   readClipboardText:()=>ipcRenderer.invoke('clipboard:read-text'),
   openHttp:url=>ipcRenderer.invoke('link:open',url),
+  checkUpdate:()=>ipcRenderer.invoke('update:check'),
   chooseKey: () => ipcRenderer.invoke('key:pick'),
   releaseKey: id => ipcRenderer.send('key:release', id),
   stageLogin:(...args)=>ipcRenderer.send('ssh:stage',...args),
