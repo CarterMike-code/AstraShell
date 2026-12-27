@@ -14,6 +14,7 @@ import { DemoDialog, HostDialog, LoginDialog } from './Connections'
 import { GuideDialog } from './Guide'
 import { ProviderDialog } from './ProviderDialog'
 import { AiBridgeDialog } from './AiPanel'
+import { ApprovalCard } from './ApprovalCard'
 import { Relay } from './Relay'
 import { Compare } from './Compare'
 import { Palette } from './Palette'
@@ -150,13 +151,37 @@ export function Dialogs({ws}:UI) {
     case 'ai-approval':
       return <Frame ws={ws} title={uiText('AI 高危操作确认')} icon={ShieldAlert} className="confirm-dialog">
         <div className="form-body">
-          <p>{uiText('外部 AI 请求在')} <strong>{sheet.request.hostName}</strong> {uiText('执行以下操作，系统已为你暂停：')}</p>
-          <div className="risk-banner danger"><AlertTriangle size={15}/><span>{sheet.request.reason}</span></div>
-          <pre className="paste-preview">{sheet.request.command}</pre>
+          <ApprovalCard
+            model={{
+              source: sheet.request.source === 'ai' ? 'ai' : 'mcp',
+              hostName: sheet.request.hostName,
+              hostUser: sheet.request.hostUser,
+              hostAddress: sheet.request.hostAddress,
+              production: sheet.request.production,
+              action: sheet.request.command,
+              risk: sheet.request.risk ?? 'danger',
+              reason: sheet.request.reason,
+              canFill: /exec|command|send|terminal/i.test(sheet.request.tool),
+            }}
+            onReject={() => ws.respondAiApproval(sheet.request.id, false)}
+            onCopy={() => void ws.copy(sheet.request.command)}
+            onFill={() => ws.respondAiApproval(sheet.request.id, false, true)}
+            onExecute={() => ws.respondAiApproval(sheet.request.id, true)}
+          />
+        </div>
+      </Frame>
+    case 'ai-context':
+      return <Frame ws={ws} title={uiText('本次发送给模型的上下文')} className="confirm-dialog">
+        <div className="form-body">
+          <p>{uiText('发送前已在本机遮蔽疑似密钥、令牌和密码。')}</p>
+          {ws.lastAiContext
+            ? <pre className="ai-context-view" tabIndex={0}>{ws.lastAiContext.messages.map((message, i) =>
+              '#' + (i + 1) + ' ' + message.role + '\n' + message.content + (message.attachments?.length ? '\n[' + message.attachments.join(', ') + ']' : '')
+            ).join('\n\n')}</pre>
+            : <p>{uiText('还没有可查看的发送记录')}</p>}
         </div>
         <footer className="dialog-actions">
-          <button className="secondary" onClick={() => ws.respondAiApproval(sheet.request.id, false)}>{uiText('拒绝执行')}</button>
-          <button className="destructive" onClick={() => ws.respondAiApproval(sheet.request.id, true)}>{uiText('仍要允许')}</button>
+          <button className="secondary" onClick={() => ws.dismiss()}>{uiText('完成')}</button>
         </footer>
       </Frame>
     case 'template':return <TemplateDialog ws={ws} sheet={sheet}/>

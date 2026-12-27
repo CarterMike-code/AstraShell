@@ -2,7 +2,8 @@ import { uiNotice, uiText } from '../core/ui-text'
 
 import { useState } from 'react'
 import { Copy, Eye, EyeOff, RefreshCw } from 'lucide-react'
-import { defaultAiPolicy, mcpSnippet, type AiPolicy, type LocalMcpClient, type McpClientId, type McpFormat } from '../core/ai-types'
+import { defaultAiPolicy, mcpSnippet, type AiAuditSource, type AiPolicy, type LocalMcpClient, type McpClientId, type McpFormat } from '../core/ai-types'
+import { auditHosts, inferAuditSource } from '../core/audit-log'
 import { web } from '../core/workspace'
 import { errorMessage } from '../core/shared'
 import { Switch, Tool, type UI } from './common'
@@ -40,6 +41,8 @@ export function AiBridgeDialog({ws}:UI){
   const [busy,wait]=useState(false)
   const [rotate,askRotate]=useState(false)
   const [port,setPort]=useState(String(status.port))
+  const [auditHost,setAuditHost]=useState('')
+  const [auditSource,setAuditSource]=useState<'all'|AiAuditSource>('all')
   const [format,,hint]=formats[tab]
   const chosen=format==='cursor'?flavor:format
   const valid=status.running&&!web
@@ -95,8 +98,33 @@ export function AiBridgeDialog({ws}:UI){
         </div>
       </section>
       <details className="mcp-audit"><summary>{uiText('操作审计 ·')} {ws.aiAudit.length}</summary>
-        <div className="mcp-tools">{ws.active?.demo&&<button className="link" onClick={()=>ws.runAiDemoCheck()}>{uiText('模拟巡检（仅本地沙盒）')}</button>}<span className="space"/><button className="link" disabled={!ws.aiAudit.length} onClick={()=>ws.run(()=>ws.clearAiAudit())}>{uiText('清空审计记录')}</button></div>
-        {ws.aiAudit.map(entry=><div className="mcp-log" key={entry.id}><time>{new Date(entry.time).toLocaleTimeString()}</time><span>{entry.summary}</span><span>{({ok:uiText('完成'),denied:uiText('已拦截'),pending:uiText('处理中'),error:uiText('失败'),cancelled:uiText('已取消')})[entry.status]}</span></div>)}
+        <div className="mcp-tools">{ws.active?.demo&&<button className="link" onClick={()=>ws.runAiDemoCheck()}>{uiText('模拟巡检（仅本地沙盒）')}</button>}<span className="space"/>
+          <button className="link" disabled={!ws.aiAudit.length} onClick={()=>ws.exportAiAudit(auditHost, auditSource)}>{uiText('导出审计日志')}</button>
+          <button className="link" disabled={!ws.aiAudit.length} onClick={()=>ws.run(()=>ws.clearAiAudit())}>{uiText('清空审计记录')}</button></div>
+        <div className="mcp-audit-filters">
+          <label>{uiText('按主机筛选')}
+            <select aria-label={uiText('按主机筛选')} value={auditHost} onChange={e=>setAuditHost(e.target.value)}>
+              <option value="">{uiText('全部主机')}</option>
+              {auditHosts(ws.aiAudit).map(name=><option key={name} value={name}>{name}</option>)}
+            </select>
+          </label>
+          <label>{uiText('按来源筛选')}
+            <select aria-label={uiText('按来源筛选')} value={auditSource} onChange={e=>setAuditSource(e.target.value as 'all'|AiAuditSource)}>
+              <option value="all">{uiText('全部来源')}</option>
+              <option value="user">{uiText('来源 · 用户')}</option>
+              <option value="ai">{uiText('内置 AI')}</option>
+              <option value="mcp">{uiText('MCP 客户端')}</option>
+            </select>
+          </label>
+        </div>
+        {ws.filteredAudit(auditHost, auditSource).map(entry=><div className="mcp-log" key={entry.id}><time>{new Date(entry.time).toLocaleTimeString()}</time><span>{(entry.hostName?entry.hostName+' · ':'')+entry.summary}</span><span>{inferAuditSource(entry)}</span><span>{({ok:uiText('完成'),denied:uiText('已拦截'),pending:uiText('处理中'),error:uiText('失败'),cancelled:uiText('已取消')})[entry.status]}</span></div>)}
+      </details>
+      <details className="mcp-audit"><summary>{uiText('修改前备份')} · {ws.aiBackups.length}</summary>
+        {!ws.aiBackups.length && <p>{uiText('尚无文件备份')}</p>}
+        {ws.aiBackups.map(backup=><div className="mcp-backup-row" key={backup.id}>
+          <span>{backup.hostName} · {backup.path}</span>
+          <button className="link" onClick={()=>ws.run(()=>ws.restoreAiBackup(backup.id))}>{uiText('一键还原')}</button>
+        </div>)}
       </details>
     </div>
     <footer className="dialog-actions"><span role="status">{busy?uiText('正在处理…'):feedback}</span><span className="space"/><button className="secondary" onClick={()=>ws.dismiss()}>{uiText('完成')}</button></footer>

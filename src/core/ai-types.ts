@@ -35,6 +35,8 @@ export interface AiStatus {
 }
 
 export type AiAuditStatus = 'ok' | 'denied' | 'pending' | 'error' | 'cancelled'
+export type AiAuditSource = 'user' | 'ai' | 'mcp'
+export type AiRiskLevel = 'safe' | 'caution' | 'danger'
 
 export interface AiAuditEntry {
   id: string
@@ -44,19 +46,35 @@ export interface AiAuditEntry {
   tool: string
   summary: string
   sessionId?: string
+  hostId?: string
+  hostName?: string
+  source?: AiAuditSource
   status: AiAuditStatus
   durationMs?: number
   detail?: string
+  backupId?: string
 }
 
 export interface AiApprovalRequest {
   id: string
   sessionId: string
   hostName: string
+  hostUser?: string
+  hostAddress?: string
+  production?: boolean
   tool: string
   command: string
   reason: string
+  risk?: AiRiskLevel
+  source?: AiAuditSource
   createdAt: number
+}
+
+export interface AiContextSnapshot {
+  time: number
+  model: string
+  hostName?: string
+  messages: Array<{ role: string; content: string; attachments?: string[] }>
 }
 
 export interface AiSessionSummary {
@@ -71,6 +89,7 @@ export interface AiSessionSummary {
   path: string
   active: boolean
   demo: boolean
+  production?: boolean
   cols: number
   rows: number
   latency?: number

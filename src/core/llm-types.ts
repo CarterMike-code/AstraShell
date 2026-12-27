@@ -246,7 +246,18 @@ export interface AgentStepRecord {
   label: string
   detail: string
   risk: 'safe' | 'caution' | 'danger'
+  reason?: string
+  hostName?: string
+  production?: boolean
+  source?: 'ai' | 'mcp'
   state: 'running' | 'awaiting' | 'done' | 'denied' | 'error' | 'stopped'
   output?: string
   durationMs?: number
+}
+
+export interface AiContextSnapshot {
+  time: number
+  model: string
+  hostName?: string
+  messages: Array<{ role: string; content: string; attachments?: string[] }>
 }

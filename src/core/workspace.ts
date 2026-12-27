@@ -9,7 +9,10 @@ import { shouldPromptCredentials } from './connection-errors'
 import { applyImportedHosts, diffImportedHosts, linkImportedJumps } from './ssh-import'
 import { DemoFiles, MiB, sampleHosts } from './demo'
 import { clamp, defaultPreferences, errorMessage, formatBytes, id, paths, safeHost, shQuote, starterSnippets, target, validAddress, validHost } from './shared'
-import { defaultAiPolicy, type AiApprovalRequest, type AiAuditEntry, type AiPolicy, type AiSessionSummary, type AiStatus, type AiUiAction } from './ai-types'
+import { defaultAiPolicy, type AiApprovalRequest, type AiAuditEntry, type AiContextSnapshot, type AiPolicy, type AiSessionSummary, type AiStatus, type AiUiAction } from './ai-types'
+import { FileBackupStore, type FileBackup } from './file-backups'
+import { exportAuditLog, filterAudit } from './audit-log'
+import { redactMessages } from './privacy'
 import { AGENT_TURN_OPTIONS, DEFAULT_MAX_AGENT_TURNS, normalizeCommandTimeout, normalizeContextTokens, runAgentLoop } from './ai-agent'
 import { type AppControlController } from './ai-app-control'
 import {
@@ -19,7 +22,7 @@ import {
 } from './ai-memory'
 import { AiUsageTracker } from './ai-usage'
 import { stripAttachmentPayloads } from './ai-attachments'
-import { sessionFsUndos, type FsUndoEntry } from './ai-edits'
+import { sessionEdits, sessionFsUndos, type FsUndoEntry } from './ai-edits'
 import { executeFleetRunbook, type FleetRunReport, type OpsRunbook } from './ai-runbook'
 import { ExtensionRegistry, type ExtensionManifest } from './extensions'
 import { effortOptions } from './reasoning'
@@ -70,6 +73,7 @@ export type Sheet =
   | { type: 'provider'; provider?: LlmProviderConfig; initialMode?: 'preset' | 'custom'; presetId?: string }
   | { type: 'ai-bridge' }
   | { type: 'ai-approval'; request: AiApprovalRequest }
+  | { type: 'ai-context' }
 export interface Option {
   label: string
   icon?: LucideIcon
@@ -440,6 +444,9 @@ export class Workspace {
     demo: web,
   }
   aiAudit: AiAuditEntry[] = []
+  aiBackups: FileBackup[] = []
+  lastAiContext?: AiContextSnapshot
+  readonly fileBackups = new FileBackupStore()
   aiBusy = false
   guideSeen = read<boolean>('guideSeen', false)
   screen = window.innerWidth
@@ -544,6 +551,11 @@ export class Workspace {
     if (window.astra) {
       window.astra.aiStatus().then(status => { this.aiStatus = status; this.update() }, () => {})
       window.astra.aiAudit().then(items => { this.aiAudit = items; this.update() }, () => {})
+      window.astra.aiBackups?.().then(items => {
+        for (const item of items) this.fileBackups.capture(item)
+        this.aiBackups = this.fileBackups.list()
+        this.update()
+      }, () => {})
       if (this.prefs.minimizeToTray) void window.astra.setMinimizeToTray?.(true).catch(() => {})
       if (this.prefs.quakeHotkey) void window.astra.setQuakeHotkey?.(true).catch(() => {})
       if (this.providers.length) {
@@ -603,6 +615,12 @@ export class Workspace {
           const idx = this.aiAudit.findIndex(item => item.id === ev.entry.id)
           if (idx < 0) this.aiAudit = [ev.entry, ...this.aiAudit].slice(0, 200)
           else this.aiAudit = this.aiAudit.map((item, i) => i === idx ? ev.entry : item)
+          this.update()
+          break
+        }
+        case 'ai-backup': {
+          this.fileBackups.capture(ev.backup)
+          this.aiBackups = this.fileBackups.list()
           this.update()
           break
         }
@@ -1271,9 +1289,9 @@ export class Workspace {
       if (task.paused) await new Promise<void>(resolve => this.demoWait.set(id, resolve))
       const current = this.transfers.find(t => t.id === id)
       if (!current || current.state !== 'running') return
-      const next = Math.min(total, current.bytes + Math.max(1, Math.ceil(total / 10)))
+      const next = Math.min(total, current.bytes + Math.max(1, Math.ceil(total / 20)))
       this.onTransfer({...current, bytes: next, speed: Math.round(next * 1000 / Math.max(1, Date.now() - started))})
-      await new Promise(resolve => setTimeout(resolve, 40))
+      await new Promise(resolve => setTimeout(resolve, 150))
     }
   }
   async relay(source: Session, path: string, dest: Session, output: string) {
@@ -1304,8 +1322,8 @@ export class Workspace {
   pauseTransfer(t: Transfer, paused: boolean) {
     if (this.sessions.find(s => s.id === t.sessionId)?.demo) {
       const current = this.transfers.find(item => item.id === t.id) ?? t
-      current.paused = paused
-      this.update()
+      if (current.state !== 'running') return
+      this.onTransfer({ ...current, paused })
       if (!paused) this.demoWait.get(t.id)?.()
       return
     }
@@ -2269,11 +2287,26 @@ export class Workspace {
     }
     return fetchAvailableModels(draft, key)
   }
+  private rememberContext(req: LlmCompletionRequest) {
+    const messages = redactMessages(req.messages, this.aiStatus.token)
+    this.lastAiContext = {
+      time: Date.now(),
+      model: req.model,
+      hostName: this.active?.host.name,
+      messages: messages.map(message => ({
+        role: message.role,
+        content: message.content || '',
+        attachments: message.attachments?.map(item => item.name).filter(Boolean),
+      })),
+    }
+    return { ...req, messages }
+  }
   private async callLlm(req: LlmCompletionRequest, requestId: string, signal: AbortSignal, preview?: (text:string)=>void) {
     signal.throwIfAborted()
+    const safe = this.rememberContext(req)
     const res = window.astra
-      ? await window.astra.llmComplete(req, requestId, preview)
-      : await completeLlm({ ...req, apiKey: '' }, fetch, signal, preview)
+      ? await window.astra.llmComplete(safe, requestId, preview)
+      : await completeLlm({ ...safe, apiKey: '' }, fetch, signal, preview)
     const promptChars = req.messages.reduce((sum, m) =>
       sum + (m.content?.length ?? 0) + (m.attachments?.reduce((a, x) => a + (x.text?.length ?? 256), 0) ?? 0), 0)
     const outChars = (res.content?.length ?? 0) + (res.reasoning?.length ?? 0)
@@ -2388,6 +2421,19 @@ export class Workspace {
           patchBot({usage:{...usage}})
         },
         onContext: context => patchBot({ context }),
+        onOutbound: messages => { this.rememberContext({ provider, model, messages }) },
+        onBackup: backup => {
+          this.fileBackups.capture({
+            id: backup.key,
+            sessionId: backup.sessionId,
+            hostName: backup.hostName,
+            path: backup.path,
+            created: backup.created,
+            beforeText: backup.beforeText,
+            source: 'ai',
+          })
+          this.aiBackups = this.fileBackups.list()
+        },
         onReasoning: summary => {
           returnedSummary = (returnedSummary ? returnedSummary+'\n\n'+summary : summary).slice(-16000)
           patchBot({reasoning:returnedSummary})
@@ -2399,9 +2445,10 @@ export class Workspace {
           }),
         onRound: (rounds, summarizing) => patchBot({ rounds, summarizing }),
         onStepUpdate: steps => patchBot({ steps }),
-        onAudit: (tool, _summary, status, durationMs) => {
+        onAudit: (tool, summary, status, durationMs) => {
           this.aiAudit = [
-            { id: id(), time: Date.now(), method: 'AGENT', path: provider.id, tool, summary:tool, status, durationMs },
+            { id: id(), time: Date.now(), method: 'AGENT', path: provider.id, tool, summary, status, durationMs,
+              source: 'ai' as const, sessionId: this.active?.id, hostId: this.active?.host.id, hostName: this.active?.host.name },
             ...this.aiAudit,
           ].slice(0, 200)
           this.update()
@@ -2440,6 +2487,7 @@ export class Workspace {
       path: s.path,
       active: s.id === this.activeId,
       demo: Boolean(s.demo),
+      production: s.host.production === true,
       cols: s.terminal.cols,
       rows: s.terminal.rows,
       latency: s.latest?.latency,
@@ -2562,12 +2610,68 @@ export class Workspace {
     this.aiAudit = []
     this.update()
   }
-  respondAiApproval(requestId: string, approved: boolean) {
+  respondAiApproval(requestId: string, approved: boolean, fill = false) {
     if(this.sheet?.type!=='ai-approval'||this.sheet.request.id!==requestId)return
+    const request = this.sheet.request
+    if (fill) {
+      const session = this.sessions.find(item => item.id === request.sessionId) ?? this.active
+      if (session?.state === 'connected') session.sendRaw(request.command, false)
+      window.astra?.aiApprove(requestId, false)
+      this.sheet=null
+      this.dismiss()
+      this.notify(uiText('已填入终端，未自动执行'), 'info')
+      return
+    }
     window.astra?.aiApprove(requestId, approved)
     this.sheet=null
     this.dismiss()
     this.notify(approved ? uiText('已允许 AI 执行该命令') : uiText('已拒绝该高危命令'), approved ? 'info' : 'success')
+  }
+  fillStepCommand(step: AgentStepRecord) {
+    const session = this.active
+    const text = String(step.call.arguments?.command || step.call.arguments?.text || step.detail || '')
+    if (!session || session.state !== 'connected' || !text) return
+    session.sendRaw(text, false)
+    this.resolveStepConfirm(step.id, false)
+    this.notify(uiText('已填入终端，未自动执行'), 'info')
+  }
+  openAiContext() {
+    this.show({ type: 'ai-context' })
+  }
+  filteredAudit(host = '', source: 'all' | 'user' | 'ai' | 'mcp' = 'all') {
+    return filterAudit(this.aiAudit, { host, source })
+  }
+  exportAiAudit(host = '', source: 'all' | 'user' | 'ai' | 'mcp' = 'all') {
+    const payload = exportAuditLog(this.filteredAudit(host, source), this.aiStatus.token)
+    const blob = new Blob([payload], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'astrashell-audit.json'
+    link.click()
+    URL.revokeObjectURL(url)
+    this.notify(uiText('已导出审计日志'))
+    return payload
+  }
+  async restoreAiBackup(backupId: string) {
+    const backup = this.fileBackups.get(backupId)
+    const session = this.sessions.find(item => item.id === (backup?.sessionId ?? this.activeId))
+    if (!session || session.state !== 'connected') throw new Error(uiText('会话未连接'))
+    if (!backup) {
+      await sessionEdits(session).undo(backupId)
+    } else if (backup.source === 'ai') {
+      await sessionEdits(session).undo(backup.id)
+    } else if (window.astra?.aiRestoreBackup) {
+      await window.astra.aiRestoreBackup(backup.id)
+    } else if (backup.created) {
+      await session.change({ op: 'remove', path: backup.path, directory: false })
+    } else {
+      await session.change({ op: 'write', path: backup.path, text: backup.beforeText ?? '' })
+    }
+    this.fileBackups.remove(backupId)
+    this.aiBackups = this.fileBackups.list()
+    this.notify(uiText('已还原修改前的文件'))
+    this.update()
   }
   runAiDemoCheck() {
     const target = this.active
@@ -2584,11 +2688,13 @@ export class Workspace {
       method: 'GET', path: `/v1/sessions/${target.id.slice(0, 8)}/screen`,
       tool: 'get_screen', sessionId: target.id,
       summary: uiText('模拟 · 读取 {0} 屏幕（{1} 行）', target.host.name, screen.lines.length), status: 'ok',
+      source: 'user', hostId: target.host.id, hostName: target.host.name,
     })
     target.sendRaw('uptime', true)
     pushAudit({
       method: 'LOCAL', path: '/sandbox/exec', tool: 'exec_command', sessionId: target.id,
       summary: uiText('模拟 · 在本地沙盒输入 uptime'), status: 'ok',
+      source: 'user', hostId: target.host.id, hostName: target.host.name,
     })
     this.notify(uiText('已在本地沙盒模拟巡检'))
   }

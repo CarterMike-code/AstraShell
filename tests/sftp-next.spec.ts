@@ -8,7 +8,7 @@ async function capture(page:Page,name:string) {
 test('SFTP paired hosts copy only after confirmation and support a read-only second pane',async({page})=>{
   await page.setViewportSize({width:1440,height:900})
   await page.goto('/')
-  await expect(button(page,'管理 README.md')).toBeAttached()
+  await expect(button(page,'管理 README.md')).toBeAttached({ timeout: 15000 })
   await button(page,'新建文件').click()
   await page.getByRole('textbox',{name:'文件名称'}).fill('paired-note.txt')
   await button(page,'创建').click()

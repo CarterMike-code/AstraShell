@@ -1,7 +1,7 @@
 import { uiLabel, uiText } from './ui-text'
 import { metricHistory } from './ai-metric-history'
 import { aiFilePath, sessionEdits, type EditPreview } from './ai-edits'
-import { detectRisk, type RiskLevel } from './beginner'
+import { actionNeedsApproval, detectRisk, productionApprovalReason, type RiskLevel } from './beginner'
 import {
   ASTRA_SOFTWARE_GUIDE, MEMORY_TOOL_NAMES, MEMORY_TOOLS, executeMemoryTool, formatMemoriesForPrompt,
   type AiMemoryEntry, type MemoryController,
@@ -116,7 +116,7 @@ export const DELEGATE_TOOL: AgentToolDef = {
   },
 }
 
-export function describeToolCall(call: AgentToolCall): { label: string; detail: string; risk: RiskLevel } {
+export function describeToolCall(call: AgentToolCall): { label: string; detail: string; risk: RiskLevel; reason?: string } {
   const args = call.arguments || {}
   switch (call.name) {
     case 'delegate_task': {
@@ -129,22 +129,24 @@ export function describeToolCall(call: AgentToolCall): { label: string; detail: 
       return { label:uiText('分析监控历史'), detail:uiText('最近采样 · 峰值与趋势'),risk:'safe' }
     case 'run_command': {
       const cmd = String(args.command || '').trim()
-      return { label: uiText('执行命令'), detail: cmd || uiText('(空命令)'), risk: detectRisk(cmd).level }
+      const risk = detectRisk(cmd)
+      return { label: uiText('执行命令'), detail: cmd || uiText('(空命令)'), risk: risk.level, reason: risk.reason }
     }
     case 'send_terminal_input': {
       const txt = String(args.text || '').trim()
       const exec = args.execute !== false
-      const base = detectRisk(txt).level
-      return { label: exec ? uiText('终端执行') : uiText('填入终端'), detail: txt, risk: exec && base === 'safe' ? 'caution' : base }
+      const detected = detectRisk(txt)
+      const risk = exec && detected.level === 'safe' ? 'caution' : detected.level
+      return { label: exec ? uiText('终端执行') : uiText('填入终端'), detail: txt, risk, reason: detected.reason || (exec ? uiText('将向交互终端发送并执行，请确认提示符已就绪') : undefined) }
     }
     case 'list_files':
       return { label: uiText('列出目录'), detail: String(args.path || '.'), risk: 'safe' }
     case 'read_file':
       return { label: uiText('读取文件'), detail: String(args.path || ''), risk: 'safe' }
     case 'edit_file':
-      return { label: uiText('局部修改文件'), detail: String(args.path || ''), risk: 'caution' }
+      return { label: uiText('局部修改文件'), detail: String(args.path || ''), risk: 'caution', reason: uiText('将修改远端文件，请核对完整差异后再批准') }
     case 'write_file':
-      return { label: uiText('写入文件'), detail: String(args.path || ''), risk: 'caution' }
+      return { label: uiText('写入文件'), detail: String(args.path || ''), risk: 'caution', reason: uiText('将创建或覆盖远端文件，请核对路径与内容') }
     case 'remember':
       return { label: uiText('保存长期记忆'), detail: String(args.text || ''), risk: 'safe' }
     case 'forget_memory':
@@ -152,7 +154,7 @@ export function describeToolCall(call: AgentToolCall): { label: string; detail: 
     default: {
       const appMeta = describeAppControlCall(call)
       if (appMeta) return appMeta
-      return { label: call.name, detail: JSON.stringify(args), risk: 'caution' }
+      return { label: call.name, detail: JSON.stringify(args), risk: 'caution', reason: uiText('无法确认为简单只读操作，执行前请核对完整命令和目标主机') }
     }
   }
 }
@@ -208,12 +210,14 @@ export type RunAgentOptions = AgentTarget & {
   onStepUpdate: (steps: AgentStepRecord[]) => void
   onRound?: (rounds: number, summarizing: boolean) => void
   onContext?: (usage: ContextUsage) => void
+  onOutbound?: (messages: LlmMessage[]) => void
   onReasoning?: (summary:string)=>void
   /** Long-term memory store for the built-in assistant. When present, remember / forget_memory are exposed. */
   memory?: MemoryController
   /** Full local workspace, UI, connection, tunnel and ops panel control for the built-in assistant. */
   appControl?: AppControlController
   onAudit?: (tool: string, summary: string, status: 'ok' | 'denied' | 'error', durationMs: number) => void
+  onBackup?: (backup: { sessionId: string; hostName: string; path: string; created: boolean; beforeText?: string; key: string }) => void
   isAborted: () => boolean
 }
 
@@ -366,12 +370,14 @@ export async function runAgentLoop(opts: RunAgentOptions): Promise<AgentResult> 
     const overhead = estimateTokens(system) + (tools?.length ? estimateTokens(JSON.stringify(tools)) : 0) + 16
     const fitted = fitHistory(history, overhead, contextWindow)
     opts.onContext?.(fitted.usage)
+    const outbound = [{ role: 'system' as const, content: clean(system) }, ...fitted.messages]
+    opts.onOutbound?.(outbound)
     return opts.callLlm({
       provider: opts.provider,
       apiKey: opts.apiKey,
       model: opts.model,
       reasoningEffort: opts.reasoningEffort,
-      messages: [{ role: 'system', content: clean(system) }, ...fitted.messages],
+      messages: outbound,
       tools,
     }, opts.onPreview ? text => {
       if (!opts.isAborted() && getSession()?.id === trackedSessionId) opts.onPreview?.(clean(text))
@@ -415,14 +421,26 @@ export async function runAgentLoop(opts: RunAgentOptions): Promise<AgentResult> 
       checkActive()
       const meta = describeToolCall(call)
       const editing = call.name==='write_file' || call.name==='edit_file'
-      const needsApproval = meta.risk==='danger' || editing ||
-        (meta.risk !== 'safe' && ((opts.permission??'ask')==='ask' || (opts.permission==='guarded'&&call.name==='send_terminal_input')))
+      const originHost = getSession()?.host
+      const production = originHost?.production === true
+      const needsApproval = actionNeedsApproval({
+        risk: meta.risk,
+        editing,
+        production,
+        permission: opts.permission ?? 'ask',
+        interactive: call.name === 'send_terminal_input',
+        source: 'ai',
+      })
       const step: AgentStepRecord = {
         id: id(),
         call: editing ? {...call,arguments:{path:clean(meta.detail)}} : call,
         label: meta.label,
         detail: clean(meta.detail),
         risk: meta.risk,
+        reason: productionApprovalReason(production, meta.reason),
+        hostName: originHost?.name,
+        production,
+        source: 'ai',
         state: needsApproval && !editing ? 'awaiting' : 'running',
       }
       steps.push(step)
@@ -493,8 +511,25 @@ export async function runAgentLoop(opts: RunAgentOptions): Promise<AgentResult> 
         const isAppControlTool = Boolean(APP_CONTROL_TOOL_NAMES.includes(call.name) && opts.appControl)
         if (!isMemoryTool && !isAppControlTool && session?.state !== 'connected') throw new Error(uiText('SSH 会话未连接'))
         const applyEdit = async (edit:EditPreview) => {
+          let beforeText: string | undefined
+          let created = edit.created
+          try {
+            const current = await session!.read(edit.path)
+            beforeText = current.text
+            created = false
+          } catch {
+            created = true
+          }
           await sessionEdits(session!).commit(edit.id)
-          step.undo={key:edit.id,sessionId:session!.id,path:edit.path,created:edit.created}
+          step.undo={key:edit.id,sessionId:session!.id,path:edit.path,created}
+          opts.onBackup?.({
+            sessionId: session!.id,
+            hostName: session!.host.name,
+            path: edit.path,
+            created,
+            beforeText,
+            key: edit.id,
+          })
           return uiText('已写入并核对 ')+edit.path
         }
         const rawOutput = draft ? await applyEdit(draft) : call.name === 'delegate_task'

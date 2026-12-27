@@ -76,6 +76,13 @@ export class AssistantEditStore {
     if (!current || current.text!==after || !current.revision) throw new Error(uiText('已请求写入，无法核实最终版本。请手动检查，勿自动重试'))
     if (this.saved.size>=8) this.saved.delete(this.saved.keys().next().value!)
     this.saved.set(key,{path,before,revision:current.revision})
+    return { path, created: !before, beforeText: before?.text, revision: current.revision }
+  }
+
+  peekSaved(key:string) {
+    const saved=this.saved.get(key)
+    if (!saved) return undefined
+    return { path: saved.path, created: !saved.before, beforeText: saved.before?.text, revision: saved.revision }
   }
 
   async undo(key:string) {

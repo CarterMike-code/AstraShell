@@ -37,6 +37,19 @@ const render=(state?:LockState)=>{
           const session=preview.sessions.find(item=>item.host.id===hostId)
           session?.demo?.rewrite(path,text)
         },
+        showApproval:(request: import('./core/ai-types').AiApprovalRequest)=>{
+          preview.show({ type:'ai-approval', request })
+        },
+        seedAudit:(entries: import('./core/ai-types').AiAuditEntry[])=>{
+          preview.aiAudit = entries
+          preview.update()
+        },
+        markProduction:(hostId:string, production=true)=>{
+          preview.hosts = preview.hosts.map(host => host.id===hostId ? { ...host, production } : host)
+          for (const host of preview.examples) if (host.id===hostId) host.production = production
+          preview.sessions.forEach(session => { if (session.host.id===hostId) session.host.production = production })
+          preview.update()
+        },
       }})
     }
   }
