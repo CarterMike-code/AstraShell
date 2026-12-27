@@ -94,10 +94,23 @@ export class RemoteFiles {
     catch (e) { if ((e as {code?: number}).code === 2) return; throw e }
     throw new Error('同名文件或目录已存在，请更换名称')
   }
+  private async regularFile(path: string, preview = false) {
+    const unsupported = preview ? '仅支持预览普通文件' : '只支持打开普通文件'
+    const info = await this.stat(path)
+    if (info.isFile()) return { path, info }
+    if (!info.isSymbolicLink()) throw new Error(unsupported)
+    const resolved = await this.resolveLink(path)
+    if (resolved.type !== 'file') throw new Error(unsupported)
+    const target = await this.stat(resolved.path)
+    if (!target.isFile()) throw new Error(unsupported)
+    return { path: resolved.path, info: target }
+  }
   async window(path: string, offset: number | 'end', length: number): Promise<FileWindow> {
     if ((offset !== 'end' && (!Number.isSafeInteger(offset) || offset < 0)) ||
         !Number.isSafeInteger(length) || length < 1 || length > 256 * 1024) throw new Error('无效的预览范围')
-    const info = await this.stat(path)
+    const followed = await this.regularFile(path, true)
+    path = followed.path
+    const info = followed.info
     if (!info.isFile() || !Number.isSafeInteger(info.size) || info.size < 0) throw new Error('仅支持预览普通文件')
     const start = offset === 'end' ? Math.max(0, info.size - length) : Math.min(offset, info.size)
     const bytes = Buffer.alloc(Math.min(info.size - start, length))
@@ -121,7 +134,9 @@ export class RemoteFiles {
   }
   async read(path: string, encoding: TextEncoding = 'utf-8'): Promise<FileText> {
     if (!isValidEncoding(encoding)) throw new Error('不支持的文本编码')
-    const stat = await this.stat(path)
+    const followed = await this.regularFile(path)
+    path = followed.path
+    const stat = followed.info
     if (!stat.isFile()) throw new Error('只支持打开普通文件')
     if (stat.size > TEXT_LIMIT) throw new Error('在线编辑支持 1 MB 以内的文本文件，请下载后查看')
     const chunks: Buffer[] = []

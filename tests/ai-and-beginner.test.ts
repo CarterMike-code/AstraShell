@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { assessHealth, detectRisk, diagnoseConnectionError, parseSshInput } from '../src/core/beginner.ts'
+import { assessHealth, detectRisk, diagnoseConnectionError, looksLikeQuickConnect, parseSshInput } from '../src/core/beginner.ts'
+import { connectionFailureKind, isCleanDisconnect, shouldPromptCredentials } from '../src/core/connection-errors.ts'
+import { setUiLocale } from '../src/core/ui-text.ts'
 import { buildMcpConfigJson } from '../src/core/ai-types.ts'
 import { completeLlm, fetchAvailableModels } from '../src/core/llm-protocol.ts'
 
@@ -70,6 +72,35 @@ test('assessHealth and diagnoseConnectionError give beginner-friendly guidance',
   assert.ok(diagnoseConnectionError('连接超时').some(t => t.includes('安全组')))
   assert.ok(diagnoseConnectionError('身份验证失败').some(t => t.includes('ubuntu')))
   assert.ok(diagnoseConnectionError('主机指纹发生变化').some(t => t.includes('指纹')))
+})
+
+test('connection diagnosis and clean-disconnect checks work in both locales', () => {
+  setUiLocale('zh-CN')
+  assert.equal(connectionFailureKind('身份验证失败，请核对用户名和登录凭据'), 'auth')
+  assert.equal(connectionFailureKind('连接超时，请检查网络和主机地址'), 'timeout')
+  assert.equal(isCleanDisconnect('连接已断开'), true)
+  assert.equal(shouldPromptCredentials('身份验证失败，请核对用户名和登录凭据'), true)
+  setUiLocale('en-US')
+  assert.equal(connectionFailureKind('Authentication failed. Check username and credentials.'), 'auth')
+  assert.equal(connectionFailureKind('Connection timed out. Check network and host address.'), 'timeout')
+  assert.equal(connectionFailureKind('Connection refused. Check the SSH port.'), 'refused')
+  assert.equal(isCleanDisconnect('Disconnected'), true)
+  assert.equal(isCleanDisconnect('Remote session ended'), true)
+  assert.ok(diagnoseConnectionError('Authentication failed. Check username and credentials.').some(t => /ubuntu|username/i.test(t)))
+  assert.ok(diagnoseConnectionError('Connection timed out. Check network and host address.').length >= 2)
+  setUiLocale('zh-CN')
+})
+
+test('looksLikeQuickConnect accepts host, port, IPv6 and ssh CLI forms', () => {
+  assert.equal(looksLikeQuickConnect('root@192.168.1.8:22'), true)
+  assert.equal(looksLikeQuickConnect('192.168.1.8'), true)
+  assert.equal(looksLikeQuickConnect('lab.example.com:2222'), true)
+  assert.equal(looksLikeQuickConnect('ssh -p 2222 ubuntu@203.0.113.10'), true)
+  assert.equal(looksLikeQuickConnect('[2001:db8::1]:2222'), true)
+  assert.equal(looksLikeQuickConnect('user:secret@host'), false)
+  assert.equal(looksLikeQuickConnect('Deploy nginx'), false)
+  assert.equal(looksLikeQuickConnect('Loopback'), false)
+  assert.equal(looksLikeQuickConnect(''), false)
 })
 
 test('AgentApiServer enforces auth, origin check, policies, approvals, and cleanup', async t => {

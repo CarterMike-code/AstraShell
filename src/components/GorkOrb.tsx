@@ -227,10 +227,11 @@ export function GorkOrb({ mood, reducedMotion = false, locale, statusText, onPok
       return
     }
 
-    let raf=0, nap=0
+    let raf=0, nap=0, thinkTimer=0
     const started=performance.now()
     const wake=()=>{
-      if (!raf && !document.hidden) raf=requestAnimationFrame(tick)
+      if (raf || thinkTimer || document.hidden) return
+      raf=requestAnimationFrame(tick)
     }
     const scheduleNap=()=>{
       window.clearTimeout(nap)
@@ -392,7 +393,12 @@ export function GorkOrb({ mood, reducedMotion = false, locale, statusText, onPok
         ],
         spinPhase: overrideExpr==='dizzy'?now * 0.006:0,
       })
-      if (moving) wake()
+      if (moving) {
+        const thinkingOnly = mood === 'thinking' && !overrideExpr && !dragRef.current.active
+          && Math.hypot(angVelRef.current.vx, angVelRef.current.vy) <= 0.008
+        if (thinkingOnly) thinkTimer = window.setTimeout(() => { thinkTimer = 0; wake() }, 50)
+        else wake()
+      }
     }
     scheduleNap()
     wake()
@@ -400,6 +406,7 @@ export function GorkOrb({ mood, reducedMotion = false, locale, statusText, onPok
     return () => {
       cancelAnimationFrame(raf)
       window.clearTimeout(nap)
+      window.clearTimeout(thinkTimer)
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointerleave', onLeave)

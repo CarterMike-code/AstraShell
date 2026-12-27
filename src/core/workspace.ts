@@ -3,6 +3,7 @@ import { grid, layout, leaves, pair, substitute, type Axis, type Pane } from './
 import type { LucideIcon } from 'lucide-react'
 import { templateParams } from './templates'
 import { parseSshInput } from './beginner'
+import { shouldPromptCredentials } from './connection-errors'
 import { DemoFiles, MiB, sampleHosts } from './demo'
 import { clamp, defaultPreferences, errorMessage, formatBytes, id, paths, safeHost, shQuote, starterSnippets, target, validAddress, validHost } from './shared'
 import { defaultAiPolicy, type AiApprovalRequest, type AiAuditEntry, type AiPolicy, type AiSessionSummary, type AiStatus, type AiUiAction } from './ai-types'
@@ -790,6 +791,15 @@ export class Workspace {
     return session
   }
 
+  private async savedLoginReady(host: Host) {
+    const desktop = window.astra
+    if (!desktop || host.jumpHostId || (host.proxy && host.proxy.type !== 'direct' && host.proxy.username)) return false
+    try {
+      return host.auth === 'agent' ? await desktop.agentAvailable?.()
+        : host.auth === 'key' ? await desktop.hasSavedKey?.(host)
+        : (await desktop.hasSavedPasswords?.([host.id], [host]))?.[host.id]
+    } catch { return false }
+  }
   async open(host: Host, duplicate = false) {
     if (this.narrow) this.side = false
     const found = !duplicate && this.sessions.find(s => sameLogin(s.host,host) && s.state !== 'disconnected')
@@ -801,7 +811,7 @@ export class Workspace {
       this.opening.add(host.id)
       const previous=this.sheet
       try {
-        const ready=host.auth==='agent'?await desktop.agentAvailable?.():host.auth==='key'?await desktop.hasSavedKey?.(host):(await desktop.hasSavedPasswords?.([host.id],[host]))?.[host.id]
+        const ready=await this.savedLoginReady(host)
         if(this.sheet!==previous)return
         const existing=this.sessions.find(s=>sameLogin(s.host,host)&&s.state!=='disconnected')
         if(existing){this.activate(existing);return existing}
@@ -850,10 +860,15 @@ export class Workspace {
     else this.activate(session)
     return session
   }
-  reconnect(session: Session) {
+  async reconnect(session: Session, prompt = false) {
     const host = this.allHosts.find(h => h.id === session.host.id) ?? session.host
-    if (host.demo) this.connect(host, {}, session)
-    else this.show({type: 'login', host, replace: session})
+    if (host.demo) { this.connect(host, {}, session); return }
+    if (!prompt && !shouldPromptCredentials(session.reason) && await this.savedLoginReady(host)) {
+      if (!this.sessions.includes(session) || session.state !== 'disconnected') return
+      this.connect(host, { password: undefined, remember: true }, session)
+      return
+    }
+    this.show({type: 'login', host, replace: session})
   }
   close(session: Session) {
     const idx = this.sessions.indexOf(session)

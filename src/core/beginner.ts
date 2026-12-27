@@ -1,4 +1,6 @@
 import { uiLabel, uiText } from './ui-text'
+import { connectionFailureKind } from './connection-errors'
+import { validAddress } from './shared'
 import type { AuthMode, Metrics, SystemKind } from './types'
 
 export type RiskLevel = 'safe' | 'caution' | 'danger'
@@ -79,6 +81,21 @@ export function parseSshInput(raw: string): ParsedSshInput {
     return { ...parsed, matched: true, summary: parts.join(' · ') }
   }
   return parsed
+}
+
+// Palette and the welcome form share this check so host:port, IPv6 and ssh CLI
+// strings offer the same Quick Connect action.
+export function looksLikeQuickConnect(raw: string): boolean {
+  const input = raw.trim()
+  if (!input || /^(?:ssh:\/\/)?[^@/\s]+:[^@/\s]*@/i.test(input)) return false
+  if (/\s/.test(input) && !/^ssh\s+/i.test(input)) return false
+  const parsed = parseSshInput(input)
+  if (!parsed.address || !validAddress(parsed.address)) return false
+  if (parsed.port && (!/^\d{1,5}$/.test(parsed.port) || Number(parsed.port) < 1 || Number(parsed.port) > 65535)) return false
+  if (parsed.user && (parsed.user.includes(':') || parsed.user.length > 100)) return false
+  const addressLike = Boolean(parsed.user || parsed.port || /^ssh\s+/i.test(input) || /^ssh:\/\//i.test(input)
+    || /^(?:\d{1,3}\.){3}\d{1,3}$/.test(input) || input.includes('.') || input.includes(':') || input.includes('@'))
+  return addressLike
 }
 
 function parseHostPort(input: string): ParsedSshInput {
@@ -277,47 +294,43 @@ export function assessHealth(m: Metrics): HealthAssessment {
 }
 
 export function diagnoseConnectionError(reason: string): string[] {
-  const text = reason.toLowerCase()
-  if (reason.includes('代理') || text.includes('proxy')) {
-    return [
-      uiText('打开「编辑连接」检查 SSH 代理类型、地址和端口，确认本地代理正在运行'),
-      uiText('在登录窗口点击「测试连接」检查 SSH 握手，测试无需密码'),
-    ]
+  switch (connectionFailureKind(reason)) {
+    case 'proxy':
+      return [
+        uiText('打开「编辑连接」检查 SSH 代理类型、地址和端口，确认本地代理正在运行'),
+        uiText('在登录窗口点击「测试连接」检查 SSH 握手，测试无需密码'),
+      ]
+    case 'auth':
+      return [
+        uiText('确认用户名没有填错（Ubuntu 云主机常见为 ubuntu，阿里云等常见为 root）'),
+        uiText('如果使用密码登录，检查是否复制了多余空格；如果使用私钥，确认选对了对应文件'),
+        uiText('可在云控制台确认是否禁用了密码登录'),
+      ]
+    case 'refused':
+      return [
+        uiText('核对 SSH 端口是否为 22 或服务商指定的自定义端口'),
+        uiText('确认服务器已开机且 sshd 服务正在运行'),
+        uiText('检查云服务商「安全组 / 防火墙」是否已放行该端口'),
+      ]
+    case 'timeout':
+      return [
+        uiText('检查公网 IP 地址是否输入正确'),
+        uiText('登录云控制台检查安全组入站规则是否允许 SSH 端口'),
+        uiText('若直连不稳定，可在「编辑连接 → SSH 代理」中选择 SOCKS5 或 HTTP CONNECT，再测试连接'),
+      ]
+    case 'dns':
+      return [
+        uiText('确认域名拼写完整且 DNS 解析已生效'),
+        uiText('也可以直接填写服务器公网 IPv4 地址测试'),
+      ]
+    case 'fingerprint':
+      return [
+        uiText('服务器重装系统或更换密钥会导致指纹变化，属于正常现象；请先向管理员确认'),
+        uiText('确认安全后，可在「设置 → 数据与安全」移除旧指纹再重新连接'),
+      ]
+    default:
+      return [
+        uiText('点击「重新连接」再试一次；若持续失败，可核对地址、端口和网络状态'),
+      ]
   }
-  if (reason.includes('身份验证失败') || text.includes('auth')) {
-    return [
-      uiText('确认用户名没有填错（Ubuntu 云主机常见为 ubuntu，阿里云等常见为 root）'),
-      uiText('如果使用密码登录，检查是否复制了多余空格；如果使用私钥，确认选对了对应文件'),
-      uiText('可在云控制台确认是否禁用了密码登录'),
-    ]
-  }
-  if (reason.includes('拒绝') || text.includes('refused')) {
-    return [
-      uiText('核对 SSH 端口是否为 22 或服务商指定的自定义端口'),
-      uiText('确认服务器已开机且 sshd 服务正在运行'),
-      uiText('检查云服务商「安全组 / 防火墙」是否已放行该端口'),
-    ]
-  }
-  if (reason.includes('超时') || reason.includes('无法访问') || /timeout|timed out|unreachable/.test(text)) {
-    return [
-      uiText('检查公网 IP 地址是否输入正确'),
-      uiText('登录云控制台检查安全组入站规则是否允许 SSH 端口'),
-      uiText('若直连不稳定，可在「编辑连接 → SSH 代理」中选择 SOCKS5 或 HTTP CONNECT，再测试连接'),
-    ]
-  }
-  if (reason.includes('无法解析') || /enotfound|cannot resolve/.test(text)) {
-    return [
-      uiText('确认域名拼写完整且 DNS 解析已生效'),
-      uiText('也可以直接填写服务器公网 IPv4 地址测试'),
-    ]
-  }
-  if (reason.includes('指纹') || text.includes('fingerprint')) {
-    return [
-      uiText('服务器重装系统或更换密钥会导致指纹变化，属于正常现象；请先向管理员确认'),
-      uiText('确认安全后，可在「设置 → 数据与安全」移除旧指纹再重新连接'),
-    ]
-  }
-  return [
-    uiText('点击「重新连接」再试一次；若持续失败，可核对地址、端口和网络状态'),
-  ]
 }

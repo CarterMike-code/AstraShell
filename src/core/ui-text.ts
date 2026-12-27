@@ -50,6 +50,7 @@ const english = {
   '复制连接信息': 'Copy connection details',
   '清空终端': 'Clear terminal',
   '重新连接': 'Reconnect',
+  '更换登录凭据': 'Change login credentials',
   '断开连接': 'Disconnect',
   '关闭标签页': 'Close tab',
   '终端会话': 'Terminal sessions',

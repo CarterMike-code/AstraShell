@@ -339,7 +339,7 @@ function FilePane({ws,s,peer,drag}: WithSession & {peer?:Session;drag:React.RefO
       <button className="link" onClick={()=>ws.run(()=>window.astra!.stopWatch!(s.id))}>{uiText('停止监听')}</button></div>}
     <div className="path-row">
       <Tool label={uiText('后退')} icon={ChevronLeft} size={16} disabled={!s.previous.length} onClick={() => void s.go(s.previous.at(-1)!,'back')}/>
-      <Tool label={uiText('前进')} icon={ChevronRight} size={16} disabled={!s.next.length} onClick={() => void s.go(s.next.at(-1)!,'forward')}/>
+      <Tool className="path-forward" label={uiText('前进')} icon={ChevronRight} size={16} disabled={!s.next.length} onClick={() => void s.go(s.next.at(-1)!,'forward')}/>
       <Tool label={uiText('上级目录')} icon={ArrowUp} size={15} disabled={s.path==='/'||s.path==='.'} onClick={() => void s.go(paths.parent(s.path))}/>
       <span className="divider"/>
       {editing ? <form className="path-input" onSubmit={submit}>
@@ -358,7 +358,7 @@ function FilePane({ws,s,peer,drag}: WithSession & {peer?:Session;drag:React.RefO
         onKeyDown={e => {if(e.key==='Escape') resetSearch()}}/>}
       <div className="follow-dir" title={uiText('收到终端的 OSC 7 目录通知后，文件面板自动切换')}><span>{t(ws.prefs.locale, 'drawer.followTerminal')}</span><Switch label={uiText('跟随终端目录')} on={ws.prefs.followTerminal} toggle={on=>ws.preference('followTerminal',on)}/></div>
       <Tool label={uiText('在终端中进入此目录')} icon={SquareTerminal} size={15} disabled={s.path==='.'} onClick={()=>ws.run(()=>enterDir(s,s.path))}/>
-      <Tool label={uiText('常用目录')} icon={Bookmark} size={15} onClick={e => ws.openMenu(below(e.currentTarget,true),
+      <Tool className="path-bookmarks" label={uiText('常用目录')} icon={Bookmark} size={15} onClick={e => ws.openMenu(below(e.currentTarget,true),
         [{label:ws.bookmarkList(s).includes(s.path)?uiText('取消收藏当前目录'):uiText('收藏当前目录'),icon:Bookmark,disabled:s.path==='.',run:()=>ws.bookmark(s)},
         ...ws.bookmarkList(s).map(path=>({label:path,icon:Bookmark,run:()=>s.go(path)})),
         ...COMMON_DIRS.map(dir => ({
