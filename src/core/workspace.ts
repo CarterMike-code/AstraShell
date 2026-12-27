@@ -4,6 +4,7 @@ import type { LucideIcon } from 'lucide-react'
 import { templateParams } from './templates'
 import { parseSshInput } from './beginner'
 import { shouldPromptCredentials } from './connection-errors'
+import { applyImportedHosts, diffImportedHosts, linkImportedJumps } from './ssh-import'
 import { DemoFiles, MiB, sampleHosts } from './demo'
 import { clamp, defaultPreferences, errorMessage, formatBytes, id, paths, safeHost, shQuote, starterSnippets, target, validAddress, validHost } from './shared'
 import { defaultAiPolicy, type AiApprovalRequest, type AiAuditEntry, type AiPolicy, type AiSessionSummary, type AiStatus, type AiUiAction } from './ai-types'
@@ -525,6 +526,11 @@ export class Workspace {
           if(s){s.watchCount=ev.count;this.notify(s.label+' · '+uiNotice(ev.message),'info');this.update()}
           break
         }
+        case 'watch-resumed': {
+          const s=this.sessions.find(s=>s.id===ev.sessionId)
+          if(s){s.watchCount=ev.count;this.notify(s.label+' · '+uiText('已恢复 ') + ev.count + uiText(' 个文件的自动回传'),'success');this.update()}
+          break
+        }
         case 'log-ended': {
           const s=this.sessions.find(s=>s.id===ev.sessionId)
           if(s)s.diskLog=undefined
@@ -533,9 +539,14 @@ export class Workspace {
           break
         }
         case 'output': this.sessions.find(s => s.id === ev.sessionId)?.output(ev.data); break
-        case 'closed': this.sessions.find(s => s.id === ev.sessionId)?.closed(ev.reason); break
-        case 'reconnecting': this.sessions.find(s => s.id === ev.sessionId)?.reconnecting(ev.attempt, ev.delayMs); this.update(); break
+        case 'closed': this.sessions.find(s => s.id === ev.sessionId)?.closed(ev.code ? '[' + ev.code + '] ' + ev.reason : ev.reason, ev.hop); break
+        case 'reconnecting': this.sessions.find(s => s.id === ev.sessionId)?.reconnecting(ev.attempt, ev.delayMs, ev.hop, ev.reason); this.update(); break
         case 'reconnected': this.sessions.find(s => s.id === ev.sessionId)?.reconnected(); this.update(); break
+        case 'power-resume': {
+          for (const session of this.sessions) if (session.state === 'connected') session.refreshDisplay()
+          this.update()
+          break
+        }
         case 'tunnels': {
           const target = this.sessions.find(s => s.id === ev.sessionId)
           if (target) { target.tunnels = ev.tunnels; this.update() }
@@ -672,6 +683,17 @@ export class Workspace {
     if (!store('hosts', combined)) throw new Error(uiText('导入失败，本机存储不可用'))
     this.hosts = combined
     this.update()
+  }
+  applyImportedHosts(hosts: Host[]) {
+    const linked = linkImportedJumps(hosts, this.hosts)
+    const combined = applyImportedHosts(this.hosts, linked)
+    if (!combined.every(validHost)) throw new Error(uiText('主机配置无效'))
+    if (!store('hosts', combined)) throw new Error(uiText('导入失败，本机存储不可用'))
+    this.hosts = combined
+    this.update()
+  }
+  previewImportedHosts(rows: import('./types').ImportedHost[]) {
+    return diffImportedHosts(rows, this.hosts)
   }
   recent=read<{id:string;time:number}[]>('recentHosts',[])
   batchHosts(hosts:Host[],field:'group'|'keepalive'|'port',value:string){

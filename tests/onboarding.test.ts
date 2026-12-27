@@ -39,7 +39,7 @@ test('OpenSSH import binds local key handles and loopback proxy metadata, never 
   const rows=await scanConfig(temp,p=>({id:'opaque',name:basename(p)}))
   assert.equal(rows[0].key?.name,'id_ed25519')
   assert.equal(rows[2].key,undefined)
-  assert.doesNotMatch(JSON.stringify(rows),/SYNTHETIC|ProxyCommand|outside|anything/)
+  assert.doesNotMatch(JSON.stringify(rows),/SYNTHETIC|ProxyCommand|outside/)
 })
 test('external session imports extract only known fields for FinalShell JSON, CSV, Xshell and MobaXterm',()=>{
   const examples=[

@@ -14,6 +14,9 @@ import { TunnelManager } from './tunnels'
 import { KnownHosts } from './known-hosts'
 import { Challenges } from './challenges'
 import { agentAvailable, agentPath, browserUrl, generateSshKeyPair, readPublicKey, scanKeyFiles, scanConfig } from './local-ssh'
+import { parseKnownHosts, readKnownHostsFile } from './known-hosts-import'
+import { applySessionContinuity } from './session-continuity'
+import { IpcError } from '../src/core/ipc-errors'
 import { LocalShellManager } from './local-shell'
 import { McpClients } from './mcp-clients'
 import { transferBatch } from './transfer-pool'
@@ -112,13 +115,8 @@ const watch=new TextWatch(()=>agentApi?.status.token??'',(sessionId,count,messag
 const archives=new Archives()
 const logs=new SessionLogs(()=>agentApi?.status.token??'',(sessionId,failed)=>emit({kind:'log-ended',sessionId,failed}))
 function emit(event: DesktopEvent) {
-  if(event.kind==='closed'||event.kind==='reconnecting'){
-    const active=sessions.get(event.sessionId)
-    if(active)watch.stop(active)
-    void drag.clear(event.sessionId)
-  }
+  applySessionContinuity(event, sessions, logs, watch, drag)
   if(event.kind==='output')logs.output(event.sessionId,event.data)
-  if((event.kind==='closed'||event.kind==='reconnecting')&&logs.has(event.sessionId))void logs.stop(event.sessionId)
   for (const w of windows.values()) {
     if (!w.isDestroyed() && !w.webContents.isDestroyed()) w.webContents.send('astra:event', event)
   }
@@ -160,7 +158,12 @@ function handle<A extends unknown[]>(name: string, fn: (...args: A) => unknown) 
     if (!allowed(event)) throw new Error('请求来源不受信任')
     if(lock.locked&&name!=='lock:status'&&name!=='lock:unlock')throw Error('界面已锁定')
     try { return await fn(...args as A) }
-    catch (e) { throw new Error(explain(e)) }
+    catch (e) {
+      if (e instanceof IpcError) throw e
+      const message = explain(e)
+      const parsed = e instanceof Error ? e.message : ''
+      throw new Error(parsed.startsWith('[') ? parsed : message)
+    }
   })
 }
 function listen<A extends unknown[]>(name: string, fn: (...args: A) => void) {
@@ -230,6 +233,14 @@ function registerIpc() {
   const known = new KnownHosts(join(app.getPath('userData'), 'trusted-hosts.json'))
   handle('known:list', () => known.list())
   handle('known:forget', (target: string, algorithm?: string) => known.forget(target, algorithm))
+  handle('ssh:import-known-hosts', async () => {
+    const home = app.getPath('home')
+    const text = await readKnownHostsFile(home)
+    const scanned = await scanConfig(home, registerKey, process.env.USERNAME || process.env.USER || 'root')
+    const parsed = parseKnownHosts(text, scanned.map(row => ({ address: row.host.address, port: row.host.port })))
+    const merged = known.importMissing(parsed.records)
+    return { imported: merged.imported, skipped: parsed.skipped, hashed: parsed.hashed, conflicts: merged.conflicts, unchanged: merged.unchanged }
+  })
   const cipher:import('./credential-store').SecretCipher = {
     available: () => safeStorage.isEncryptionAvailable(),
     encrypt: plain => safeStorage.encryptString(plain).toString('base64'),
@@ -401,6 +412,10 @@ function registerIpc() {
     }
   })
   listen('ssh:disconnect', (id: string) => {preparing.get(id)?.abort();sessions.get(id)?.disconnect()})
+  listen('ssh:retry-now', (id: string) => {
+    if (typeof id !== 'string' || !id) return
+    sessions.get(id)?.retryNow()
+  })
   listen('ssh:input', (id: string, input: string) => sessions.get(id)?.write(input))
   handle('ssh:exec', (id: string, command: string, timeoutMs?: number) => get(id).exec(command, timeoutMs))
   listen('ssh:ack', (id: string, size: number) => sessions.get(id)?.ack(size))
@@ -811,6 +826,10 @@ else {
     timer.unref()
     powerMonitor.on('lock-screen',lockNow)
     powerMonitor.on('suspend',lockNow)
+    powerMonitor.on('resume', () => {
+      emit({ kind: 'power-resume' })
+      for (const conn of sessions.values()) void conn.probeLiveness()
+    })
     registerIpc()
     const multiLayout = join(app.getPath('userData'), 'windows-state.json')
     const savedSet = restoreWindowSet(multiLayout, screen.getAllDisplays().map(d => d.workArea))

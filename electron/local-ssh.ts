@@ -2,47 +2,14 @@
 import { readFile, readdir, lstat, mkdir, writeFile } from 'node:fs/promises'
 import { join, basename, resolve, dirname, isAbsolute } from 'node:path'
 import ssh2 from 'ssh2'
-import { randomUUID } from 'node:crypto'
 import { connect } from 'node:net'
-import type { Host, ImportedHost } from '../src/core/types'
-import { validHost } from '../src/core/shared'
-import { proxyFromOpenSsh } from './ssh-proxy'
+import type { ImportedHost } from '../src/core/types'
+import { loadSshConfig } from './ssh-config'
 
+export { parseSshConfig } from './ssh-config'
 
 const VALID_KEY_NAME = /^[A-Za-z0-9._-]{1,64}$/
 const FORBIDDEN_KEY_NAME = /^(?:known_hosts|authorized_keys|config)(?:\.|$)|\.pub$/i
-
-const unquote=(v:string)=>v.replace(/^(?:"(.*)"|'(.*)')$/,(_,a,b)=>a??b)
-export function parseSshConfig(text:string,defaultUser='root'){
-  const blocks:{names:string[];options:Map<string,string>}[]=[]
-  let block:typeof blocks[number]|undefined
-  for(const line of text.replace(/^\ufeff/,'').split(/\r?\n/)){
-    const match=line.trim().match(/^(\w+)(?:\s*=\s*|\s+)(.+)$/)
-    if(!match)continue
-    const key=match[1].toLowerCase(), value=match[2].replace(/\s+#.*$/,'').trim()
-    if(key==='host'){
-      block={names:value.split(/\s+/).map(unquote).filter(n=>n && !/[!*?%]/.test(n)),options:new Map()}
-      blocks.push(block)
-    }else if(key==='match')block=undefined
-    else if(block && !block.options.has(key) && ['hostname','user','port','identityfile','proxycommand','proxyjump'].includes(key))block.options.set(key,unquote(value))
-  }
-  const out:(ImportedHost & {identityFile?:string})[]=[]
-  const seen=new Set<string>()
-  for(const {names,options} of blocks)for(const name of names){
-    if(out.length>=500 || seen.has(name.toLowerCase()))continue
-    const identityFile=options.get('identityfile')?.replace(/^none$/i,'')||undefined
-    const host:Host={id:randomUUID(),name,address:options.get('hostname')??name,user:options.get('user')??defaultUser,port:Number(options.get('port')??22),group:'OpenSSH',os:'linux',auth:identityFile?'key':'password'}
-    if(!validHost(host)||host.address.includes('%'))continue
-    seen.add(name.toLowerCase())
-    const proxy=options.get('proxycommand')
-    let warning=options.has('proxyjump')?'请手动配置跳板机':undefined
-    if(proxy)try{
-      host.proxy=proxyFromOpenSsh('Host '+host.address+'\nPort '+host.port+'\nProxyCommand '+proxy,host)
-    }catch{warning='无法识别代理，请手动设置'}
-    out.push({host,identityFile,warning})
-  }
-  return out
-}
 export async function scanKeyFiles(dir:string) {
   try{
     const entries=await readdir(dir,{withFileTypes:true})
@@ -50,23 +17,29 @@ export async function scanKeyFiles(dir:string) {
       .slice(0,100).map(item=>join(dir,item.name))
   }catch{return []}
 }
+async function bindImportedKeys(home:string,rows:Array<ImportedHost & {identityFile?:string}>,register:(path:string)=>{id:string;name:string}):Promise<ImportedHost[]>{
+  const dir=join(home,'.ssh')
+  return Promise.all(rows.map(async row=>{
+    const identityFile=row.identityFile
+    const safe={...row}
+    delete safe.identityFile
+    if(!identityFile)return safe
+    // Only bind safe, local files in .ssh. Outside paths must be picked manually.
+    const local=identityFile.replace(/^~[\\/]/,()=>home+'/')
+    const path=resolve(isAbsolute(local)?local:join(dir,local))
+    if(dirname(path)===resolve(dir) && !/(\.pub$|^known_hosts|^authorized_keys|^config$)/i.test(basename(path))){
+      const stat=await lstat(path).catch(()=>null)
+      if(stat?.isFile()&&stat.size<=256*1024)return {...safe,key:register(path)}
+    }
+    return {...safe,warning:row.warning||'请手动选择私钥'}
+  }))
+}
 export async function scanConfig(home:string,register:(path:string)=>{id:string;name:string},user?:string):Promise<ImportedHost[]> {
-  const dir=join(home,'.ssh'), file=join(dir,'config')
   try{
-    const info=await lstat(file)
-    if(!info.isFile() || info.size>2*1024*1024)throw new Error('SSH 配置文件过大或不可读')
-    const rows=parseSshConfig(await readFile(file,'utf8'),user)
-    return Promise.all(rows.map(async({host,identityFile,warning})=>{
-      if(!identityFile)return {host,warning}
-      // Only bind safe, local files in .ssh. Outside paths must be picked manually.
-      const local=identityFile.replace(/^~[\\/]/,()=>home+'/')
-      const path=resolve(isAbsolute(local)?local:join(dir,local))
-      if(dirname(path)===resolve(dir) && !/(\.pub$|^known_hosts|^authorized_keys|^config$)/i.test(basename(path))){
-        const stat=await lstat(path).catch(()=>null)
-        if(stat?.isFile()&&stat.size<=256*1024)return {host,key:register(path),warning}
-      }
-      return {host,warning:warning||'请手动选择私钥'}
-    }))
+    const {rows,notes}=await loadSshConfig(home,user)
+    const bound=await bindImportedKeys(home,rows,register)
+    if(notes.length&&bound[0])bound[0]={...bound[0],warning:[bound[0].warning,...notes].filter(Boolean).join('；')}
+    return bound
   }catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return [];throw e}
 }
 export function agentPath(platform=process.platform,sshAuthSock=process.env.SSH_AUTH_SOCK){

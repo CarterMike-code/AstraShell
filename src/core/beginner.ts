@@ -328,6 +328,11 @@ export function diagnoseConnectionError(reason: string): string[] {
         uiText('服务器重装系统或更换密钥会导致指纹变化，属于正常现象；请先向管理员确认'),
         uiText('确认安全后，可在「设置 → 数据与安全」移除旧指纹再重新连接'),
       ]
+    case 'jump':
+      return [
+        uiText('失败发生在跳板机这一跳，请先确认跳板机地址、端口和登录凭据'),
+        uiText('若跳板机可达，再检查它能否转发到下一跳或目标主机'),
+      ]
     default:
       return [
         uiText('点击「重新连接」再试一次；若持续失败，可核对地址、端口和网络状态'),

@@ -13,6 +13,7 @@ import { directoryFromOsc,terminalColors } from './terminal-options'
 import { detectZmodemTrigger, highlightTerminalText, updateAltScreenState } from './highlight'
 import { DemoShell, demoMetric, type DemoFiles } from './demo'
 import { errorMessage, id, paths } from './shared'
+import { parseIpcError, type IpcErrorCode } from './ipc-errors'
 import type { ConnectionState, Credentials, FileAction, FileText, Host, Listing, Metrics, Preferences, RemoteEntry, TunnelStatus } from './types'
 
 export const font = '"Cascadia Mono", "Cascadia Mono Variable", "JetBrains Mono Variable", "LXGW WenKai", "SFMono-Regular", Consolas, "Liberation Mono", "Sarasa Mono SC", "Microsoft YaHei UI", "PingFang SC", "Noto Sans Mono CJK SC", monospace'
@@ -59,7 +60,9 @@ export class Session {
   loading = false
   previous: string[] = []
   next: string[] = []
-  reconnectingInfo: { attempt: number; delayMs: number } | null = null
+  reconnectingInfo: { attempt: number; delayMs: number; hop?: string; reason?: string } | null = null
+  failCode?: IpcErrorCode
+  failHop?: string
   tunnels: TunnelStatus[] = []
   readonly localShellId?: string
   recording = false
@@ -456,30 +459,46 @@ export class Session {
     else if (!this.demo) window.astra?.disconnect(this.id)
     this.closed(uiText('连接已断开'))
   }
-  closed(reason: string) {
+  closed(reason: string, hop?: string) {
     if (this.disposed) return
     this.reconnectingInfo = null
     this.filter.discardPartial()
     this.state = 'disconnected'
     this.rules.reset();this.dismissTrigger()
+    const parsed = parseIpcError(reason)
+    this.failCode = parsed.code
+    this.failHop = hop
     this.reason = reason
     this.notify()
   }
-  reconnecting(attempt: number, delayMs: number) {
+  reconnecting(attempt: number, delayMs: number, hop?: string, reason?: string) {
     if (this.disposed) return
     this.filter.discardPartial()
     this.blocks.clear()
-    this.reconnectingInfo = { attempt, delayMs }
+    this.reconnectingInfo = { attempt, delayMs, hop, reason }
+    this.failHop = hop
     this.rules.reset();this.dismissTrigger()
     this.reason = uiText('连接中断，正在重连（第 ') + attempt + uiText(' 次）')
     this.notify()
+  }
+  retryNow() {
+    if (this.disposed || !this.reconnectingInfo) return
+    window.astra?.retryNow?.(this.id)
+  }
+  refreshDisplay() {
+    if (this.disposed || !this.terminal.element) return
+    this.terminal.refresh(0, Math.max(0, this.terminal.rows - 1))
+    try { this.fitAddon.fit() } catch { /* hidden panes may not be measurable yet */ }
   }
   reconnected() {
     if (this.disposed) return
     this.reconnectingInfo = null
     this.reason = ''
+    this.failCode = undefined
+    this.failHop = undefined
     this.started = Date.now()
     this.notify()
+    this.refreshDisplay()
     void this.refresh()
     void this.sample()
   }

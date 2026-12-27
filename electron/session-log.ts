@@ -8,9 +8,23 @@ import type { Dimensions } from '../src/core/types'
  * recording frames from the renderer. A stalled disk must not stall SSH. */
 export class SessionLogs {
   private streams=new Map<string,Recording>()
+  private paused=new Set<string>()
   private pending=new Set<Promise<boolean>>()
   constructor(private token:()=>string, private report:(id:string,failed:boolean)=>void, private maxBufferBytes=4*1024*1024){}
   has(id:string){return this.streams.has(id)}
+  isPaused(id:string){return this.paused.has(id)}
+  pause(id:string){
+    if(!this.streams.has(id))return false
+    this.paused.add(id)
+    return true
+  }
+  resume(id:string,marker='连接已恢复，继续录制'){
+    const rec=this.streams.get(id)
+    if(!rec)return false
+    this.paused.delete(id)
+    rec.write(rec.encoder.line(marker,marker))
+    return true
+  }
   async start(id:string,path:string,format:LogFormat,size:Dimensions,valid:()=>boolean,opts?:{midStream?:boolean}){
     if(this.has(id)||this.streams.size>=16||!valid())throw Error('当前会话不能开启录制')
     const stream=createWriteStream(path,{flags:'wx',mode:0o600})
@@ -22,11 +36,15 @@ export class SessionLogs {
     this.streams.set(id,rec)
     rec.write(rec.encoder.header(size.cols,size.rows))
   }
-  output(id:string,bytes:Uint8Array){this.streams.get(id)?.push(bytes)}
+  output(id:string,bytes:Uint8Array){
+    if(this.paused.has(id))return
+    this.streams.get(id)?.push(bytes)
+  }
   stop(id:string,failed=false){
     const rec=this.streams.get(id)
     if(!rec)return Promise.resolve(false)
     this.streams.delete(id)
+    this.paused.delete(id)
     const task=rec.close(failed).then(ok=>{
       this.pending.delete(task)
       if(!this.has(id))this.report(id,failed||!ok)

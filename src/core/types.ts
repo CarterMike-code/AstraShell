@@ -54,6 +54,8 @@ export interface Host {
   tags?:string[]
   favorite?: boolean
   demo?: boolean
+  /** OpenSSH Host alias this entry was imported from. */
+  sshAlias?: string
 }
 export interface Credentials {
   ticket?:string
@@ -201,7 +203,16 @@ export interface KnownHost { target: string; fingerprint: string; algorithm: str
 export interface KeyChoice { id:string; name:string }
 export interface LocalShellOption { id: string; name: string; command: string }
 export interface GeneratedKey { name: string; path: string; publicKey: string }
-export interface ImportedHost { host:Host; key?:KeyChoice; warning?:string }
+export interface ImportedHost {
+  host:Host
+  key?:KeyChoice
+  warning?:string
+  jumpChain?:string[]
+  unrecognized?:string[]
+  sourceAlias?:string
+  status?:'new'|'changed'|'unchanged'
+}
+export interface KnownHostsImportSummary { imported:number; skipped:number; hashed:number; conflicts:number; unchanged:number }
 export type Challenge =
   | { type:'passphrase'; target:string }
   | { type:'legacy-password'; target:string }
@@ -228,9 +239,11 @@ export type DesktopEvent =
   | { kind:'watch-state';sessionId:string;count:number;message:string }
   | { kind:'log-ended'; sessionId:string; failed:boolean }
   | { kind: 'output'; sessionId: string; data: Uint8Array }
-  | { kind: 'closed'; sessionId: string; reason: string }
-  | { kind: 'reconnecting'; sessionId: string; attempt: number; delayMs: number }
+  | { kind: 'closed'; sessionId: string; reason: string; code?: import('./ipc-errors').IpcErrorCode; hop?: string }
+  | { kind: 'reconnecting'; sessionId: string; attempt: number; delayMs: number; reason?: string; hop?: string }
   | { kind: 'reconnected'; sessionId: string }
+  | { kind: 'power-resume' }
+  | { kind: 'watch-resumed'; sessionId: string; count: number }
   | { kind: 'tunnels'; sessionId: string; tunnels: TunnelStatus[] }
   | { kind: 'transfer'; transfer: Transfer }
   | { kind: 'maximize'; maximized: boolean }
@@ -267,6 +280,8 @@ export interface DesktopAPI {
   forgetKey(hostId:string):Promise<void>
   agentAvailable():Promise<boolean>
   scanSshConfig():Promise<ImportedHost[]>
+  importKnownHosts?():Promise<KnownHostsImportSummary>
+  retryNow?(sessionId:string):void
   readClipboardText():Promise<string>
   openHttp(url:string):Promise<void>
   chooseKey(): Promise<{ id: string; name: string } | null>
