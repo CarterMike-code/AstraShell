@@ -13,8 +13,9 @@ import type {
   AiUiAction,
 } from '../src/core/ai-types'
 import { defaultAiPolicy } from '../src/core/ai-types'
-import { detectRisk } from '../src/core/beginner'
+import { actionNeedsApproval, detectRisk, productionApprovalReason } from '../src/core/beginner'
 import { redactForChat } from '../src/core/privacy'
+import { FileBackupStore, type FileBackup } from '../src/core/file-backups'
 import type { FileAction, Host, Metrics } from '../src/core/types'
 import { errorMessage } from '../src/core/shared'
 
@@ -46,6 +47,7 @@ export interface AgentHostDeps {
   requestApproval: (req: AiApprovalRequest) => Promise<boolean>
   onStatus: (status: AiStatus) => void
   onAudit: (entry: AiAuditEntry) => void
+  onBackup?: (backup: FileBackup) => void
 }
 
 const DEFAULT_PORT = 17823
@@ -139,6 +141,7 @@ export class AgentApiServer {
   private server: Server | null = null
   private sseClients = new Set<ServerResponse>()
   private auditLog: AiAuditEntry[] = []
+  private backups = new FileBackupStore()
   private policy: AiPolicy = { ...defaultAiPolicy }
   private token = ''
   private port = DEFAULT_PORT
@@ -239,6 +242,22 @@ export class AgentApiServer {
 
   get audit(): AiAuditEntry[] {
     return [...this.auditLog]
+  }
+
+  get fileBackups(): FileBackup[] {
+    return this.backups.list().map(({ beforeText, ...rest }) => ({ ...rest, beforeText }))
+  }
+
+  async restoreBackup(backupId: string) {
+    const backup = this.backups.get(backupId)
+    if (!backup) throw new Error('快照已失效或不属于当前连接，请重新核对文件')
+    if (backup.created) {
+      await this.deps.changeFile(backup.sessionId, { op: 'remove', path: backup.path, directory: false })
+    } else {
+      const current = await this.deps.readFile(backup.sessionId, backup.path) as { revision?: string }
+      await this.deps.changeFile(backup.sessionId, { op: 'write', path: backup.path, text: backup.beforeText ?? '', revision: current?.revision })
+    }
+    this.backups.remove(backupId)
   }
 
   clearAudit() {
@@ -428,7 +447,7 @@ export class AgentApiServer {
   private async call(name:string, args:Record<string,unknown>, method:string, path:string, authorized:()=>boolean) {
     const spec=validateTool(name,args)
     const tool=name.slice('astrashell_'.length)
-    const entry=this.recordAudit({method,path,tool,summary:spec.description.split('。')[0],status:'pending'})
+    const entry=this.recordAudit({method,path,tool,summary:spec.description.split('。')[0],status:'pending',source:'mcp'})
     const guard=(key?:keyof AiPolicy)=>{
       if(!authorized() || key && !this.policy[key])throw new RequestError('未授权此操作，请在 AstraShell 的 MCP 权限中检查设置',403)
     }
@@ -461,9 +480,14 @@ export class AgentApiServer {
       }
       const session=await this.session(args.sessionId as string|undefined)
       const id=session.id
+      this.updateAudit(entry.id,{sessionId:id,hostId:session.hostId,hostName:session.hostName,source:'mcp'})
       guard()
-      const confirm=async(command:string,reason:string)=>{
-        const approved=await this.deps.requestApproval({id:entry.id,sessionId:id,hostName:session.hostName,tool,command,reason,createdAt:Date.now()})
+      const confirm=async(command:string,reason:string,risk:'safe'|'caution'|'danger'='caution')=>{
+        const approved=await this.deps.requestApproval({
+          id:entry.id,sessionId:id,hostName:session.hostName,hostUser:session.user,hostAddress:session.address,
+          production:session.production===true,tool,command,reason:productionApprovalReason(session.production, reason) || reason,
+          risk,source:'mcp',createdAt:Date.now(),
+        })
         if(!approved)throw new RequestError('操作未获用户确认',403)
       }
       switch(tool){
@@ -479,7 +503,11 @@ export class AgentApiServer {
           guard(key)
           const command=String(interactive?args.text:args.command)
           const risk=detectRisk(command)
-          if(risk.level==='danger'||interactive && /[\x00-\x1f\x7f]/.test(command) || this.policy.requireConfirmDangerous && risk.level==='caution')await confirm(command,risk.reason||'终端输入可能改变系统状态')
+          const needsConfirm=actionNeedsApproval({
+            risk:risk.level, production:session.production===true, source:'mcp', interactive,
+            requireConfirmDangerous:this.policy.requireConfirmDangerous,
+          }) || (interactive && /[\x00-\x1f\x7f]/.test(command))
+          if(needsConfirm)await confirm(command,risk.reason||'终端输入可能改变系统状态',risk.level)
           guard(key)
           if(!interactive)return this.deps.exec(id,command,Number(args.timeoutMs??30000))
           await this.deps.sendInput(id,command,args.appendEnter!==false)
@@ -503,9 +531,24 @@ export class AgentApiServer {
           else if(args.op==='chmod')action={op:'chmod',path:remote,mode:Number(args.mode)}
           else action={op:'mkdir',path:remote}
           const detail=action.op==='rename'?' → '+action.target:action.op==='chmod'?' '+action.mode.toString(8):action.op==='write'?' · '+Buffer.byteLength(action.text)+' B':''
-          await confirm(action.op+' '+remote+detail,action.op==='remove'?'删除后无法撤销':'外部 Agent 申请更改远端文件')
+          await confirm(action.op+' '+remote+detail,action.op==='remove'?'删除后无法撤销':'外部 Agent 申请更改远端文件', action.op==='remove'?'danger':'caution')
           guard('allowFileWrite')
+          let beforeText: string | undefined
+          let created = true
+          if (action.op === 'write' || action.op === 'remove') {
+            try {
+              const current = await this.deps.readFile(id, remote) as { text?: string }
+              if (typeof current?.text === 'string') { beforeText = current.text; created = false }
+            } catch { created = true }
+          }
           await this.deps.changeFile(id,action)
+          if (action.op === 'write' || action.op === 'remove') {
+            const backup = this.backups.capture({
+              sessionId: id, hostName: session.hostName, path: remote, created, beforeText, source: 'mcp',
+            })
+            this.updateAudit(entry.id, { backupId: backup.id })
+            this.deps.onBackup?.(backup)
+          }
           return {ok:true}
         }
         default:throw new RequestError('不支持的工具')

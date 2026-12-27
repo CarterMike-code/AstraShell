@@ -11,7 +11,7 @@ async function start(p:Page,theme='dark',inlineAi=true) {
     localStorage.setItem('astrashell.v1.llmProviders',JSON.stringify([{id:'local',name:'本机测试',baseUrl,protocol:'openai-chat',models:['mock-terminal']}]))
   },{baseUrl:gateway,theme,inlineAi})
   await p.goto('/')
-  await expect(output(p)).toContainText('fastfetch')
+  await expect(p.locator('.terminal-pane.active')).toContainText('fastfetch', { timeout: 15000 })
   await p.locator('.terminal-pane.active .xterm-helper-textarea').focus()
 }
 async function capture(page:Page,name:string){

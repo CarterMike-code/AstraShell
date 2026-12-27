@@ -623,6 +623,7 @@ function registerIpc() {
     requestApproval: requestHumanApproval,
     onStatus: status => emit({ kind: 'ai-status', status }),
     onAudit: entry => emit({ kind: 'ai-audit', entry }),
+    onBackup: backup => emit({ kind: 'ai-backup', backup }),
   })
   agentApi = api
 
@@ -653,6 +654,8 @@ function registerIpc() {
   handle('ai:rotate', () => api.rotateToken())
   handle('ai:audit', () => api.audit)
   handle('ai:clear-audit', () => { api.clearAudit() })
+  handle('ai:backups', () => api.fileBackups)
+  handle('ai:restore-backup', (backupId: string) => api.restoreBackup(String(backupId || '')))
   listen('ai:approve', (id: string, approved: boolean) => {
     const fn = pendingApprovals.get(id)
     if (fn) { pendingApprovals.delete(id); fn(approved===true) }

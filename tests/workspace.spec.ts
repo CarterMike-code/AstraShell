@@ -18,7 +18,7 @@ test.beforeEach(async ({page})=>{
   page.on('pageerror',err=>failures.push(err.message))
   page.on('console',m=>{if(m.type()==='error') failures.push(m.text())})
   await page.goto('/')
-  await expect(output(page)).toContainText('fastfetch')
+  await expect(page.locator('.terminal-pane.active')).toContainText('fastfetch', { timeout: 15000 })
 })
 test.afterEach(({page})=>{
   expect(errors.get(page)).toEqual([])

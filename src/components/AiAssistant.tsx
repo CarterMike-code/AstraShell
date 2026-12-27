@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { t } from '../core/i18n'
-import { sessionEdits, sessionFsUndos } from '../core/ai-edits'
+import { sessionFsUndos } from '../core/ai-edits'
 import { MAX_ATTACHMENTS_PER_MESSAGE, prepareImageAttachment, prepareTextAttachment } from '../core/ai-attachments'
 import { below } from '../core/workspace'
 import { effortLabel, type AgentStepRecord, type LlmAttachment } from '../core/llm-types'
@@ -29,6 +29,7 @@ import { effortOptions } from '../core/reasoning'
 import { buildContextualSuggestions, resolveInlineGhost } from '../core/ai-suggestions'
 import { GorkOrb, type GorkMood } from './GorkOrb'
 import { MarkdownReply } from './MarkdownReply'
+import { ApprovalCard } from './ApprovalCard'
 import { Switch, Tool, type UI } from './common'
 
 const tokenLabel = (tokens: number) => tokens >= 1000000 ? +(tokens / 1000000).toFixed(2) + 'M' : tokens >= 1000 ? +(tokens / 1000).toFixed(1) + 'K' : String(tokens)
@@ -191,17 +192,16 @@ function StepCard({ ws, step }: UI & { step: AgentStepRecord }) {
   const restore=()=>{
     const s=ws.active
     if (!s || s.id!==undo?.sessionId || !undo || ws.chatRunning || restoring) return
-    ws.show({type:'confirm',title:uiText('撤销文件修改？'),danger:true,confirm:uiText('确认撤销'),
+    ws.show({type:'confirm',title:uiText('还原修改前的文件？'),danger:true,confirm:uiText('一键还原'),
       message:s.host.name+' · '+(undo.created?uiText('删除本次新建的文件 '):uiText('恢复修改前的版本 '))+undo.path+uiText('。如有其他修改，将停止撤销。'),
       action:async()=>{
         if (ws.active!==s || s.state!=='connected' || ws.chatRunning || step.undo!==undo) throw new Error(uiText('会话或任务已变化'))
         setRestoring(true)
         try {
-          await sessionEdits(s).undo(undo.key)
+          await ws.restoreAiBackup(undo.key)
           delete step.undo
           step.output=uiText('已由用户撤销 ')+undo.path
           ws.update()
-          ws.notify(uiText('已撤销并核对文件'))
         } finally {setRestoring(false)}
       }})
   }
@@ -234,34 +234,32 @@ function StepCard({ ws, step }: UI & { step: AgentStepRecord }) {
 
       {step.state === 'awaiting' && (
         <div className="agent-step-confirm">
-          {step.preview ? <>
-            <span>{step.preview.created?uiText('新建'):uiText('修改')} · {ws.active?.host.name} · {step.preview.path}</span>
-            <pre className="agent-patch" aria-label={uiText('修改预览')} tabIndex={0}>{step.preview.patch.split('\n').map((line,i)=>
-              <span key={i} className={line.startsWith('+')?'add':line.startsWith('-')?'del':''}>{line+'\n'}</span>)}</pre>
-            <span>{uiText('仅保留本次连接最近 8 次修改的内存快照。')}</span>
-          </> : <span>{uiText('该操作可能更改状态或具有一定风险，是否允许执行？')}</span>}
-          <div className="agent-step-actions">
-            <button
-              type="button"
-              className="small-button secondary"
-              onClick={() => ws.resolveStepConfirm(step.id, false)}
-            >
-              {uiText('拒绝')}
-            </button>
-            <button
-              type="button"
-              className="small-button primary"
-              onClick={() => ws.resolveStepConfirm(step.id, true)}
-            >
-              {uiText('批准执行')}
-            </button>
-          </div>
+          <ApprovalCard
+            model={{
+              source: 'ai',
+              hostName: step.hostName || ws.active?.host.name || '',
+              hostUser: ws.active?.host.user,
+              hostAddress: ws.active?.host.address,
+              production: step.production || ws.active?.host.production,
+              action: step.detail,
+              risk: step.risk,
+              reason: step.reason || uiText('该操作可能更改状态或具有一定风险，是否允许执行？'),
+              preview: step.preview?.patch,
+              created: step.preview?.created,
+              canFill: step.call.name === 'run_command' || step.call.name === 'send_terminal_input',
+            }}
+            onReject={() => ws.resolveStepConfirm(step.id, false)}
+            onCopy={() => void ws.copy(step.detail)}
+            onFill={() => ws.fillStepCommand(step)}
+            onExecute={() => ws.resolveStepConfirm(step.id, true)}
+          />
+          {step.preview && <span>{uiText('仅保留本次连接最近 8 次修改的内存快照。')}</span>}
         </div>
       )}
 
       {undo && <button className="link agent-undo" type="button" onClick={restore}
         disabled={ws.chatRunning || restoring || ws.activeId!==undo.sessionId || ws.active?.state!=='connected'}
-        title={uiText('仅原连接最近 8 次文件修改可撤销')}>{restoring?uiText('正在撤销…'):uiText('撤销文件修改')}</button>}
+        title={uiText('仅原连接最近 8 次文件修改可撤销')}>{restoring?uiText('正在撤销…'):uiText('一键还原')}</button>}
       {fsUndo && <button className="link agent-undo" type="button" onClick={restoreFs}
         disabled={ws.chatRunning || restoring || ws.activeId!==fsUndo.sessionId || ws.active?.state!=='connected'}
         title={uiText('仅原连接最近 8 次 SFTP 目录/重命名/权限变更可撤销')}>{restoring?uiText('正在撤销…'):t(ws.prefs.locale,'ai.undoFs')}</button>}
@@ -806,6 +804,9 @@ export function AiAssistant({ ws }: UI) {
                           {uiText('上下文')} {tokenLabel(turn.context.used)}/{tokenLabel(turn.context.limit)}
                           {turn.context.dropped > 0 ? uiText(' · 省略较早 ') + turn.context.dropped + uiText(' 条') : ''}
                         </span>
+                      )}
+                      {ws.lastAiContext && (
+                        <button type="button" className="link" onClick={() => ws.openAiContext()}>{uiText('查看本次发送内容')}</button>
                       )}
                     </div>
                   ) : null}

@@ -257,6 +257,7 @@ export type DesktopEvent =
   | { kind: 'ai-status'; status: AiStatus }
   | { kind: 'ai-audit'; entry: AiAuditEntry }
   | { kind: 'ai-approval'; request: AiApprovalRequest }
+  | { kind: 'ai-backup'; backup: import('./file-backups').FileBackup }
   | { kind: 'ai-bridge-request'; request: AiBridgeRequest }
 
 export type LockState={locked:boolean;enabled:boolean;minutes:number;broken:boolean}
@@ -353,6 +354,8 @@ export interface DesktopAPI {
   aiAudit(): Promise<AiAuditEntry[]>
   aiClearAudit(): Promise<void>
   aiApprove(id: string, approved: boolean): void
+  aiRestoreBackup?(id: string): Promise<void>
+  aiBackups?(): Promise<import('./file-backups').FileBackup[]>
   aiReplyBridge(requestId: string, payload: { ok: boolean; data?: unknown; error?: string }): void
   llmHasKeys(ids: string[]): Promise<Record<string, boolean>>
   llmSetKey(providerId: string, apiKey: string, baseUrl:string): Promise<boolean>

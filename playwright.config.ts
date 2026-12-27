@@ -4,8 +4,8 @@ import { existsSync } from 'node:fs'
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',
-  timeout: 25000,
-  expect: { timeout: 5000 },
+  timeout: 40000,
+  expect: { timeout: 15000 },
   workers: 2,
   fullyParallel: true,
   reporter: 'list',

@@ -137,18 +137,29 @@ export const COMMON_DIRS = [
   { get label() { return uiText('临时目录') }, path: '/tmp', get hint() { return uiText('中转与缓存') } },
 ]
 
+const SYSTEM_PATH = String.raw`['"]?\/(?:etc|boot|usr|bin|sbin|lib|lib64|dev|sys|proc|root)(?:\/|\b)`
+
 const DANGER_PATTERNS: Array<[RegExp, string]> = [
   [/\brm\s+(-[a-zA-Z]*[rf][a-zA-Z]*\s+|--recursive\b|--force\b).*(\/\s*$|\/\*|\s~\/?\s*$|\s\.\s*$)/, '可能递归删除系统或主目录文件'],
   [/\brm\s+-[a-zA-Z]*r[a-zA-Z]*f|\brm\s+-[a-zA-Z]*f[a-zA-Z]*r/, '包含强制递归删除（rm -rf），删掉无法从回收站找回'],
   [/\bmkfs(\.[a-z0-9]+)?\b/, '可能格式化磁盘分区并清空全部数据'],
-  [/\bdd\s+.*\bof=\/dev\//, '正在直接写入块设备，操作失误会损坏系统'],
+  [/\bdd\b[\s\S]*\bof=/, 'dd 会按块覆写目标，路径写错会造成不可逆数据丢失'],
   [/\b(shutdown|poweroff|halt|reboot)\b|\binit\s+[06]\b/, '会导致服务器关机或重启，当前连接将断开'],
   [/\bchmod\s+(-R\s+)?777\s+\//, '将系统目录改为所有人可写，存在严重安全风险'],
+  [/\bchmod\b(?:\s+-[a-zA-Z]*R[a-zA-Z]*|\s+[0-7]*777\b|\s+a\+rwx\b)/, '将大幅放开或递归修改权限，可能导致未授权写入'],
+  [/\bchown\b(?:\s+-[a-zA-Z]*R[a-zA-Z]*|\s+\S+\s+\/(?:\s|$))/, '将递归或对根路径修改所有者，可能破坏系统服务'],
   [/:\(\)\s*\{\s*:\|:&\s*\}\s*;:/, '检测到 Fork 炸弹命令，会导致系统卡死'],
   [/>\s*\/dev\/sd[a-z]/, '直接覆写硬盘设备，会造成不可逆数据丢失'],
   [/\b(?:iptables|ip6tables)\b.*(?:-[FXP]|--flush|--delete-chain)|\bnft\s+flush\b|\bufw\s+(disable|reset)\b/, '将更改网络访问策略，可能导致连接中断'],
   [/\b(?:userdel|groupdel|deluser|delgroup|wipefs|shred)\b/, '可能删除账户或不可逆地清除数据'],
-  [/(?:>{1,2}\s*|\btee\s+(?:-\w+\s+)*|\bsed\s+.*-i.*\s+)['"]?\/(?:etc|boot|usr|dev|sys|proc|root)\//, '将写入系统路径，请核对目标和备份'],
+  [new RegExp(String.raw`(?:>{1,2}\|?\s*|\btee\b(?:\s+-\w+)*)\s*` + SYSTEM_PATH), '将写入系统路径，请核对目标和备份'],
+  [/\bsed\b[\s\S]*(?:^|\s)(?:-[a-zA-Z]*i[a-zA-Z]*|--in-place)\b/, 'sed -i 会直接改写文件，请先核对路径与备份'],
+  [/\btee\b/, 'tee 会把输出写入文件，可能覆盖现有内容'],
+  [/\b(?:ba|z|k|da)?sh\b(?:\s+-[^\s]+)*\s+-[a-zA-Z]*c[a-zA-Z]*\b/, '通过 shell -c 执行字符串，内部命令可能被隐藏'],
+  [/\bpython(?:\d+(?:\.\d+)?)?\s+(?:-[^\s]+\s+)*-c\b/, 'python -c 可执行任意代码，请核对完整脚本'],
+  [/\b(?:perl|ruby|node|php)\s+(?:-[^\s]+\s+)*-(?:e|r)\b/, '解释器内联脚本可执行任意代码，请核对完整内容'],
+  [/\beval\b/, 'eval 会把字符串当作命令执行，存在注入风险'],
+  [/\bfind\b[\s\S]*\s-delete\b/, 'find -delete 会直接删除匹配文件'],
   [/\bdrop\s+(database|table)\b/i, '包含数据库删除操作，请确认已备份数据'],
 ]
 
@@ -200,6 +211,37 @@ export function detectRisk(command: string): { level: RiskLevel; reason?: string
   }
   if (readOnlyPipeline(text) && !/[\x00-\x1f\x7f]/.test(command)) return { level: 'safe' }
   return { level: 'caution', reason: uiText('无法确认为简单只读操作，执行前请核对完整命令和目标主机') }
+}
+
+export type ApprovalPermission = 'ask' | 'guarded' | 'auto'
+
+/** Local policy decides whether a human must confirm. The model never grades its own risk. */
+export function actionNeedsApproval(opts: {
+  risk: RiskLevel
+  editing?: boolean
+  production?: boolean
+  permission?: ApprovalPermission
+  interactive?: boolean
+  source?: 'ai' | 'mcp'
+  requireConfirmDangerous?: boolean
+}): boolean {
+  if (opts.editing || opts.risk === 'danger') return true
+  if (opts.production && opts.risk !== 'safe') return true
+  if (opts.source === 'mcp') {
+    if (opts.interactive && opts.risk !== 'safe') return Boolean(opts.requireConfirmDangerous) || Boolean(opts.production)
+    return Boolean(opts.requireConfirmDangerous) && opts.risk === 'caution'
+  }
+  const permission = opts.permission ?? 'ask'
+  if (opts.risk === 'safe') return false
+  if (permission === 'ask') return true
+  if (permission === 'guarded' && opts.interactive) return true
+  return false
+}
+
+export function productionApprovalReason(production: boolean | undefined, reason?: string) {
+  if (!production) return reason
+  const prod = uiText('目标为生产主机，需人工确认')
+  return reason ? prod + ' · ' + reason : prod
 }
 
 export interface SnippetTemplate {

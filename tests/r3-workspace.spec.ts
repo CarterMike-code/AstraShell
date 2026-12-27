@@ -117,13 +117,13 @@ test('real loopback SSE renders before completion, shows required Diff and resto
     }
     await check('# Web Server')
     await shoot(page,'diff')
-    await btn(page,'批准执行').click()
+    await btn(page,'执行').click()
     await expect(page.locator('.ai-msg-text')).toHaveText('已核对结果。')
     expect(calls).toBe(2)
     await check('# Updated fixture')
-    await btn(page,'撤销文件修改').click()
-    await btn(page,'确认撤销').click()
-    await expect(btn(page,'撤销文件修改')).toHaveCount(0)
+    await btn(page,'一键还原').click()
+    await page.getByRole('dialog',{name:'还原修改前的文件？'}).getByRole('button',{name:'一键还原'}).click()
+    await expect(btn(page,'一键还原')).toHaveCount(0)
     await check('# Web Server')
     expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain('Updated fixture')
   }finally{unblock();server.closeAllConnections();server.close()}

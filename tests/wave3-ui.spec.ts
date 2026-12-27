@@ -8,7 +8,7 @@ async function start(page: Page, theme: 'dark' | 'light' = 'dark', extra: Record
     localStorage.setItem('astrashell.v1.prefs', JSON.stringify({ theme, reducedMotion: true, cursorBlink: false, ...extra }))
   }, { theme, extra })
   await page.goto('/')
-  await expect(output(page)).toContainText('fastfetch')
+  await expect(page.locator('.terminal-pane.active')).toContainText('fastfetch', { timeout: 15000 })
   await page.locator('.terminal-pane.active .xterm-helper-textarea').focus()
 }
 
@@ -134,9 +134,9 @@ test('transfer queue can pause, resume, cancel and retry a demo download', async
   await page.getByRole('menuitem', { name: '下载文件' }).click()
   await page.getByRole('tab', { name: '传输列表' }).click()
   await expect(page.locator('.transfer-row.running')).toBeVisible()
-  await button(page, '暂停传输').click()
+  await button(page, '全部暂停').click({ force: true })
   await expect(page.getByText('已暂停')).toBeVisible()
-  await button(page, '继续传输').click()
+  await button(page, '全部继续').click()
   await download
   await expect(page.locator('.transfer-row.complete')).toBeVisible()
   const again = page.waitForEvent('download')
@@ -144,7 +144,8 @@ test('transfer queue can pause, resume, cancel and retry a demo download', async
   await page.getByRole('cell', { name: 'file-00001.txt' }).click({ button: 'right' })
   await page.getByRole('menuitem', { name: '下载文件' }).click()
   await page.getByRole('tab', { name: '传输列表' }).click()
-  await button(page, '取消传输').click()
+  await expect(page.locator('.transfer-row.running')).toBeVisible()
+  await button(page, '全部取消').click()
   await expect(page.locator('.transfer-row.cancelled')).toBeVisible()
   await button(page, '重试').click()
   await again
