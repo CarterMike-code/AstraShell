@@ -9,6 +9,8 @@
 
 **Windows x64** · [Latest release](https://github.com/CarterMike-code/AstraShell/releases/tag/v0.3.0) · [Installer](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.0/AstraShell-0.3.0-Setup.exe) · [Portable ZIP](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.0/AstraShell-0.3.0-Windows-x64.zip) · [SHA256SUMS.txt](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.0/SHA256SUMS.txt)
 
+![AstraShell Local Sandbox: the AI assistant generates an Nginx config diff, Run is clicked, and the change is applied live](docs/images/demo-ai-diff.gif)
+
 ## Review an AI file edit before it is written
 
 ![AI assistant showing a unified diff for /etc/nginx/nginx.conf, with Deny and Approve actions](docs/images/feature-ai-diff-en.png)
