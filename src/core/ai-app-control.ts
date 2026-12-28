@@ -128,7 +128,7 @@ export const APP_CONTROL_TOOLS: AgentToolDef[] = [
         newPath: { type: 'string', description: 'sftpOp=rename 时的目标路径' },
         mode: { type: 'string', description: 'sftpOp=chmod 时的八进制权限，如 755 或 644' },
         directory: { type: 'boolean', description: 'sftpOp=remove 时是否为目录' },
-        recursive: { type: 'boolean', default: false, description: 'sftpOp=remove 且 directory=true 时默认为 false，只删除空目录。true 将递归删除目录及其全部内容，无法撤销。' },
+        recursive: { type: 'boolean', default: false, description: 'sftpOp=remove 且 directory=true 时默认为 false，只移入空目录。true 将整个非空目录树移入远程回收站（可恢复）。' },
         transferId: { type: 'string', description: 'action=cancel_transfer 时的传输任务 id' },
       },
       required: ['action'],

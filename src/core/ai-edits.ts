@@ -1,15 +1,18 @@
 import { uiText } from './ui-text'
 import { createTwoFilesPatch } from 'diff'
 import { errorMessage, id, paths, TEXT_LIMIT, validName } from './shared'
+import { isRemoteTrashPath } from './file-removal'
 import { redactForChat, sensitiveFile } from './privacy'
 import type { AgentToolCall } from './llm-types'
 import type { FileAction, FileText } from './types'
 import type { Session } from './session'
 
 export interface EditPreview { id:string; path:string; patch:string; created:boolean }
+export interface EditCommitResult { path: string; created: boolean; revision: string; undoId?: string; auditId?: string }
 export interface EditStorage {
   read(path:string):Promise<FileText | undefined>
   change(action:FileAction):Promise<void>
+  trashRemove?(path:string):Promise<void>
 }
 interface Draft {path:string; before?:FileText; after:string}
 type Snapshot = Pick<Draft,'before'|'path'> & { revision:string }
@@ -26,7 +29,7 @@ const validateText = (text:unknown, token:string) => {
 
 export function aiFilePath(path:unknown) {
   if (typeof path !== 'string' || !path.startsWith('/') || paths.normalize(path)!==path || path.includes('\\') ||
-      unsafe.test(path) || !validName(paths.basename(path)) || sensitiveFile(path) ||
+      unsafe.test(path) || !validName(paths.basename(path)) || sensitiveFile(path) || isRemoteTrashPath(path) ||
       /(?:^|\/)(?:\.ssh|\.gnupg|\.aws|\.kube|\.docker)(?:\/|$)/i.test(path)) throw new Error(uiText('edits.blockedAnInvalidOrSensitiveFilePath'))
   return path
 }
@@ -63,9 +66,15 @@ export class AssistantEditStore {
     return {id:key, path, patch, created:!before}
   }
 
+  peekPending(key:string) {
+    const change=this.pending.get(key)
+    if (!change) return undefined
+    return { path: change.path, created: !change.before, beforeRevision: change.before?.revision }
+  }
+
   discard(key:string) { this.pending.delete(key) }
 
-  async commit(key:string) {
+  async commit(key:string): Promise<EditCommitResult> {
     const change=this.pending.get(key)
     if (!change) throw stale()
     this.pending.delete(key)
@@ -77,13 +86,13 @@ export class AssistantEditStore {
     if (!current || current.text!==after || !current.revision) throw new Error(uiText('edits.writeRequestedButTheFinalVersionCould'))
     if (this.saved.size>=8) this.saved.delete(this.saved.keys().next().value!)
     this.saved.set(key,{path,before,revision:current.revision})
-    return { path, created: !before, beforeText: before?.text, revision: current.revision }
+    return { path, created: !before, revision: current.revision }
   }
 
   peekSaved(key:string) {
     const saved=this.saved.get(key)
     if (!saved) return undefined
-    return { path: saved.path, created: !saved.before, beforeText: saved.before?.text, revision: saved.revision }
+    return { path: saved.path, created: !saved.before, revision: saved.revision }
   }
 
   async undo(key:string) {
@@ -94,6 +103,7 @@ export class AssistantEditStore {
     if (this.saved.get(key)!==saved) throw stale()
     this.saved.delete(key)
     if (before) await this.storage.change({op:'write',path,revision,text:before.text})
+    else if (this.storage.trashRemove) await this.storage.trashRemove(path)
     else await this.storage.change({op:'remove',path,directory:false,revision})
     const check=await this.storage.read(path)
     if (check?.text!==before?.text) throw new Error(uiText('edits.couldNotVerifyRollbackCheckManually'))
@@ -108,7 +118,11 @@ export function sessionEdits(s:Session) {
     return {
       preview:(call:AgentToolCall)=>api.llmEditPreview(s.id,call),
       discard:(key:string)=>api.llmEditAction(s.id,key,'discard'),
-      commit:async(key:string)=>{await api.llmEditAction(s.id,key,'commit');await s.refresh()},
+      commit:async(key:string)=>{
+        const res = await api.llmEditAction(s.id,key,'commit')
+        await s.refresh()
+        return res as EditCommitResult | undefined
+      },
       undo:async(key:string)=>{await api.llmEditAction(s.id,key,'undo');await s.refresh()},
     }
   }

@@ -153,7 +153,7 @@ export function Dialogs({ws}:UI) {
         <div className="form-body">
           <ApprovalCard
             model={{
-              source: sheet.request.source === 'ai' ? 'ai' : 'mcp',
+              source: sheet.request.source ?? 'mcp',
               hostName: sheet.request.hostName,
               hostUser: sheet.request.hostUser,
               hostAddress: sheet.request.hostAddress,

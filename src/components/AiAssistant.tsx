@@ -168,6 +168,17 @@ function StepCard({ ws, step }: UI & { step: AgentStepRecord }) {
   const restoreFs=()=>{
     const s=ws.active
     if (!s || s.id!==fsUndo?.sessionId || !fsUndo || ws.chatRunning || restoring) return
+    if (!s.demo && window.astra?.aiRestoreBackup) {
+      setRestoring(true)
+      void ws.restoreAiBackup(fsUndo.key).then(() => {
+        delete step.fsUndo
+        step.output = uiText('undo.restoredNotice')
+        ws.update()
+      }, e => {
+        ws.notify(e instanceof Error ? e.message : String(e), 'error')
+      }).finally(() => setRestoring(false))
+      return
+    }
     const desc = fsUndo.op === 'mkdir'
       ? uiText('ai.deleteEmptyDirectoryP0', fsUndo.path)
       : fsUndo.op === 'rename'
@@ -192,6 +203,17 @@ function StepCard({ ws, step }: UI & { step: AgentStepRecord }) {
   const restore=()=>{
     const s=ws.active
     if (!s || s.id!==undo?.sessionId || !undo || ws.chatRunning || restoring) return
+    if (!s.demo && window.astra?.aiRestoreBackup) {
+      setRestoring(true)
+      void ws.restoreAiBackup(undo.key).then(() => {
+        delete step.undo
+        step.output = uiText('ai.undoneByUser') + undo.path
+        ws.update()
+      }, e => {
+        ws.notify(e instanceof Error ? e.message : String(e), 'error')
+      }).finally(() => setRestoring(false))
+      return
+    }
     ws.show({type:'confirm',title:uiText('error.restoreTheFileFromBeforeThisChange'),danger:true,confirm:uiText('error.restoreSnapshot'),
       message:s.host.name+' · '+(undo.created?uiText('ai.deleteTheNewlyCreatedFile'):uiText('ai.restoreThePreviousVersionOf'))+undo.path+uiText('ai.undoWillStopIfTheFileHas'),
       action:async()=>{

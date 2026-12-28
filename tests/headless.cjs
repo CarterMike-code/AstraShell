@@ -4,6 +4,11 @@ const path=require('node:path')
 const fs=require('node:fs')
 const profile=process.env.ASTRA_DISPOSABLE_PROFILE
 if(!profile || !fs.realpathSync(profile).startsWith(fs.realpathSync('.cache')+path.sep))throw new Error('Expected a disposable test profile')
+const clockOffset = Number(process.env.ASTRA_TEST_CLOCK_OFFSET_MS || 0)
+if (Number.isFinite(clockOffset) && clockOffset !== 0) {
+  const realNow = Date.now.bind(Date)
+  Date.now = () => realNow() + clockOffset
+}
 const downloads=path.join(profile,'Downloads')
 fs.mkdirSync(downloads,{recursive:true})
 app.setPath('userData',profile)

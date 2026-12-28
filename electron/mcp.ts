@@ -28,9 +28,9 @@ export const tools=[
   tool('list_files','列出远端目录，默认使用当前文件面板目录',{sessionId,path}),
   tool('read_file','读取远端 UTF-8 文本和版本标识',{sessionId,path},['path']),
   tool('write_file','写入 UTF-8 文本。覆盖时必须提供 read_file 返回的 revision。',{sessionId,path,text:str(1024*1024),revision:str(128)},['path','text'],false),
-  tool('file_action','创建目录、重命名、删除、修改权限。remove 默认仅删除文件或空目录，删除非空目录需 directory=true 且 recursive=true。符号链接只删除链接本身。mode 是十进制整数，例如 420 表示 0644。',{
+  tool('file_action','创建目录、重命名、移入远程回收站、修改权限。remove 默认将文件、空目录或符号链接移入远程回收站（~/.astrashell-trash，可恢复），不执行直接永久删除；移入非空目录需 directory=true 且 recursive=true。符号链接只移动链接本身。mode 是十进制整数，例如 420 表示 0644。',{
     sessionId,path,op:choice('mkdir','rename','remove','chmod'),target:path,directory:bool,mode:integer(0,0o7777),
-    recursive:{type:'boolean',default:false,description:'仅适用于 remove 且 directory=true。默认为 false，只删除空目录。设为 true 将递归删除目录及其全部内容，无法撤销。'},
+    recursive:{type:'boolean',default:false,description:'仅适用于 remove 且 directory=true。默认为 false，只移入空目录。设为 true 将递归把整个非空目录树移入远程回收站（可恢复）。'},
   },['op','path'],false),
   tool('exec_command','执行一条非交互 SSH 命令，受本机权限和确认限制',{sessionId,command:str(65536),timeoutMs:integer(1000,120000)},['command'],false),
   tool('send_terminal_input','向交互式终端发送文本。appendEnter 默认为 true。',{sessionId,text:str(65536),appendEnter:bool},['text'],false),

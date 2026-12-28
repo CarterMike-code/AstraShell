@@ -36,6 +36,51 @@ function isHost(value: unknown): boolean {
 
 type Spec = (args: unknown[]) => IpcValidation
 
+const OPAQUE_ID = /^[A-Za-z0-9_-]{8,96}$/
+function isOpaqueId(value: unknown): value is string {
+  return typeof value === 'string' && OPAQUE_ID.test(value)
+}
+
+function isRetentionPatch(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  for (const [k, v] of Object.entries(value)) {
+    if (k === 'maxSnapshots') {
+      if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > 500) return false
+    } else if (k === 'maxAgeDays') {
+      if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > 365) return false
+    } else {
+      return false
+    }
+  }
+  return Object.keys(value).length > 0
+}
+
+function isAiFileAction(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  const op = value.op
+  if (!isSafeText(value.path, 8192)) return false
+  if (op === 'mkdir') return true
+  if (op === 'rename') return isSafeText(value.target, 8192)
+  if (op === 'chmod') return typeof value.mode === 'number' && Number.isInteger(value.mode) && value.mode >= 0 && value.mode <= 0o7777
+  if (op === 'remove') {
+    if (typeof value.directory !== 'boolean') return false
+    if (value.recursive !== undefined && typeof value.recursive !== 'boolean') return false
+    if (value.recursive === true && value.directory !== true) return false
+    return true
+  }
+  return false
+}
+
+function isAuditInput(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (!isSafeText(value.tool, 80) || !isSafeText(value.summary, 400)) return false
+  if (value.status !== 'ok' && value.status !== 'denied' && value.status !== 'error') return false
+  if (value.durationMs !== undefined && (typeof value.durationMs !== 'number' || !Number.isFinite(value.durationMs) || value.durationMs < 0)) return false
+  if (value.sessionId !== undefined && !isSessionId(value.sessionId)) return false
+  if (value.undoReason !== undefined && !isSafeText(value.undoReason, 400)) return false
+  return true
+}
+
 const none: Spec = args => args.every(item => item === undefined) ? { ok: true } : fail('该请求不接受参数')
 const session: Spec = args => isSessionId(args[0]) ? { ok: true } : fail('会话标识无效')
 const sessionText: Spec = args => isSessionId(args[0]) && isSafeText(args[1]) ? { ok: true } : fail('会话输入无效')
@@ -133,8 +178,16 @@ const SPECS: Record<string, Spec> = {
   'ai:rotate': none,
   'ai:audit': none,
   'ai:clear-audit': none,
+  'ai:record-audit': args => isAuditInput(args[0]) ? { ok: true } : fail('审计记录参数无效'),
+  'ai:file-action': args => isSessionId(args[0]) && isAiFileAction(args[1]) ? { ok: true } : fail('AI 文件操作参数无效'),
   'ai:backups': none,
-  'ai:restore-backup': args => isSafeText(String(args[0] ?? ''), 80) ? { ok: true } : fail('备份标识无效'),
+  'ai:restore-backup': args => isOpaqueId(args[0]) && (args[1] === undefined || isSessionId(args[1])) ? { ok: true } : fail('备份标识无效'),
+  'ai:verify-undo': args => isOpaqueId(args[0]) && (args[1] === undefined || isSessionId(args[1])) ? { ok: true } : fail('核对标识无效'),
+  'ai:purge-trash': args => isOpaqueId(args[0]) && (args[1] === undefined || isSessionId(args[1])) ? { ok: true } : fail('回收站清理标识无效'),
+  'ai:undo-summary': none,
+  'ai:undo-retention-preview': args => isRetentionPatch(args[0]) ? { ok: true } : fail('快照保留策略参数无效'),
+  'ai:undo-retention': args => isRetentionPatch(args[0]) ? { ok: true } : fail('快照保留策略参数无效'),
+  'ai:undo-cleanup': none,
   'ai:approve': args => isSafeText(args[0], 80) && typeof args[1] === 'boolean' ? { ok: true } : fail('审批参数无效'),
   'ai:bridge-reply': args => isSafeText(args[0], 80) && isRecord(args[1]) && typeof args[1].ok === 'boolean' ? { ok: true } : fail('桥接回复无效'),
   'llm:discover': none,

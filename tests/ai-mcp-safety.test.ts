@@ -19,8 +19,8 @@ test('English removal previews require literal booleans and keep the supplied pa
         action: 'sftp_action', sftpOp: 'remove', directory: true, recursive, path: '/tmp/$&{0}',
       },
     })
-    assert.equal(preview('true')?.reason, 'Delete /tmp/$&{0}. This cannot be undone.')
-    assert.equal(preview(true)?.reason, 'Recursively delete the directory /tmp/$&{0} and all its contents. This cannot be undone.')
+    assert.equal(preview('true')?.reason, 'Move /tmp/$&{0} to remote trash (recoverable).')
+    assert.equal(preview(true)?.reason, 'Move directory /tmp/$&{0} and all its contents to remote trash (recoverable).')
     assert.equal(preview(true)?.risk, 'danger')
   } finally { setUiLocale('zh-CN') }
 })
@@ -117,6 +117,7 @@ test('MCP production caution commands require approval and file writes keep a re
   let approved = false
   let written = 'worker_processes auto;\n'
   const approvals: Array<{ production?: boolean; risk?: string; reason: string; command: string }> = []
+  let revision = 'rev1'
   const deps: AgentHostDeps = {
     configPath: join(dir, 'ai-bridge.json'),
     getHosts: async () => [{ id: 'h1', name: 'Prod', address: '127.0.0.1', port: 22, user: 'root', group: 'Prod', os: 'ubuntu', auth: 'password', production: true }],
@@ -130,8 +131,8 @@ test('MCP production caution commands require approval and file writes keep a re
     sendInput: async () => {},
     metrics: async () => { throw new Error('unused') },
     listFiles: async () => ({ files: [] }),
-    readFile: async () => ({ text: written, revision: 'rev1' }),
-    changeFile: async (_sid, action) => { if (action.op === 'write') written = action.text },
+    readFile: async () => ({ text: written, revision }),
+    changeFile: async (_sid, action) => { if (action.op === 'write') { written = action.text; revision = 'rev-' + written.length } },
     getSessionHostName: () => 'Prod',
     requestApproval: async req => { approvals.push(req); return approved },
     onStatus: () => {},
@@ -153,7 +154,13 @@ test('MCP production caution commands require approval and file writes keep a re
   assert.equal(write.status, 200)
   assert.equal(written, 'worker_processes 2;\n')
   assert.equal(api.fileBackups.length, 1)
-  assert.equal(api.fileBackups[0].beforeText, 'worker_processes auto;\n')
+  // Public backup summaries must never expose raw pre-edit file contents.
+  assert.equal('beforeText' in api.fileBackups[0], false)
+  // Restore must also require explicit approval.
+  approved = false
+  await assert.rejects(api.restoreBackup(api.fileBackups[0].id), /批准/)
+  assert.equal(written, 'worker_processes 2;\n')
+  approved = true
   await api.restoreBackup(api.fileBackups[0].id)
   assert.equal(written, 'worker_processes auto;\n')
 })

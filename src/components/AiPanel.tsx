@@ -4,6 +4,13 @@ import { useState } from 'react'
 import { Copy, Eye, EyeOff, RefreshCw } from 'lucide-react'
 import { defaultAiPolicy, mcpSnippet, type AiAuditSource, type AiPolicy, type LocalMcpClient, type McpClientId, type McpFormat } from '../core/ai-types'
 import { auditHosts, inferAuditSource } from '../core/audit-log'
+import {
+  DEFAULT_UNDO_RETENTION,
+  isPurgeableTrash,
+  isRestorableStatus,
+  type UndoRecordSummary,
+  type UndoStatus,
+} from '../core/file-backups'
 import { web } from '../core/workspace'
 import { errorMessage } from '../core/shared'
 import { Switch, Tool, type UI } from './common'
@@ -15,6 +22,26 @@ const presets = {
   full:{allowExec:true,allowTerminalInput:true,allowFileWrite:true,allowUiControl:true,requireConfirmDangerous:false},
 } satisfies Record<string,AiPolicy>
 type Preset = keyof typeof presets
+
+function undoStatusLabel(status?: UndoStatus): string {
+  switch (status) {
+    case 'preparing': return uiText('undo.statusPreparing')
+    case 'restored': return uiText('undo.statusRestored')
+    case 'purged': return uiText('undo.statusPurged')
+    case 'missing': return uiText('undo.statusMissing')
+    case 'conflict': return uiText('undo.statusConflict')
+    case 'failed': return uiText('undo.statusFailed')
+    case 'unverified': return uiText('undo.statusUnverified')
+    case 'expired': return uiText('undo.statusExpired')
+    default: return uiText('undo.statusAvailable')
+  }
+}
+
+function entryTypeLabel(type?: 'file' | 'dir' | 'link'): string {
+  if (type === 'dir') return uiText('undo.typeDir')
+  if (type === 'link') return uiText('undo.typeLink')
+  return uiText('undo.typeFile')
+}
 
 export function AiBridgeDialog({ws}:UI){
   const presetTitles:Record<Preset,string>={
@@ -43,6 +70,9 @@ export function AiBridgeDialog({ws}:UI){
   const [port,setPort]=useState(String(status.port))
   const [auditHost,setAuditHost]=useState('')
   const [auditSource,setAuditSource]=useState<'all'|AiAuditSource>('all')
+  const retention = ws.undoSummary?.retention ?? DEFAULT_UNDO_RETENTION
+  const [maxSnapshots, setMaxSnapshots] = useState(String(retention.maxSnapshots))
+  const [maxAgeDays, setMaxAgeDays] = useState(String(retention.maxAgeDays))
   const [format,,hint]=formats[tab]
   const chosen=format==='cursor'?flavor:format
   const valid=status.running&&!web
@@ -54,6 +84,63 @@ export function AiBridgeDialog({ws}:UI){
     try{report(await fn())}catch(e){report(errorMessage(e))}finally{wait(false)}
   }
   const copy=(text:string)=>void ws.copy(text)
+
+  const backupsById = new Map<string, UndoRecordSummary>(ws.aiBackups.map(b => [b.id, b]))
+  const snapshotRecords = ws.aiBackups.filter(b => b.kind !== 'trash')
+  const trashRecords = ws.aiBackups.filter(b => b.kind === 'trash')
+
+  const triggerRestore = (record: UndoRecordSummary) => {
+    if (!web) {
+      ws.dismiss()
+      ws.run(() => ws.restoreAiBackup(record.id))
+      return
+    }
+    ws.show({
+      type: 'confirm',
+      title: uiText('error.restoreTheFileFromBeforeThisChange'),
+      danger: true,
+      confirm: uiText('undo.restore'),
+      message: `${record.hostName} · ${record.path}`,
+      action: () => ws.restoreAiBackup(record.id),
+    })
+  }
+
+  const triggerPurge = (record: UndoRecordSummary) => {
+    if (!web) {
+      ws.dismiss()
+      ws.run(() => ws.purgeAiTrash(record.id))
+      return
+    }
+    ws.show({
+      type: 'confirm',
+      title: uiText('undo.purgeConfirmTitle'),
+      danger: true,
+      confirm: uiText('undo.purge'),
+      message: uiText('undo.purgeConfirmMessage', record.path, record.trashPath ?? ''),
+      action: () => ws.purgeAiTrash(record.id),
+    })
+  }
+
+  const saveRetention = async () => {
+    const patch = {
+      maxSnapshots: Math.trunc(Number(maxSnapshots)),
+      maxAgeDays: Math.trunc(Number(maxAgeDays)),
+    }
+    const previewRes = await ws.previewUndoRetention(patch)
+    if (previewRes.wouldPrune > 0) {
+      ws.show({
+        type: 'confirm',
+        title: uiText('undo.retentionPruneConfirmTitle'),
+        danger: true,
+        confirm: uiText('undo.saveRetention'),
+        message: uiText('undo.retentionPruneConfirmMessage', previewRes.wouldPrune, previewRes.byAge, previewRes.byLimit),
+        action: () => ws.updateUndoRetention(patch),
+      })
+      return
+    }
+    await ws.updateUndoRetention(patch)
+  }
+
   return <Frame ws={ws} title={uiText('ai.connectViaMcp')} className="mcp-dialog">
     <div className="mcp-body">
       <section className="mcp-head">
@@ -117,13 +204,73 @@ export function AiBridgeDialog({ws}:UI){
             </select>
           </label>
         </div>
-        {ws.filteredAudit(auditHost, auditSource).map(entry=><div className="mcp-log" key={entry.id}><time>{new Date(entry.time).toLocaleTimeString()}</time><span>{(entry.hostName?entry.hostName+' · ':'')+entry.summary}</span><span>{inferAuditSource(entry)}</span><span>{({ok:uiText('ai.done'),denied:uiText('ai.blocked'),pending:uiText('ai.pending'),error:uiText('ai.failed'),cancelled:uiText('ai.canceled')})[entry.status]}</span></div>)}
+        {ws.filteredAudit(auditHost, auditSource).map(entry=>{
+          const linked = entry.backupId && entry.tool !== 'undo_restore' && entry.tool !== 'trash_purge'
+            ? backupsById.get(entry.backupId)
+            : undefined
+          const canRestore = Boolean(linked && entry.status === 'ok' && isRestorableStatus(linked.status))
+          const statusNote = linked
+            ? undoStatusLabel(linked.status)
+            : entry.undoReason
+          return <div className="mcp-log" key={entry.id}>
+            <time>{new Date(entry.time).toLocaleTimeString()}</time>
+            <span title={linked?.reason || entry.undoReason || entry.detail}>{(entry.hostName?entry.hostName+' · ':'')+entry.summary}</span>
+            <span>{inferAuditSource(entry)}</span>
+            <span>{({ok:uiText('ai.done'),denied:uiText('ai.blocked'),pending:uiText('ai.pending'),error:uiText('ai.failed'),cancelled:uiText('ai.canceled')})[entry.status]}</span>
+            {canRestore && linked && (
+              <button type="button" className="link" onClick={()=>triggerRestore(linked)}>{uiText('undo.restore')}</button>
+            )}
+            {!canRestore && statusNote && (
+              <span className="undo-badge" title={linked?.reason || entry.undoReason}>{statusNote}</span>
+            )}
+          </div>
+        })}
       </details>
-      <details className="mcp-audit"><summary>{uiText('error.preEditBackups')} · {ws.aiBackups.length}</summary>
-        {!ws.aiBackups.length && <p>{uiText('error.noFileBackupsYet')}</p>}
-        {ws.aiBackups.map(backup=><div className="mcp-backup-row" key={backup.id}>
-          <span>{backup.hostName} · {backup.path}</span>
-          <button className="link" onClick={()=>ws.run(()=>ws.restoreAiBackup(backup.id))}>{uiText('error.restoreSnapshot')}</button>
+      <details className="mcp-audit"><summary>{uiText('error.preEditBackups')} · {snapshotRecords.length}</summary>
+        {ws.undoSummary?.storageError && <p className="danger-text">{uiNotice(ws.undoSummary.storageError)}</p>}
+        {!web && (
+          <div className="undo-retention-box">
+            <div className="mcp-title"><strong>{uiText('undo.retentionTitle')}</strong></div>
+            <p>{uiText('undo.retentionHint')}</p>
+            <div className="undo-retention-controls">
+              <label>{uiText('undo.maxSnapshots')}<input type="number" min="1" max="500" aria-label={uiText('undo.maxSnapshots')} value={maxSnapshots} onChange={e=>setMaxSnapshots(e.target.value)}/></label>
+              <label>{uiText('undo.maxAgeDays')}<input type="number" min="1" max="365" aria-label={uiText('undo.maxAgeDays')} value={maxAgeDays} onChange={e=>setMaxAgeDays(e.target.value)}/></label>
+              <button type="button" className="small-button" onClick={()=>ws.run(saveRetention)}>{uiText('undo.saveRetention')}</button>
+              <button type="button" className="link" onClick={()=>ws.run(()=>ws.runUndoCleanup())}>{uiText('undo.cleanNow')}</button>
+            </div>
+            {ws.undoSummary?.lastCleanup && (
+              <p className="undo-meta">{uiText('undo.cleanupSummary', ws.undoSummary.lastCleanup.prunedCount, ws.undoSummary.lastCleanup.prunedByAge, ws.undoSummary.lastCleanup.prunedByLimit)}</p>
+            )}
+          </div>
+        )}
+        {!snapshotRecords.length && <p>{uiText('error.noFileBackupsYet')}</p>}
+        {snapshotRecords.map(backup=><div className="mcp-backup-row" key={backup.id}>
+          <span title={backup.reason}>{backup.hostName} · {backup.path} <em className={'undo-badge '+(backup.status ?? 'available')}>{undoStatusLabel(backup.status)}</em></span>
+          <span className="undo-row-actions">
+            {backup.status === 'unverified' && !web && (
+              <button type="button" className="link" onClick={()=>ws.run(()=>ws.verifyAiUndo(backup.id))}>{uiText('undo.verify')}</button>
+            )}
+            {isRestorableStatus(backup.status) && (
+              <button type="button" className="link" onClick={()=>triggerRestore(backup)}>{uiText('error.restoreSnapshot')}</button>
+            )}
+          </span>
+        </div>)}
+      </details>
+      <details className="mcp-audit"><summary>{uiText('undo.remoteTrash')} · {trashRecords.length}</summary>
+        {!trashRecords.length && <p>{uiText('undo.noTrashYet')}</p>}
+        {trashRecords.map(item=><div className="mcp-backup-row" key={item.id}>
+          <span title={item.trashPath || item.reason}>{item.hostName} · {item.path} <em className="undo-badge">{entryTypeLabel(item.entryType)}</em> <em className={'undo-badge '+(item.status ?? 'available')}>{undoStatusLabel(item.status)}</em></span>
+          <span className="undo-row-actions">
+            {item.status === 'unverified' && !web && (
+              <button type="button" className="link" onClick={()=>ws.run(()=>ws.verifyAiUndo(item.id))}>{uiText('undo.verify')}</button>
+            )}
+            {isRestorableStatus(item.status) && (
+              <button type="button" className="link" onClick={()=>triggerRestore(item)}>{uiText('undo.restore')}</button>
+            )}
+            {isPurgeableTrash(item) && (
+              <button type="button" className="link danger-text" onClick={()=>triggerPurge(item)}>{uiText('undo.purge')}</button>
+            )}
+          </span>
         </div>)}
       </details>
     </div>

@@ -2,8 +2,10 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { appendFile, rename, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dispatchMcp, protocolVersions, version, RequestError, rpcError, validateTool } from './mcp'
-import { assertPath } from './files'
-import { removalAction, removalPreview } from '../src/core/file-removal'
+import { assertPath, type RemoteFiles } from './files'
+import { isRemoteTrashPath, removalAction, removalPreview } from '../src/core/file-removal'
+import { executeMoveToTrash, planMoveToTrash } from './remote-trash'
+import type { UndoManager } from './undo-manager'
 import { dirname,resolve } from 'node:path'
 import type {
   AiApprovalRequest,
@@ -16,7 +18,7 @@ import type {
 import { defaultAiPolicy } from '../src/core/ai-types'
 import { actionNeedsApproval, detectRisk, productionApprovalReason } from '../src/core/beginner'
 import { redactForChat } from '../src/core/privacy'
-import { FileBackupStore, type FileBackup } from '../src/core/file-backups'
+import { FileBackupStore, sanitizeBackupSummary, type UndoRecordSummary } from '../src/core/file-backups'
 import type { FileAction, Host, Metrics } from '../src/core/types'
 import { errorMessage } from '../src/core/shared'
 
@@ -44,11 +46,14 @@ export interface AgentHostDeps {
   listFiles: (sessionId: string, path: string) => Promise<unknown>
   readFile: (sessionId: string, path: string) => Promise<unknown>
   changeFile: (sessionId: string, action: FileAction) => Promise<void>
+  getFiles?: (sessionId: string) => Promise<RemoteFiles>
+  trashRemove?: (sessionId: string, action: Extract<FileAction, { op: 'remove' }>) => Promise<UndoRecordSummary | void>
+  undoManager?: UndoManager
   getSessionHostName: (sessionId: string) => string | undefined
   requestApproval: (req: AiApprovalRequest) => Promise<boolean>
   onStatus: (status: AiStatus) => void
   onAudit: (entry: AiAuditEntry) => void
-  onBackup?: (backup: FileBackup) => void
+  onBackup?: (backup: UndoRecordSummary) => void
 }
 
 const DEFAULT_PORT = 17823
@@ -245,20 +250,105 @@ export class AgentApiServer {
     return [...this.auditLog]
   }
 
-  get fileBackups(): FileBackup[] {
-    return this.backups.list().map(({ beforeText, ...rest }) => ({ ...rest, beforeText }))
+  get fileBackups(): UndoRecordSummary[] {
+    if (this.deps.undoManager) return this.deps.undoManager.list()
+    return this.backups.list()
   }
 
-  async restoreBackup(backupId: string) {
+  async restoreBackup(backupId: string, opts?: { sessionId?: string }) {
+    if (this.deps.undoManager) {
+      await this.deps.undoManager.restore(backupId, opts)
+      return
+    }
     const backup = this.backups.get(backupId)
     if (!backup) throw new Error('快照已失效或不属于当前连接，请重新核对文件')
-    if (backup.created) {
-      await this.deps.changeFile(backup.sessionId, { op: 'remove', path: backup.path, directory: false })
-    } else {
-      const current = await this.deps.readFile(backup.sessionId, backup.path) as { revision?: string }
-      await this.deps.changeFile(backup.sessionId, { op: 'write', path: backup.path, text: backup.beforeText ?? '', revision: current?.revision })
+    if (backup.status && backup.status !== 'available') {
+      throw new Error(backup.reason || '该记录当前状态不可恢复')
     }
-    this.backups.remove(backupId)
+    const sessions = await this.deps.getSessions()
+    const targetSession = sessions.find(s => s.id === backup.sessionId && s.state === 'connected')
+    if (!targetSession) throw new Error('目标会话已断开，请重新连接原主机后再恢复')
+
+    const audit = this.recordAudit({
+      method: 'LOCAL',
+      path: '/undo/restore',
+      tool: 'undo_restore',
+      summary: `恢复 ${backup.path}`,
+      sessionId: targetSession.id,
+      hostId: targetSession.hostId,
+      hostName: targetSession.hostName,
+      source: 'user',
+      status: 'pending',
+      backupId: backup.id,
+      undoKind: backup.kind ?? 'file-edit',
+      relatedAuditId: backup.auditId,
+      targetPath: backup.path,
+    })
+
+    const approved = await this.deps.requestApproval({
+      id: audit.id,
+      sessionId: targetSession.id,
+      hostName: targetSession.hostName,
+      hostUser: targetSession.user,
+      hostAddress: targetSession.address,
+      production: targetSession.production === true,
+      tool: 'undo_restore',
+      command: `restore [id=${backup.id.slice(0, 8)}] ${backup.path}`,
+      reason: productionApprovalReason(
+        targetSession.production,
+        backup.created
+          ? `撤销新建文件：将 ${backup.path} 移入远程回收站`
+          : `恢复 ${backup.path} 为修改前的版本（核对版本一致性）`,
+      ) || `恢复 ${backup.path}`,
+      risk: targetSession.production ? 'danger' : 'caution',
+      source: 'user',
+      createdAt: Date.now(),
+    })
+    if (!approved) {
+      this.updateAudit(audit.id, { status: 'denied', durationMs: Date.now() - audit.time })
+      throw new Error('恢复操作未获用户批准')
+    }
+
+    try {
+      if (backup.created) {
+        if (this.deps.trashRemove) {
+          await this.deps.trashRemove(backup.sessionId, { op: 'remove', path: backup.path, directory: false, recursive: false })
+        } else if (this.deps.getFiles) {
+          const fs = await this.deps.getFiles(backup.sessionId)
+          const plan = await planMoveToTrash(fs, backup.path, { directory: false, recursive: false })
+          await executeMoveToTrash(fs, backup.path, plan)
+        } else {
+          throw new Error('缺少远程回收站能力，拒绝永久删除新建文件')
+        }
+      } else {
+        const current = await this.deps.readFile(backup.sessionId, backup.path) as { revision?: string }
+        if (backup.afterRevision && current?.revision !== backup.afterRevision) {
+          throw new Error('远端文件在操作后已被修改，已停止恢复以防覆盖后续变更')
+        }
+        await this.deps.changeFile(backup.sessionId, {
+          op: 'write',
+          path: backup.path,
+          text: backup.beforeText ?? '',
+          revision: backup.afterRevision ?? current?.revision,
+        })
+      }
+      this.backups.update(backupId, { status: 'restored', restoreAuditId: audit.id })
+      this.backups.remove(backupId)
+      this.updateAudit(audit.id, { status: 'ok', durationMs: Date.now() - audit.time })
+    } catch (err) {
+      this.updateAudit(audit.id, { status: 'error', detail: errorMessage(err), durationMs: Date.now() - audit.time })
+      throw err
+    }
+  }
+
+  /** Record an authoritative main-process audit entry (e.g. built-in AI or restore actions). */
+  recordExternalAudit(entry: Omit<AiAuditEntry, 'id' | 'time'>): AiAuditEntry {
+    return this.recordAudit(entry)
+  }
+
+  /** Update an existing audit entry persisted in ai-audit.jsonl. */
+  updateExternalAudit(id: string, patch: Partial<AiAuditEntry>) {
+    this.updateAudit(id, patch)
   }
 
   clearAudit() {
@@ -517,18 +607,32 @@ export class AgentApiServer {
         }
         case 'list_files':{
           const dir=String(args.path??(session.path||'.'))
-          if(dir!=='.')assertPath(dir)
+          if(dir!=='.'){
+            assertPath(dir)
+            if(isRemoteTrashPath(dir))throw new RequestError('禁止访问远程回收站隔离目录',403)
+          }
           return this.deps.listFiles(id,dir)
         }
-        case 'read_file':assertPath(String(args.path),true);return this.deps.readFile(id,String(args.path))
+        case 'read_file':{
+          const remote=String(args.path)
+          assertPath(remote,true)
+          if(isRemoteTrashPath(remote))throw new RequestError('禁止访问远程回收站隔离目录',403)
+          return this.deps.readFile(id,remote)
+        }
         case 'file_action':
         case 'write_file':{
           guard('allowFileWrite')
           const remote=String(args.path)
           assertPath(remote,true)
+          if(isRemoteTrashPath(remote))throw new RequestError('禁止通过常规文件操作修改或访问远程回收站',403)
           let action:FileAction
           if(tool==='write_file') action={op:'write',path:remote,text:String(args.text),revision:args.revision as string|undefined}
-          else if(args.op==='rename') {assertPath(String(args.target),true);action={op:'rename',path:remote,target:String(args.target)}}
+          else if(args.op==='rename') {
+            const targetPath=String(args.target)
+            assertPath(targetPath,true)
+            if(isRemoteTrashPath(targetPath))throw new RequestError('禁止通过重命名操作访问远程回收站',403)
+            action={op:'rename',path:remote,target:targetPath}
+          }
           else if(args.op==='remove')action=removalAction(remote,args)
           else if(args.op==='chmod')action={op:'chmod',path:remote,mode:Number(args.mode)}
           else action={op:'mkdir',path:remote}
@@ -540,25 +644,131 @@ export class AgentApiServer {
             await confirm(action.op+' '+remote+detail,'外部 Agent 申请更改远端文件','caution')
           }
           guard('allowFileWrite')
-          // A directory tree cannot be restored from a text snapshot.
-          const snapshot = action.op === 'write' || (action.op === 'remove' && !action.directory)
-          let beforeText: string | undefined
-          let created = true
-          if (snapshot) {
+          if (this.deps.undoManager) {
+            let record: UndoRecordSummary
+            if (action.op === 'write') {
+              record = await this.deps.undoManager.writeFileWithSnapshot({
+                sessionId: id,
+                path: remote,
+                source: 'mcp',
+                auditId: entry.id,
+                expectedRevision: action.revision,
+                performWrite: async fs => { await fs.change(action) },
+              })
+            } else if (action.op === 'remove') {
+              record = await this.deps.undoManager.removeToTrash({
+                sessionId: id,
+                path: remote,
+                directory: action.directory,
+                recursive: action.recursive === true,
+                source: 'mcp',
+                auditId: entry.id,
+              })
+            } else {
+              record = await this.deps.undoManager.runFsMutation({
+                sessionId: id,
+                action,
+                source: 'mcp',
+                auditId: entry.id,
+              })
+            }
+            this.updateAudit(entry.id, { summary: `${action.op} ${remote}`, backupId: record.id, undoKind: record.kind, targetPath: remote })
+            this.deps.onBackup?.(record)
+            return { ok: true, undoId: record.id, ...(record.trashPath ? { trashPath: record.trashPath } : {}) }
+          }
+
+          // Fallback path for lightweight unit tests without UndoManager:
+          // Still strictly enforces remote trash for remove and ENOENT-only create detection for write.
+          if (action.op === 'remove') {
+            if (this.deps.trashRemove) {
+              const record = await this.deps.trashRemove(id, action)
+              if (record) {
+                const safe = sanitizeBackupSummary(record)
+                this.backups.capture(safe)
+                this.updateAudit(entry.id, { backupId: safe.id, undoKind: 'trash', targetPath: remote })
+                this.deps.onBackup?.(safe)
+                return { ok: true, undoId: safe.id, ...(safe.trashPath ? { trashPath: safe.trashPath } : {}) }
+              }
+              return { ok: true }
+            }
+            if (this.deps.getFiles) {
+              const fs = await this.deps.getFiles(id)
+              const plan = await planMoveToTrash(fs, remote, { directory: action.directory, recursive: action.recursive === true })
+              await executeMoveToTrash(fs, remote, plan)
+              const record = this.backups.capture({
+                auditId: entry.id,
+                kind: 'trash',
+                status: 'available',
+                sessionId: id,
+                hostName: session.hostName,
+                path: remote,
+                created: false,
+                trashDir: plan.trashDir,
+                trashPath: plan.trashPath,
+                entryType: plan.entryType,
+                recursive: action.recursive === true,
+                itemCount: plan.itemCount,
+                linkTarget: plan.linkTarget,
+                source: 'mcp',
+              })
+              this.updateAudit(entry.id, { backupId: record.id, undoKind: 'trash', targetPath: remote })
+              this.deps.onBackup?.(record)
+              return { ok: true, undoId: record.id, trashPath: plan.trashPath }
+            }
+            throw new Error('远程回收站不可用，拒绝回退为永久删除')
+          }
+
+          if (action.op === 'write') {
+            let beforeText: string | undefined
+            let beforeRevision: string | undefined
+            let created = false
             try {
-              const current = await this.deps.readFile(id, remote) as { text?: string }
-              if (typeof current?.text === 'string') { beforeText = current.text; created = false }
-            } catch { created = true }
-          }
-          await this.deps.changeFile(id,action)
-          if (snapshot) {
-            const backup = this.backups.capture({
-              sessionId: id, hostName: session.hostName, path: remote, created, beforeText, source: 'mcp',
+              const current = await this.deps.readFile(id, remote) as { text?: string; revision?: string }
+              if (typeof current?.text === 'string') {
+                beforeText = current.text
+                beforeRevision = current.revision
+                created = false
+              } else {
+                throw new Error('无法读取原文件内容，已中止写入')
+              }
+            } catch (err) {
+              if ((err as { code?: unknown })?.code === 2 || /^(文件或目录不存在|missing|No such file)$/i.test(errorMessage(err))) {
+                created = true
+              } else {
+                throw err
+              }
+            }
+            const prepared = this.backups.capture({
+              auditId: entry.id,
+              kind: 'file-edit',
+              status: 'preparing',
+              sessionId: id,
+              hostName: session.hostName,
+              path: remote,
+              created,
+              beforeText,
+              beforeRevision,
+              source: 'mcp',
             })
-            this.updateAudit(entry.id, { backupId: backup.id })
-            this.deps.onBackup?.(backup)
+            try {
+              await this.deps.changeFile(id, action)
+            } catch (err) {
+              this.backups.remove(prepared.id)
+              throw err
+            }
+            let afterRevision: string | undefined
+            try {
+              const after = await this.deps.readFile(id, remote) as { revision?: string }
+              afterRevision = after?.revision
+            } catch { /* keep revision undefined if stub doesn't track revisions */ }
+            const ready = this.backups.update(prepared.id, { status: 'available', afterRevision }) ?? prepared
+            this.updateAudit(entry.id, { backupId: ready.id, undoKind: 'file-edit', targetPath: remote })
+            this.deps.onBackup?.(ready)
+            return { ok: true, undoId: ready.id }
           }
-          return {ok:true}
+
+          await this.deps.changeFile(id, action)
+          return { ok: true }
         }
         default:throw new RequestError('不支持的工具')
       }

@@ -27,6 +27,9 @@ import { TransferManager, batchConflicts, localFileName } from './transfers'
 import { assertPath } from './files'
 import { AgentApiServer } from './agent-api'
 import { readAssistantFile, remoteEditStore } from './ai-edits'
+import { UndoStore } from './undo-store'
+import { UndoManager, type ConnectedUndoSession } from './undo-manager'
+import type { UndoRetentionPolicy } from '../src/core/file-backups'
 import {discoverModels} from './local-models'
 import { LlmService } from './llm-service'
 import { CredentialStore } from './credential-store'
@@ -611,7 +614,50 @@ function registerIpc() {
   listen('fs:pause-all', (value:boolean)=>transfers.pauseAll(value))
   listen('fs:cancel-all', ()=>transfers.cancelAll())
   handle('fs:retry', (id:string) => transfers.retry(id))
-  const api = new AgentApiServer({
+  const undoSessions = new WeakMap<RemoteConnection, ConnectedUndoSession>()
+  const toUndoSession = (conn: RemoteConnection): ConnectedUndoSession => {
+    let wrapped = undoSessions.get(conn)
+    if (!wrapped) {
+      wrapped = {
+        sessionId: conn.id,
+        host: {
+          hostId: conn.host.id,
+          hostName: conn.host.name,
+          target: target(conn.host),
+          user: conn.host.user,
+          get fingerprint() { return conn.verifiedHostKey?.fingerprint ?? '' },
+          get algorithm() { return conn.verifiedHostKey?.algorithm ?? '' },
+          production: conn.host.production === true,
+        },
+        isConnected: () => conn.connected && sessions.get(conn.id) === conn,
+        files: () => conn.files(),
+      }
+      undoSessions.set(conn, wrapped)
+    }
+    return wrapped
+  }
+  const undoStore = new UndoStore({
+    dir: join(app.getPath('userData'), 'undo-snapshots'),
+    cipher,
+  })
+  let api!: AgentApiServer
+  const undoManager = new UndoManager({
+    store: undoStore,
+    listSessions: () => [...sessions.values()].map(toUndoSession),
+    getSession: sessionId => {
+      const conn = sessions.get(sessionId)
+      return conn ? toUndoSession(conn) : undefined
+    },
+    isLocked: () => lock.locked,
+    requestApproval: requestHumanApproval,
+    recordAudit: entry => api.recordExternalAudit(entry),
+    updateAudit: (auditId, patch) => api.updateExternalAudit(auditId, patch),
+    onRecordUpdated: backup => emit({ kind: 'ai-backup', backup }),
+    redactToken: () => api.status.token,
+  })
+  const draftToUndo = new Map<string, string>()
+
+  api = new AgentApiServer({
     configPath: join(app.getPath('userData'), 'ai-bridge.json'),
     auditPath: join(app.getPath('userData'), 'ai-audit.jsonl'),
     mcpScriptPath:app.isPackaged?join(dirname(process.execPath),'mcp-server.mjs'):resolve(__dirname,'../scripts/mcp-server.mjs'),
@@ -634,6 +680,8 @@ function registerIpc() {
     listFiles: async (sessionId, path) => (await get(sessionId).files()).list(path),
     readFile: async (sessionId, path) => (await get(sessionId).files()).read(path),
     changeFile: async (sessionId, action) => (await get(sessionId).files()).change(action),
+    getFiles: sessionId => get(sessionId).files(),
+    undoManager,
     getSessionHostName: sessionId => sessions.get(sessionId)?.host.name,
     requestApproval: requestHumanApproval,
     onStatus: status => emit({ kind: 'ai-status', status }),
@@ -642,7 +690,9 @@ function registerIpc() {
   })
   agentApi = api
 
-  const ready=lock.locked?Promise.resolve():api.loadSavedConfig()
+  const ready = lock.locked
+    ? Promise.resolve()
+    : Promise.all([api.loadSavedConfig(), undoManager.load()]).then(() => {})
   handle('fonts:list',systemFonts)
   handle('lock:status',()=>lock.status)
   handle('lock:configure',async(current:string,next:string,minutes:number)=>{
@@ -654,7 +704,7 @@ function registerIpc() {
   listen('lock:now',lockNow)
   handle('lock:unlock',async(password:string)=>{
     if(!lock.locked||!await lock.change(password,undefined,0))return false
-    await api.loadSavedConfig().catch(()=>{})
+    await Promise.allSettled([api.loadSavedConfig(), undoManager.load()])
     reportLock()
     return true
   })
@@ -667,10 +717,111 @@ function registerIpc() {
   handle('ai:enable', (enabled: boolean, port?: number) => api.setEnabled(Boolean(enabled), port))
   handle('ai:policy', (patch: Partial<AiPolicy>) => api.updatePolicy(patch))
   handle('ai:rotate', () => api.rotateToken())
-  handle('ai:audit', () => api.audit)
+  handle('ai:audit', async () => { await ready; return api.audit })
   handle('ai:clear-audit', () => { api.clearAudit() })
-  handle('ai:backups', () => api.fileBackups)
-  handle('ai:restore-backup', (backupId: string) => api.restoreBackup(String(backupId || '')))
+  handle('ai:record-audit', (input: { tool: string; summary: string; status: 'ok' | 'denied' | 'error'; durationMs?: number; sessionId?: string; undoReason?: string }) => {
+    const conn = input.sessionId ? sessions.get(input.sessionId) : undefined
+    return api.recordExternalAudit({
+      method: 'AGENT',
+      path: '/ai/tool',
+      tool: input.tool,
+      summary: input.summary,
+      status: input.status,
+      durationMs: input.durationMs,
+      source: 'ai',
+      sessionId: conn?.id,
+      hostId: conn?.host.id,
+      hostName: conn?.host.name,
+      undoReason: input.undoReason,
+    })
+  })
+  handle('ai:file-action', async (sessionId: string, action: FileAction) => {
+    await ready
+    const conn = get(sessionId)
+    const started = Date.now()
+    const detail = action.op === 'rename'
+      ? `rename ${action.path} → ${action.target}`
+      : action.op === 'chmod'
+        ? `chmod ${action.mode.toString(8)} ${action.path}`
+        : action.op === 'remove'
+          ? `${action.recursive ? 'remove recursive=true' : 'remove'} ${action.path}`
+          : `${action.op} ${action.path}`
+    const audit = api.recordExternalAudit({
+      method: 'AGENT',
+      path: '/ai/file-action',
+      tool: 'sftp_' + action.op,
+      summary: detail,
+      status: 'pending',
+      source: 'ai',
+      sessionId: conn.id,
+      hostId: conn.host.id,
+      hostName: conn.host.name,
+      targetPath: action.path,
+    })
+    try {
+      let record
+      if (action.op === 'remove') {
+        record = await undoManager.removeToTrash({
+          sessionId,
+          path: action.path,
+          directory: action.directory,
+          recursive: action.recursive === true,
+          source: 'ai',
+          auditId: audit.id,
+        })
+      } else if (action.op === 'mkdir' || action.op === 'rename' || action.op === 'chmod') {
+        record = await undoManager.runFsMutation({
+          sessionId,
+          action,
+          source: 'ai',
+          auditId: audit.id,
+        })
+      } else {
+        throw new Error('不支持的 AI 文件操作')
+      }
+      api.updateExternalAudit(audit.id, {
+        status: 'ok',
+        durationMs: Date.now() - started,
+        backupId: record.id,
+        undoKind: record.kind,
+        targetPath: action.path,
+      })
+      return { ok: true, undoId: record.id, auditId: audit.id, ...(record.trashPath ? { trashPath: record.trashPath } : {}) }
+    } catch (err) {
+      api.updateExternalAudit(audit.id, {
+        status: 'error',
+        durationMs: Date.now() - started,
+        detail: explain(err),
+      })
+      throw err
+    }
+  })
+  handle('ai:backups', async () => { await ready; return undoManager.list() })
+  handle('ai:restore-backup', async (backupId: string, sessionId?: string) => {
+    await ready
+    return undoManager.restore(backupId, { sessionId })
+  })
+  handle('ai:verify-undo', async (backupId: string, sessionId?: string) => {
+    await ready
+    return undoManager.verifyRecord(backupId, sessionId)
+  })
+  handle('ai:purge-trash', async (backupId: string, sessionId?: string) => {
+    await ready
+    return undoManager.purgeTrash(backupId, { sessionId })
+  })
+  handle('ai:undo-summary', async () => { await ready; return undoManager.summary() })
+  handle('ai:undo-retention-preview', async (patch: Partial<UndoRetentionPolicy>) => {
+    await ready
+    return undoManager.previewRetention(patch)
+  })
+  handle('ai:undo-retention', async (patch: Partial<UndoRetentionPolicy>) => {
+    await ready
+    return undoManager.setRetention(patch)
+  })
+  handle('ai:undo-cleanup', async () => {
+    await ready
+    return undoManager.runCleanup()
+  })
   listen('ai:approve', (id: string, approved: boolean) => {
     const fn = pendingApprovals.get(id)
     if (fn) { pendingApprovals.delete(id); fn(approved===true) }
@@ -694,11 +845,64 @@ function registerIpc() {
   handle('llm:edit-preview',async (id:string,call:import('../src/core/llm-types').AgentToolCall) =>
     remoteEditStore(await get(id).files()).preview(call,api.status.token))
   handle('llm:edit-action',async (id:string,key:string,action:string) => {
-    const store=remoteEditStore(await get(id).files())
+    await ready
+    const conn = get(id)
+    const store = remoteEditStore(await conn.files())
     switch (action) {
       case 'discard': return store.discard(key)
-      case 'commit': return store.commit(key)
-      case 'undo': return store.undo(key)
+      case 'commit': {
+        const pending = store.peekPending(key)
+        if (!pending) throw new Error('该修改预览已失效或不属于当前会话')
+        const started = Date.now()
+        const audit = api.recordExternalAudit({
+          method: 'AGENT',
+          path: '/ai/edit',
+          tool: pending.created ? 'write_file' : 'edit_file',
+          summary: pending.path,
+          status: 'pending',
+          source: 'ai',
+          sessionId: conn.id,
+          hostId: conn.host.id,
+          hostName: conn.host.name,
+          targetPath: pending.path,
+        })
+        try {
+          let commitRev = ''
+          const record = await undoManager.writeFileWithSnapshot({
+            sessionId: id,
+            path: pending.path,
+            source: 'ai',
+            auditId: audit.id,
+            expectedRevision: pending.beforeRevision,
+            performWrite: async () => {
+              const committed = await store.commit(key)
+              commitRev = committed.revision
+            },
+          })
+          draftToUndo.set(key, record.id)
+          if (draftToUndo.size > 64) draftToUndo.delete(draftToUndo.keys().next().value!)
+          api.updateExternalAudit(audit.id, {
+            status: 'ok',
+            durationMs: Date.now() - started,
+            backupId: record.id,
+            undoKind: 'file-edit',
+            targetPath: record.path,
+          })
+          return { path: record.path, created: record.created, revision: record.afterRevision ?? commitRev, undoId: record.id, auditId: audit.id }
+        } catch (err) {
+          api.updateExternalAudit(audit.id, {
+            status: 'error',
+            durationMs: Date.now() - started,
+            detail: explain(err),
+          })
+          throw err
+        }
+      }
+      case 'undo': {
+        const undoId = draftToUndo.get(key) ?? key
+        await undoManager.restore(undoId, { sessionId: id })
+        return
+      }
       default: throw new Error('不支持的文件操作')
     }
   })
@@ -871,7 +1075,7 @@ else {
     stopping=true
     try { globalShortcut.unregisterAll() } catch { /* ignore */ }
     if (tray) { tray.destroy(); tray = null }
-    void Promise.allSettled([agentApi?.stop(),logs.closeAll(),drag.clear()]).finally(()=>app.quit())
+    void Promise.allSettled([agentApi?.flushAudit(),agentApi?.stop(),logs.closeAll(),drag.clear()]).finally(()=>app.quit())
   })
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
 }

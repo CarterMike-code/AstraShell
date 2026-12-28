@@ -51,8 +51,33 @@ class MemorySftp {
   constructor() {
     this.mkdir('/')
   }
-  mkdir(path: string) {
-    this.nodes.set(path, { kind: 'dir', mode: 0o040755, uid: 1000, gid: 1000, size: 0, mtime: 1 })
+  mkdir(path: string, attrs?: { mode?: number } | ((err?: Error | null) => void), done?: (err?: Error | null) => void) {
+    const cb = typeof attrs === 'function' ? attrs : done
+    const mode = typeof attrs === 'object' && attrs?.mode !== undefined ? (0o040000 | (attrs.mode & 0o7777)) : 0o040755
+    if (this.nodes.has(path)) {
+      if (cb) { cb(Object.assign(new Error('Already exists'), { code: 4 })); return }
+    }
+    this.nodes.set(path, { kind: 'dir', mode, uid: 1000, gid: 1000, size: 0, mtime: 1 })
+    cb?.()
+  }
+  chmod(path: string, mode: number, done: (err?: Error | null) => void) {
+    try {
+      const node = this.node(path)
+      node.mode = (node.mode & ~0o7777) | (mode & 0o7777)
+      done()
+    } catch (err) { done(err as Error) }
+  }
+  rename(from: string, to: string, done: (err?: Error | null) => void) {
+    try {
+      this.node(from)
+      if (this.nodes.has(to)) throw Object.assign(new Error('Already exists'), { code: 4 })
+      const entries = [...this.nodes.entries()].filter(([k]) => k === from || k.startsWith(from + '/'))
+      for (const [k, v] of entries) {
+        this.nodes.delete(k)
+        this.nodes.set(to + k.slice(from.length), v)
+      }
+      done()
+    } catch (err) { done(err as Error) }
   }
   write(path: string, data: string) {
     this.nodes.set(path, { kind: 'file', mode: 0o100644, uid: 1000, gid: 1000, size: data.length, mtime: 1, data })
@@ -71,14 +96,15 @@ class MemorySftp {
   }
   realpath(path: string, done: (err: Error | undefined, resolved: string) => void): void {
     try {
-      const node = this.node(path)
+      const resolvedPath = path === '.' ? '/' : path
+      const node = this.node(resolvedPath)
       if (node.kind === 'link') {
-        this.followed.push(path)
-        const target = node.target!.startsWith('/') ? node.target! : paths.join(paths.parent(path), node.target!)
+        this.followed.push(resolvedPath)
+        const target = node.target!.startsWith('/') ? node.target! : paths.join(paths.parent(resolvedPath), node.target!)
         this.realpath(target, done)
         return
       }
-      done(undefined, path)
+      done(undefined, resolvedPath)
     } catch (err) { done(err as Error, '') }
   }
   readdir(path: string, done: (err: Error | undefined, list: FileEntryWithStats[]) => void) {
@@ -155,6 +181,7 @@ test('MCP removal needs explicit recursion, danger approval and the SFTP tree ch
     listFiles: async (_, path) => fs.list(path),
     readFile: async (_, path) => fs.read(path),
     changeFile: async (_, action) => fs.change(action),
+    getFiles: async () => fs,
     requestApproval: async req => { approvals.push(req); return allow },
   })
   t.after(async () => { await api.stop(); await rm(dir, { recursive: true, force: true }) })
@@ -174,7 +201,7 @@ test('MCP removal needs explicit recursion, danger approval and the SFTP tree ch
     const { result } = await remove(flags)
     assert.equal(result.isError, true)
     assert.match(result.content[0].text, /recursive=true/)
-    assert.equal(approvals.at(-1)?.reason, '删除 /tree，删除后无法撤销')
+    assert.equal(approvals.at(-1)?.reason, '将 /tree 移入远程回收站（可恢复）')
     assert.equal(approvals.at(-1)?.risk, 'danger')
     assert.ok(tree.nodes.has('/tree/file'))
   }
@@ -189,12 +216,20 @@ test('MCP removal needs explicit recursion, danger approval and the SFTP tree ch
   assert.deepEqual(checks, [])
   allow = true
   assert.equal((await remove({ recursive: true })).result.isError, undefined)
-  assert.equal(approvals.at(-1)?.reason, '递归删除目录 /tree 及其全部内容，删除后无法撤销')
+  assert.equal(approvals.at(-1)?.reason, '将目录 /tree 及其全部内容移入远程回收站（可恢复）')
   assert.equal(approvals.at(-1)?.risk, 'danger')
-  assert.deepEqual(checks, ['/tree'])
+  // Controlled SFTP rename into remote trash never invokes permanent removeTree/unlink/rmdir on the target.
+  assert.deepEqual(checks, [])
+  assert.deepEqual(tree.unlinked, [])
+  assert.deepEqual(tree.removedDirs, [])
   assert.ok(!tree.nodes.has('/tree'))
   assert.ok(!tree.nodes.has('/tree/file'))
-  assert.equal(api.fileBackups.length, 0)
+  const trashEntries = api.fileBackups.filter(item => item.kind === 'trash')
+  assert.equal(trashEntries.length, 2)
+  const treeTrash = trashEntries.find(item => item.path === '/tree')
+  assert.ok(treeTrash?.trashPath)
+  assert.ok(tree.nodes.has(treeTrash.trashPath + '/file'))
+  assert.equal(api.fileBackups.filter(item => item.kind === 'file-edit').length, 0)
 })
 
 test('recursive delete removes a non-empty tree depth-first after confirmation', async () => {

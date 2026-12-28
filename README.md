@@ -15,7 +15,7 @@
 
 ![AI assistant showing a unified diff for /etc/nginx/nginx.conf, with Deny and Approve actions](docs/images/feature-ai-diff-en.png)
 
-The assistant can propose a remote file change and show the diff first. Nothing is written until you approve the edit.
+The assistant can propose a remote file change and show the diff first. Nothing is written until you approve the edit. Approved AI and MCP file edits save encrypted local snapshots across restarts, removals move targets into a recoverable remote trash (`~/.astrashell-trash/`), and supported changes can be restored from the audit log after reconnecting and approving. See [Security details](docs/security.md) for retention and recovery boundaries.
 
 ## Compare remote files side by side
 

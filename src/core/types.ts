@@ -257,7 +257,7 @@ export type DesktopEvent =
   | { kind: 'ai-status'; status: AiStatus }
   | { kind: 'ai-audit'; entry: AiAuditEntry }
   | { kind: 'ai-approval'; request: AiApprovalRequest }
-  | { kind: 'ai-backup'; backup: import('./file-backups').FileBackup }
+  | { kind: 'ai-backup'; backup: import('./file-backups').UndoRecordSummary }
   | { kind: 'ai-bridge-request'; request: AiBridgeRequest }
 
 export type LockState={locked:boolean;enabled:boolean;minutes:number;broken:boolean}
@@ -354,9 +354,17 @@ export interface DesktopAPI {
   aiRotateToken(): Promise<AiStatus>
   aiAudit(): Promise<AiAuditEntry[]>
   aiClearAudit(): Promise<void>
+  aiRecordAudit?(entry: { tool: string; summary: string; status: 'ok' | 'denied' | 'error'; durationMs?: number; sessionId?: string; undoReason?: string }): Promise<AiAuditEntry>
+  aiFileAction?(sessionId: string, action: FileAction): Promise<{ ok: boolean; undoId?: string; auditId?: string; trashPath?: string }>
   aiApprove(id: string, approved: boolean): void
-  aiRestoreBackup?(id: string): Promise<void>
-  aiBackups?(): Promise<import('./file-backups').FileBackup[]>
+  aiRestoreBackup?(id: string, sessionId?: string): Promise<import('./file-backups').UndoRecordSummary | void>
+  aiVerifyUndo?(id: string, sessionId?: string): Promise<import('./file-backups').UndoRecordSummary>
+  aiPurgeTrash?(id: string, sessionId?: string): Promise<import('./file-backups').UndoRecordSummary>
+  aiUndoSummary?(): Promise<import('./file-backups').UndoStoreSummary>
+  aiUndoRetentionPreview?(patch: Partial<import('./file-backups').UndoRetentionPolicy>): Promise<import('./file-backups').UndoRetentionPreview>
+  aiUndoRetention?(patch: Partial<import('./file-backups').UndoRetentionPolicy>): Promise<{ summary: import('./file-backups').UndoStoreSummary; cleanup: import('./file-backups').UndoCleanupResult }>
+  aiUndoCleanup?(): Promise<{ summary: import('./file-backups').UndoStoreSummary; cleanup: import('./file-backups').UndoCleanupResult }>
+  aiBackups?(): Promise<import('./file-backups').UndoRecordSummary[]>
   aiReplyBridge(requestId: string, payload: { ok: boolean; data?: unknown; error?: string }): void
   llmHasKeys(ids: string[]): Promise<Record<string, boolean>>
   llmSetKey(providerId: string, apiKey: string, baseUrl:string): Promise<boolean>
@@ -364,7 +372,7 @@ export interface DesktopAPI {
   llmFetchModels(provider: Pick<LlmProviderConfig, 'id' | 'protocol' | 'baseUrl'>, inlineKey?: string): Promise<string[]>
   llmReadText(sessionId:string,path:string):Promise<string>
   llmEditPreview(sessionId:string,call:import('./llm-types').AgentToolCall):Promise<import('./ai-edits').EditPreview>
-  llmEditAction(sessionId:string,key:string,action:'discard'|'commit'|'undo'):Promise<void>
+  llmEditAction(sessionId:string,key:string,action:'discard'|'commit'|'undo'):Promise<import('./ai-edits').EditCommitResult | void>
   llmComplete(req: LlmCompletionRequest, requestId: string, preview?: (text:string)=>void): Promise<LlmCompletionResponse>
   llmCancel(requestId: string): void
   control(action: 'minimize' | 'maximize' | 'close' | 'confirm-close'): void

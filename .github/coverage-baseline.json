@@ -1,7 +1,7 @@
 {
-  "Overall": { "lines": 53.59, "statements": 53.59, "branches": 77.23, "functions": 75.77 },
-  "Approvals": { "lines": 92.53, "statements": 92.53, "branches": 75.48, "functions": 51.96 },
-  "File operations": { "lines": 95.66, "statements": 95.66, "branches": 79.15, "functions": 100 },
-  "Snapshots": { "lines": 95.35, "statements": 95.35, "branches": 83.49, "functions": 84 },
-  "IPC validation": { "lines": 100, "statements": 100, "branches": 77.77, "functions": 100 }
+  "Overall": { "lines": 55.5, "statements": 55.5, "branches": 78, "functions": 77 },
+  "Approvals": { "lines": 92.53, "statements": 92.53, "branches": 76, "functions": 52.2 },
+  "File operations": { "lines": 96, "statements": 96, "branches": 83, "functions": 100 },
+  "Snapshots": { "lines": 97.5, "statements": 97.5, "branches": 83.5, "functions": 93 },
+  "IPC validation": { "lines": 100, "statements": 100, "branches": 90, "functions": 100 }
 }

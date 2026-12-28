@@ -1,7 +1,7 @@
 import { layout, leaves } from './panes'
 import { sampleHosts, type DemoFiles } from './demo'
 import { defaultAiPolicy, type AiAuditEntry, type AiContextSnapshot, type AiStatus } from './ai-types'
-import { FileBackupStore, type FileBackup } from './file-backups'
+import { FileBackupStore, type UndoRecordSummary, type UndoRetentionPolicy, type UndoStoreSummary } from './file-backups'
 import { readMemories } from './ai-memory'
 import { AiUsageTracker } from './ai-usage'
 import { ExtensionRegistry, type ExtensionManifest } from './extensions'
@@ -130,7 +130,8 @@ export class Workspace {
     demo: web,
   }
   aiAudit: AiAuditEntry[] = []
-  aiBackups: FileBackup[] = []
+  aiBackups: UndoRecordSummary[] = []
+  undoSummary?: UndoStoreSummary
   lastAiContext?: AiContextSnapshot
   readonly fileBackups = new FileBackupStore()
   aiBusy = false
@@ -182,8 +183,11 @@ export class Workspace {
       window.astra.aiStatus().then(status => { this.aiStatus = status; this.update() }, () => {})
       window.astra.aiAudit().then(items => { this.aiAudit = items; this.update() }, () => {})
       window.astra.aiBackups?.().then(items => {
-        for (const item of items) this.fileBackups.capture(item)
-        this.aiBackups = this.fileBackups.list()
+        this.aiBackups = items
+        this.update()
+      }, () => {})
+      window.astra.aiUndoSummary?.().then(summary => {
+        this.undoSummary = summary
         this.update()
       }, () => {})
       if (this.prefs.minimizeToTray) void window.astra.setMinimizeToTray?.(true).catch(() => {})
@@ -249,8 +253,10 @@ export class Workspace {
           break
         }
         case 'ai-backup': {
-          this.fileBackups.capture(ev.backup)
-          this.aiBackups = this.fileBackups.list()
+          const idx = this.aiBackups.findIndex(item => item.id === ev.backup.id)
+          if (idx < 0) this.aiBackups = [ev.backup, ...this.aiBackups]
+          else this.aiBackups = this.aiBackups.map((item, i) => i === idx ? ev.backup : item)
+          void window.astra?.aiUndoSummary?.().then(summary => { this.undoSummary = summary; this.update() }, () => {})
           this.update()
           break
         }
@@ -262,10 +268,10 @@ export class Workspace {
           }
           break
         case 'ai-approval':
-          if(this.sheet||this.challenges.length){
-            window.astra?.aiApprove(ev.request.id,false)
-            this.notify(uiText('workspace.busyTheNewExternalApprovalRequestWas'),'info')
-          }else this.show({ type: 'ai-approval', request: ev.request })
+          if (this.challenges.length || (this.sheet && !(ev.request.source === 'user' && this.sheet.type === 'ai-bridge'))) {
+            window.astra?.aiApprove(ev.request.id, false)
+            this.notify(uiText('workspace.busyTheNewExternalApprovalRequestWas'), 'info')
+          } else this.show({ type: 'ai-approval', request: ev.request })
           break
         case 'ai-bridge-request':
           this.handleBridgeRequest(ev.request)
@@ -450,5 +456,10 @@ export class Workspace {
   filteredAudit(host = '', source: 'all' | 'user' | 'ai' | 'mcp' = 'all') { return aiMethods.filteredAudit.call(this, host, source) }
   exportAiAudit(host = '', source: 'all' | 'user' | 'ai' | 'mcp' = 'all') { return aiMethods.exportAiAudit.call(this, host, source) }
   restoreAiBackup(backupId: string) { return aiMethods.restoreAiBackup.call(this, backupId) }
+  verifyAiUndo(backupId: string) { return aiMethods.verifyAiUndo.call(this, backupId) }
+  purgeAiTrash(backupId: string) { return aiMethods.purgeAiTrash.call(this, backupId) }
+  previewUndoRetention(patch: Partial<UndoRetentionPolicy>) { return aiMethods.previewUndoRetention.call(this, patch) }
+  updateUndoRetention(patch: Partial<UndoRetentionPolicy>) { return aiMethods.updateUndoRetention.call(this, patch) }
+  runUndoCleanup() { return aiMethods.runUndoCleanup.call(this) }
   runAiDemoCheck() { return aiMethods.runAiDemoCheck.call(this) }
 }

@@ -16,8 +16,18 @@ export const core = {
     'src/core/ai-runbook.ts',
     'electron/agent-api.ts',
   ],
-  'File operations': ['electron/files.ts', 'electron/ai-edits.ts', 'src/core/file-removal.ts'],
-  Snapshots: ['src/core/file-backups.ts', 'src/core/ai-edits.ts'],
+  'File operations': [
+    'electron/files.ts',
+    'electron/ai-edits.ts',
+    'electron/remote-trash.ts',
+    'src/core/file-removal.ts',
+  ],
+  Snapshots: [
+    'src/core/file-backups.ts',
+    'src/core/ai-edits.ts',
+    'electron/undo-store.ts',
+    'electron/undo-manager.ts',
+  ],
   'IPC validation': ['electron/ipc-validate.ts'],
 }
 
