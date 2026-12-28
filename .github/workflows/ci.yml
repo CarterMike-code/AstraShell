@@ -63,6 +63,17 @@ jobs:
         if: runner.os != 'Windows'
         run: npm test
 
+      - name: Resolve the Windows fixture directory
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Windows can give TEMP a short alias. Directory sync deliberately rejects non-canonical paths.
+          $canonical = node -p "require('node:fs').realpathSync.native(require('node:os').tmpdir())"
+          if (!$canonical) { throw 'Cannot resolve the Windows temporary directory' }
+          Write-Output "Canonical TEMP before setup: $($env:TEMP -ceq $canonical)"
+          "TEMP=$canonical" >> $env:GITHUB_ENV
+          "TMP=$canonical" >> $env:GITHUB_ENV
+
       - name: All Node tests including ConPTY, loopback SSH, and coverage gates
         if: runner.os == 'Windows'
         env:
