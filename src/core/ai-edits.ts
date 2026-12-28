@@ -15,6 +15,7 @@ interface Draft {path:string; before?:FileText; after:string}
 type Snapshot = Pick<Draft,'before'|'path'> & { revision:string }
 const stale = () => new Error(uiText('edits.thisSnapshotExpiredOrBelongsToAnother'))
 const conflicts = () => new Error(uiText('edits.fileChangedDuringApprovalOtherEditsWere'))
+// oxlint-disable-next-line no-control-regex -- Check for non-printing bytes that can hide changes in a diff.
 const unsafe = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]/
 const validateText = (text:unknown, token:string) => {
   if (typeof text !== 'string' || unsafe.test(text) || /\r(?!\n)/.test(text)) throw new Error(uiText('edits.onlySafelyPreviewableUtf8TextIs'))

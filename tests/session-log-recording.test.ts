@@ -14,6 +14,7 @@ test('recording filters across every possible split, ANSI, control strings, priv
     const line=(plain:string,ansi:string)=>{result+=plain+ansi}
     f.feed(data.slice(0,i),line); f.feed(data.slice(i),line)
     assert.doesNotMatch(result,/hush|sample-id|PRIVATE|52;c/)
+    // oxlint-disable-next-line no-control-regex -- Verify that the recorded ANSI color and reset bytes survive filtering.
     assert.match(result,/公开公开healthy\x1b\[31mhealthy\x1b\[0m/)
   }
   assert.equal(filteredLog('x'.repeat(100000)+'hush\nnext\n'),'[敏感输出已隐藏]\nnext\n')

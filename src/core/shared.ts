@@ -19,8 +19,10 @@ export const paths = {
   basename(path: string) { return path.slice(path.lastIndexOf('/') + 1) },
 }
 
+// oxlint-disable-next-line no-control-regex -- Forbid control bytes in filenames.
 export const validName = (name: string) => Boolean(name && name !== '.' && name !== '..' && !/[/\x00-\x1f\x7f]/.test(name) && name.length <= 255)
 export const validAddress = (s: string) => {
+  // oxlint-disable-next-line no-control-regex -- Reject control bytes in host addresses.
   if (!s || s.length > 253 || /[\s/@\\?#\x00-\x1f\x7f]/.test(s)) return false
   if (s.includes(':')) {
     try { return new URL('http://[' + s + ']/').hostname.startsWith('[') } catch { return false }
@@ -52,20 +54,26 @@ export function validSshProxy(proxy: SshProxy): boolean {
     (proxy.type === 'socks5' || proxy.type === 'http') &&
     typeof proxy.address === 'string' && validAddress(proxy.address) &&
     validPort(proxy.port) &&
+    // oxlint-disable-next-line no-control-regex -- Reject control bytes in proxy usernames.
     (proxy.username === undefined || (typeof proxy.username === 'string' && proxy.username.length <= 255 && !/[\x00-\x1f\x7f:]/.test(proxy.username)))
   ))
 }
 export function validHost(h: Host): boolean {
   return !!h && typeof h.address === 'string' && validAddress(h.address) && validPort(h.port)
+    // oxlint-disable-next-line no-control-regex -- Reject control bytes in host identity fields.
     && [h.name, h.user, h.group, h.id].every(x => typeof x === 'string' && x.trim() && x.length <= 100 && !/[\x00-\x1f\x7f]/.test(x))
     && !h.user.includes(':') && typeof h.os === 'string' && typeof h.auth === 'string'
     && ['password', 'key','agent'].includes(h.auth) && Object.hasOwn(systemNames, h.os)
     && (h.proxy === undefined || validSshProxy(h.proxy))
+    // oxlint-disable-next-line no-control-regex -- A jump host reference must not contain control characters.
     && (h.jumpHostId === undefined || (typeof h.jumpHostId === 'string' && h.jumpHostId.length > 0 && h.jumpHostId.length <= 100 && !/[\x00-\x1f\x7f]/.test(h.jumpHostId)))
+    // oxlint-disable-next-line no-control-regex -- Reject control characters in SSH aliases.
     && (h.sshAlias === undefined || (typeof h.sshAlias === 'string' && h.sshAlias.trim() === h.sshAlias && h.sshAlias.length > 0 && h.sshAlias.length <= 100 && !/[\x00-\x1f\x7f]/.test(h.sshAlias)))
+    // oxlint-disable-next-line no-control-regex -- Host tags must be printable.
     && (h.tags===undefined||Array.isArray(h.tags)&&h.tags.length<=16&&h.tags.every(t=>typeof t==='string'&&/^[^\x00-\x1f,]{1,24}$/.test(t)))
     && (h.terminalPalette===undefined||typeof h.terminalPalette==='string'&&/^[a-zA-Z0-9_-]{0,80}$/.test(h.terminalPalette))
     && (h.encoding===undefined||['utf-8','gb18030','gbk','shift-jis','windows-1252'].includes(h.encoding))
+    // oxlint-disable-next-line no-control-regex -- Reject control sequences in saved startup commands.
     && (h.startupCommand===undefined||(typeof h.startupCommand==='string'&&h.startupCommand.length<=512&&!/[\x00-\x1f\x7f]/.test(h.startupCommand)))
     && (h.keepalive===undefined||Number.isInteger(h.keepalive)&&h.keepalive>=0&&h.keepalive<=600)
     && (h.keepaliveCount===undefined||Number.isInteger(h.keepaliveCount)&&h.keepaliveCount>=1&&h.keepaliveCount<=20)

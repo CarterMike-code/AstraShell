@@ -209,6 +209,7 @@ export function detectRisk(command: string): { level: RiskLevel; reason?: string
   for (const [pattern, reason] of CAUTION_PATTERNS) {
     if (pattern.test(text)) return { level: 'caution', reason: uiLabel(reason) }
   }
+  // oxlint-disable-next-line no-control-regex -- Control bytes disqualify a command from read-only classification.
   if (readOnlyPipeline(text) && !/[\x00-\x1f\x7f]/.test(command)) return { level: 'safe' }
   return { level: 'caution', reason: uiText('beginner.cannotVerifyASimpleReadOnlyOperation') }
 }

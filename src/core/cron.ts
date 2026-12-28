@@ -49,6 +49,7 @@ export interface CronEntry {
 
 export function validateCronCommand(command: string, token = ''): string {
   const trimmed = command.trim()
+  // oxlint-disable-next-line no-control-regex -- Reject line breaks and control bytes in a cron command.
   if (!trimmed || trimmed.length > 500 || /[\x00-\x1f\x7f%]/.test(trimmed) || redactForChat(trimmed, token) !== trimmed) {
     throw Error(uiText('cron.enterANonSensitiveSingleLineCommand'))
   }
@@ -57,6 +58,7 @@ export function validateCronCommand(command: string, token = ''): string {
 
 /** Parse numeric 5-field cron tasks from raw crontab text while skipping comments and env lines. */
 export function parseCrontab(raw: string, token = ''): CronEntry[] {
+  // oxlint-disable-next-line no-control-regex -- Refuse to parse crontabs with NUL or CR.
   if (/[\x00\r]/.test(raw) || raw.length > 12000) throw Error(uiText('cron.cannotParseThisCrontabSafely'))
   const entries: CronEntry[] = []
   const lines = raw.split('\n')
@@ -74,6 +76,7 @@ export function parseCrontab(raw: string, token = ''): CronEntry[] {
 /** Edit a single cron task line with optimistic concurrency check against expectedRaw. */
 export function editCronEntry(currentRaw: string, expectedRaw: string, lineIndex: number, nextExpr: string, nextCmd: string, token = '') {
   if (currentRaw !== expectedRaw) throw Error(uiText('cron.crontabChangedRefreshBeforeEditing'))
+  // oxlint-disable-next-line no-control-regex -- Check the current crontab for NUL or CR before editing.
   if (/[\x00\r]/.test(currentRaw) || currentRaw.length > 12000) throw Error(uiText('cron.cannotSafelyEditThisCrontab'))
   cronPreview(nextExpr)
   const cleanCmd = validateCronCommand(nextCmd, token)
@@ -94,6 +97,7 @@ export function editCronEntry(currentRaw: string, expectedRaw: string, lineIndex
 /** Delete a single cron task line with optimistic concurrency check against expectedRaw. */
 export function deleteCronEntry(currentRaw: string, expectedRaw: string, lineIndex: number, token = '') {
   if (currentRaw !== expectedRaw) throw Error(uiText('cron.crontabChangedRefreshBeforeDeleting'))
+  // oxlint-disable-next-line no-control-regex -- Reject NUL or CR before rewriting the current crontab.
   if (/[\x00\r]/.test(currentRaw) || currentRaw.length > 12000) throw Error(uiText('cron.cannotSafelyEditThisCrontab'))
   const lines = currentRaw.split('\n')
   if (!Number.isInteger(lineIndex) || lineIndex < 0 || lineIndex >= lines.length) throw Error(uiText('cron.cronJobNotFound'))

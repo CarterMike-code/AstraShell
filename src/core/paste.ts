@@ -3,6 +3,7 @@ export function normalizePaste(text: string) {
 }
 
 export function pasteNeedsGuard(text: string) {
+  // oxlint-disable-next-line no-control-regex -- An ESC or line break triggers the paste guard.
   return /[\r\n\x1b]/.test(text)
 }
 

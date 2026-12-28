@@ -98,6 +98,36 @@ function wrapHopError(hop: Host, index: number, total: number, err: unknown) {
   return wrapped
 }
 
+function closeClient(client: Client, graceMs?: number) {
+  const destroy = () => {
+    try {
+      client.destroy()
+    } catch {
+      // SSH errors may contain connection details. Keep cleaning up the other hops.
+      console.warn('SSH client destruction failed')
+    }
+  }
+  try {
+    client.end()
+  } catch {
+    // A broken transport can reject graceful shutdown. Force it closed immediately.
+    destroy()
+    return
+  }
+  if (graceMs !== undefined) setTimeout(destroy, graceMs).unref()
+}
+
+function wipePrivateKey(key: Logon['privateKey']) {
+  // Only mutable buffers can be wiped. Drop any immutable string with the logon below.
+  if (!Buffer.isBuffer(key)) return
+  try {
+    key.fill(0)
+  } catch {
+    // Never log key material or the underlying exception.
+    console.warn('SSH private key buffer could not be cleared')
+  }
+}
+
 export class RemoteConnection {
   private client = new Client()
   private jumpClients: Client[] = []
@@ -160,10 +190,7 @@ export class RemoteConnection {
         if (!this.established) reject(new Error(reason || '连接已结束'))
         const parsed = parseIpcError(reason || '远程会话已结束')
         this.emit({kind: 'closed', sessionId: this.id, reason: parsed.message || reason || '远程会话已结束', code: parsed.code, hop: this.lastHop})
-        for (const client of [...this.jumpClients, this.client]) {
-          try { client.end() } catch {}
-          setTimeout(() => { try { client.destroy() } catch {} }, 1500).unref()
-        }
+        for (const client of [...this.jumpClients, this.client]) closeClient(client, 1500)
         this.jumpClients = []
       }
       void this.attempt(false).then(resolve, err => {
@@ -173,12 +200,8 @@ export class RemoteConnection {
     })
   }
   private releaseSecrets() {
-    const logon = this.logon
-    if (logon?.privateKey) { try { (logon.privateKey as Buffer).fill(0) } catch {} }
-    for (const hop of this.openOptions.chain ?? []) {
-      const key = hop.logon.privateKey
-      if (key) { try { (key as Buffer).fill(0) } catch {} }
-    }
+    wipePrivateKey(this.logon?.privateKey)
+    for (const hop of this.openOptions.chain ?? []) wipePrivateKey(hop.logon.privateKey)
     if (this.logon) { this.logon = undefined }
     this.openOptions = {}
     this.verifyFn = undefined
@@ -284,20 +307,15 @@ export class RemoteConnection {
         clients.push(client)
         if (i < hops.length - 1) {
           const next = hops[i + 1].host
-          try {
-            sock = await new Promise<ClientChannel>((resolve, reject) =>
-              client.forwardOut('127.0.0.1', 0, next.address, next.port, (err, stream) =>
-                err ? reject(wrapHopError(hop.host, i, hops.length, fatalError('跳板机转发到 ' + next.address + ':' + next.port + ' 失败：' + errorMessage(err)))) : resolve(stream)))
-          } catch (e) { throw e }
+          sock = await new Promise<ClientChannel>((resolve, reject) =>
+            client.forwardOut('127.0.0.1', 0, next.address, next.port, (err, stream) =>
+              err ? reject(wrapHopError(hop.host, i, hops.length, fatalError('跳板机转发到 ' + next.address + ':' + next.port + ' 失败：' + errorMessage(err)))) : resolve(stream)))
         } else {
           sock = undefined
         }
       }
     } catch (e) {
-      for (const c of clients.reverse()) {
-        try { c.end() } catch {}
-        setTimeout(() => { try { c.destroy() } catch {} }, 300).unref()
-      }
+      for (const client of clients.reverse()) closeClient(client, 300)
       throw e
     }
     this.jumpClients = clients.slice(0, -1)
@@ -370,7 +388,7 @@ export class RemoteConnection {
     this.onInterrupted?.()
     this.fs = undefined
     this.sample = undefined
-    for (const c of [...this.jumpClients, this.client]) { try { c.end() } catch {} }
+    for (const client of [...this.jumpClients, this.client]) closeClient(client)
     this.jumpClients = []
     this.lastFailure = reason
     this.emit({ kind: 'reconnecting', sessionId: this.id, attempt: this.reconnectAttempt, delayMs: delaySec * 1000, reason, hop: this.lastHop })

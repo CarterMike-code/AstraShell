@@ -56,6 +56,7 @@ function InlineAi({ws,s,close}: Props & {close:()=>void}) {
     }
   }
   const insertable=!explain && !!answer && answer.length<=2048 && !ws.broadcastInput
+    // oxlint-disable-next-line no-control-regex -- Reject terminal escape codes in suggested commands.
     && !/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]|已隐藏|^\x60{3}/.test(answer)
     && publicCommand(answer,ws.aiStatus.token)===answer
   return <form className="terminal-inline-ai terminal-float" style={cursorAnchor(s,400,225)}

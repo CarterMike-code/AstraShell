@@ -144,7 +144,7 @@ test('R5-P4: Zero-telemetry and Electron security baseline static audit', async 
   assert.match(packSrc, /assert\.equal\(wire\[FuseV1Options\.EnableEmbeddedAsarIntegrityValidation\],\s*FuseState\.ENABLE\)/)
 
   // 4) Zero telemetry SDKs and zero native .node packages in dependencies
-  const allDeps = { ...(pkgJson.dependencies ?? {}), ...(pkgJson.devDependencies ?? {}) }
+  const allDeps = { ...pkgJson.dependencies, ...pkgJson.devDependencies }
   for (const dep of Object.keys(allDeps)) {
     assert.doesNotMatch(dep, /sentry|mixpanel|amplitude|posthog|segment|analytics|telemetry|node-pty|serialport|keytar/i)
   }

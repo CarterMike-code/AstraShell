@@ -19,6 +19,7 @@ test('#3 Windows system PTY resizes, edits arrows, completes in cwd and interrup
     if(e.kind==='closed')reason=e.reason
   },base)
   t.after(async()=>{manager.closeAll();await delay(250);await rm(base,{recursive:true,force:true,maxRetries:5,retryDelay:300})})
+  // oxlint-disable-next-line no-control-regex -- Strip OSC and CSI sequences before checking the Windows prompt.
   const plain=()=>out.replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g,'').replace(/\x1b\[[\d;:?]*[ -/]*[@-~]/g,'')
   const until=async(pattern:RegExp,ms=3500)=>{
     const start=Date.now()

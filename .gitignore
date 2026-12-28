@@ -5,6 +5,7 @@ artifacts
 releases
 test-results
 playwright-report
+coverage
 .cache
 界面复核
 *.log

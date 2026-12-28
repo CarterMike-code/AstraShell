@@ -1,0 +1,2 @@
+# Disposable loopback server used by the SSH, SFTP and Electron tests.
+asyncssh==2.25.0

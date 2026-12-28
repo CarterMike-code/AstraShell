@@ -171,6 +171,7 @@ export class LocalShellManager {
   }
 
   closeAll() {
+    // oxlint-disable-next-line unicorn/no-useless-spread -- Snapshot IDs before close mutates the map and can trigger reentrant cleanup.
     for (const id of [...this.shells.keys()]) this.close(id)
   }
 }

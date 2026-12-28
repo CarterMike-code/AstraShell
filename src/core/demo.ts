@@ -191,6 +191,7 @@ export class DemoFiles {
         this.get(path)
         this.assertNew(target)
         if (target.startsWith(path + '/')) throw new Error(uiText('demo.invalidDestinationPath'))
+        // oxlint-disable-next-line unicorn/no-useless-spread -- Rename deletes and inserts entries. Iterate only the original keys.
         for (const [key, node] of [...this.nodes]) {
           if (key === path || key.startsWith(path + '/')) {
             const dest = target + key.slice(path.length)
@@ -218,6 +219,7 @@ const mint = (s: string) => paint(s, '1;32')
 const blue = (s: string) => paint(s, '1;34')
 const label = (s: string) => paint(s, '1;36')
 const toLines = (s: string) => s.replace(/\r?\n/g, '\r\n')
+// oxlint-disable-next-line no-control-regex -- Strip non-printing bytes from simulated terminal input.
 const clean = (s: string) => s.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '')
 export class DemoShell {
   private cwd: string
@@ -270,6 +272,7 @@ export class DemoShell {
       for (const p of parts) {
         const cleanCmd = p.split('|')[0].trim()
         const res = this.command(cleanCmd)
+        // oxlint-disable-next-line no-control-regex -- Strip both SGR and OSC 777 sequences from simulated output.
         if (res) out.push(res.replace(/\x1b\[[0-9;]*m/g, '').replace(/\x1b\]777;[^\x07]*\x07/g, ''))
       }
       return { stdout: out.join('\n'), stderr: '', exitCode: 0, durationMs: Math.max(2, Date.now() - start) }

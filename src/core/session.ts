@@ -32,6 +32,7 @@ export class Session {
   macroSource:'blocks'|'bar'='blocks'
   recordCommand(text:string,source:'blocks'|'bar'){
     if(!this.macroRecording||this.macroSource!==source||!text||text.length>2048||
+      // oxlint-disable-next-line no-control-regex -- Keep control sequences out of recorded macros.
       /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(text)||!publicCommand(text,this.token()))return
     this.macro.push(text)
     if(this.macro.length>=32)this.macroRecording=false
@@ -308,6 +309,7 @@ export class Session {
         this.onConnected?.()
         this.reconnectingInfo = null
         if (this.dirtySize) window.astra.resize(this.id, this.dimensions)
+        // oxlint-disable-next-line no-control-regex -- Never send a startup command containing control characters.
         if (this.host.startupCommand?.trim() && !/[\x00-\x1f\x7f]/.test(this.host.startupCommand)) {
           window.astra.input(this.id, this.host.startupCommand.trim() + '\n')
         }

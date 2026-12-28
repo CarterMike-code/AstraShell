@@ -36,7 +36,7 @@ function isHost(value: unknown): boolean {
 
 type Spec = (args: unknown[]) => IpcValidation
 
-const none: Spec = args => args.length === 0 || args.every(item => item === undefined) ? { ok: true } : fail('该请求不接受参数')
+const none: Spec = args => args.every(item => item === undefined) ? { ok: true } : fail('该请求不接受参数')
 const session: Spec = args => isSessionId(args[0]) ? { ok: true } : fail('会话标识无效')
 const sessionText: Spec = args => isSessionId(args[0]) && isSafeText(args[1]) ? { ok: true } : fail('会话输入无效')
 const sessionSize: Spec = args => isSessionId(args[0]) && isDimensions(args[1]) ? { ok: true } : fail('终端尺寸无效')

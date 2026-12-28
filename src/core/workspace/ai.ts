@@ -610,7 +610,7 @@ export const aiMethods = {
               throw new Error(uiText('workspace.invalidOrSelfReferencingJumpHostId'))
             }
             const candidate: Host = safeHost({
-              ...(existing ?? {}),
+              ...existing,
               id: hostId, name, address, port, user, group, os, auth, jumpHostId, proxy,
             })
             if (!validHost(candidate)) throw new Error(uiText('workspace.invalidHostSettingsCheckAddressPortAnd'))

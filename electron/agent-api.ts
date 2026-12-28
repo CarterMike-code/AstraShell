@@ -507,6 +507,7 @@ export class AgentApiServer {
           const needsConfirm=actionNeedsApproval({
             risk:risk.level, production:session.production===true, source:'mcp', interactive,
             requireConfirmDangerous:this.policy.requireConfirmDangerous,
+          // oxlint-disable-next-line no-control-regex -- Interactive input with control bytes requires confirmation.
           }) || (interactive && /[\x00-\x1f\x7f]/.test(command))
           if(needsConfirm)await confirm(command,risk.reason||'终端输入可能改变系统状态',risk.level)
           guard(key)

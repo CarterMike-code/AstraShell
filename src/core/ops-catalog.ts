@@ -26,6 +26,7 @@ export function processFiles(pid:string){
 
 export function changeCommand(action:string,a:string,b='',sshPort=22){
   const bad=()=>{throw Error(uiText('ops.checkParametersCommandFragmentsSystemAccountsAnd'))}
+  // oxlint-disable-next-line no-control-regex -- Reject hidden controls in both command arguments.
   if(!a||a.length>512||/[\x00-\x1f\x7f\u202a-\u202e]/.test(a+b))return bad()
   const compose=new Map([['查看服务','ps'],['查看日志','logs --tail 120 --no-color'],['启动','start'],['停止','stop'],['重启','restart']])
   const cmd=compose.get(action)

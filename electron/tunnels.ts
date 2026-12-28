@@ -13,13 +13,22 @@ interface Running {
   error?: string
 }
 
+function destroyEndpoint(endpoint: Socket | ClientChannel) {
+  try {
+    endpoint.destroy()
+  } catch {
+    // Never include peer addresses or exception text in cleanup diagnostics.
+    console.warn('Tunnel endpoint destruction failed')
+  }
+}
+
 const pipe = (a: Socket | ClientChannel, b: Socket | ClientChannel) => {
-  a.on('error', () => { try { a.destroy?.() } catch {} })
-  b.on('error', () => { try { b.destroy?.() } catch {} })
+  a.on('error', () => destroyEndpoint(a))
+  b.on('error', () => destroyEndpoint(b))
   a.pipe(b)
   b.pipe(a)
-  a.once('close', () => { try { b.destroy?.() } catch {} })
-  b.once('close', () => { try { a.destroy?.() } catch {} })
+  a.once('close', () => destroyEndpoint(b))
+  b.once('close', () => destroyEndpoint(a))
 }
 
 function listen(server: Server, address: string, port: number): Promise<void> {
@@ -142,8 +151,15 @@ export class TunnelManager {
     this.track(running, stream)
     const local = connect(running.rule.targetPort, running.rule.targetAddress)
     this.track(running, local)
-    local.once('error', () => { try { stream.close() } catch {} })
-    stream.once('error', () => { try { local.destroy() } catch {} })
+    local.once('error', () => {
+      try {
+        stream.close()
+      } catch {
+        // The SSH channel may already be failing. Fall back to forced teardown.
+        destroyEndpoint(stream)
+      }
+    })
+    stream.once('error', () => destroyEndpoint(local))
     pipe(local, stream)
   }
   async start(sessionId: string, rule: TunnelRule): Promise<TunnelStatus[]> {
@@ -229,8 +245,12 @@ export class TunnelManager {
     return this.status(sessionId)
   }
   private teardown(sessionId: string, running: Running) {
-    try { running.server?.close() } catch {}
-    for (const socket of running.sockets) { try { (socket as Socket).destroy?.() } catch {} }
+    try {
+      running.server?.close()
+    } catch {
+      console.warn('Tunnel listener shutdown failed')
+    }
+    for (const socket of running.sockets) destroyEndpoint(socket)
     running.sockets.clear()
     if (running.rule.type === 'remote' && running.boundPort !== undefined) {
       void this.getConnection(sessionId)?.unforwardIn(running.rule.bindAddress, running.boundPort).catch(() => {})

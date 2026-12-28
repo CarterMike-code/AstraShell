@@ -13,6 +13,19 @@ test('typed IPC handlers accept well-formed payloads', () => {
   assert.ok(ipcChannels().includes('ssh:connect'))
 })
 
+test('no-argument IPC handlers accept only empty or undefined arguments', () => {
+  for (const channel of ['update:check', 'ai:status', 'lock:now']) {
+    for (const args of [[], [undefined], [undefined, undefined]]) {
+      assert.equal(validateIpcArgs(channel, args).ok, true)
+    }
+    for (const extra of [null, false, 0, '', {}, []]) {
+      const result = validateIpcArgs(channel, [undefined, extra])
+      assert.equal(result.ok, false)
+      if (!result.ok) assert.equal(result.error.code, 'IPC_INVALID')
+    }
+  }
+})
+
 test('MCP enable accepts automatic loopback allocation or a valid unprivileged port', () => {
   for (const port of [undefined, 0, 1024, 65535]) {
     assert.equal(validateIpcArgs('ai:enable', [true, port]).ok, true)

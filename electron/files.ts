@@ -12,6 +12,7 @@ export function sftpCall<T = void>(run: (finish: Result<T>) => void) {
 }
 export function assertPath(path: string, file = false) {
   if (typeof path !== 'string' || !path.length || path.length > 8192 ||
+    // oxlint-disable-next-line no-control-regex -- Reject C0 and DEL in remote paths.
     !path.startsWith('/') || path !== paths.normalize(path) || /[\x00-\x1f\x7f]/.test(path) ||
     (file && !validName(paths.basename(path)))) throw new Error('无效的远程路径')
 }
@@ -27,6 +28,7 @@ export function listingLinkTarget(longname: string | undefined, name: string) {
   const at = longname.lastIndexOf(marker)
   if (at < 0) return
   const target = longname.slice(at + marker.length).trim()
+  // oxlint-disable-next-line no-control-regex -- Do not follow a link target containing control bytes.
   if (!target || target.length > 4096 || /[\x00-\x1f\x7f]/.test(target)) return
   if (!longname.includes(name)) return
   return target
@@ -234,6 +236,7 @@ export class RemoteFiles {
       throw error
     } finally {
       try { await sftpCall(done=>this.sftp.close(handle,done)) }
+      // oxlint-disable-next-line no-unsafe-finally -- A failed close makes the write outcome unknown. Preserve the backup and report its location.
       catch { if (backupComplete) { keep = true; throw new Error('未确认写入结果，请核对备份 '+backup) } }
       if (backupComplete && !keep) await this.unlink(backup).catch(()=>{})
     }

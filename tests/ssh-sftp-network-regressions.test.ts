@@ -219,6 +219,51 @@ test('#5 #6 #15 confirmed recursive removal, file link resolution and recoverabl
   assert.deepEqual((await readdir(base)).filter(n=>n.startsWith('.astra-')),[])
 })
 
+test('shared writes restore on failure and retain the original backup when close is unconfirmed', options, async t => {
+  const { conn, base } = await ssh(t, '--portable')
+  const raw = (await conn.files()).sftp
+  const fs = new RemoteFiles(raw, async check => check.kind === 'shared')
+  const path = '/shared.txt'
+  const staged = '/staged.txt'
+  await writeFile(join(base, path), 'original')
+  await writeFile(join(base, staged), 'edited')
+  const stagedStat = await fs.stat(staged)
+  const replace = async () => {
+    const before = await fs.stat(path)
+    stagedStat.uid = Number(before.uid ?? 0) + 1
+    return fs.replace(staged, path, before, stagedStat)
+  }
+  const backups = async () => (await readdir(base)).filter(name => name.endsWith('.bak'))
+
+  // Fail after the first write. The real SFTP handle must still permit rollback.
+  const fsetstat = raw.fsetstat.bind(raw)
+  raw.fsetstat = (handle, attrs, done) => {
+    // ssh2 also calls fsetstat to set the backup's mode. Only fail the data resize.
+    if (attrs.size === undefined) return fsetstat(handle, attrs, done)
+    raw.fsetstat = fsetstat
+    done(new Error('fixture write failure'))
+  }
+  await assert.rejects(replace(), /fixture write failure/)
+  assert.equal(await readFile(join(base, path), 'utf8'), 'original')
+  assert.deepEqual(await backups(), [])
+
+  // Lose only the acknowledgement of the shared file close, after the server closes it.
+  let shared: Buffer | undefined
+  const fstat = raw.fstat.bind(raw)
+  raw.fstat = (handle, done) => {
+    shared = handle
+    raw.fstat = fstat
+    fstat(handle, done)
+  }
+  const close = raw.close.bind(raw)
+  raw.close = (handle, done) => close(handle, err => done(handle === shared ? new Error('fixture close failure') : err))
+  await assert.rejects(replace(), /未确认写入结果，请核对备份 .*\.bak/)
+  const copies = await backups()
+  assert.equal(copies.length, 1)
+  assert.equal(await readFile(join(base, copies[0]), 'utf8'), 'original')
+  assert.equal(await readFile(join(base, path), 'utf8'), 'edited')
+})
+
 test('#18 concurrent transfers share one bandwidth limit and cancellation releases the queue',options,async t=>{
   const {conn,base}=await ssh(t,'--limits')
   const source=join(base,'source')

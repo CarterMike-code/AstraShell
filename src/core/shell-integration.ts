@@ -5,7 +5,7 @@ export const SHELL_INTEGRATION: Record<ShellKind, { file: string; snippet: strin
     file: '~/.bashrc',
     snippet: `# AstraShell directory following (OSC 7). Review before adding.
 __astra_osc7() { printf '\\033]7;file://%s%s\\033\\\\' "\${HOSTNAME:-localhost}" "$PWD"; }
-PROMPT_COMMAND="__astra_osc7\${PROMPT_COMMAND:+;\$PROMPT_COMMAND}"
+PROMPT_COMMAND="__astra_osc7\${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
 # Optional command blocks (OSC 133):
 PS0='\\e]133;C\\a'
 PS1='\\[\\e]133;A\\a\\]\\u@\\h:\\w\\$ \\[\\e]133;B\\a\\]'"\${PS1:-}"
