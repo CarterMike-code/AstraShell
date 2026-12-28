@@ -1,6 +1,8 @@
 {
+  "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
+  "serialNumber": "urn:uuid:7791cc3f-ec34-5836-a547-8b52df1a624c",
   "version": 1,
   "metadata": {
     "component": {

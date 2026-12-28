@@ -8,11 +8,13 @@ test('Phase 3: SBOM.cdx.json and RUNTIME_DEPENDENCIES.json match package.json an
   const sbom = JSON.parse(await readFile('public/SBOM.cdx.json', 'utf8')) as {
     bomFormat: string
     specVersion: string
+    serialNumber: string
     metadata: { component: { name: string; version: string } }
     components: Array<{ name: string; version: string; type: string; purl?: string }>
   }
   assert.equal(sbom.bomFormat, 'CycloneDX')
   assert.equal(sbom.specVersion, '1.5')
+  assert.match(sbom.serialNumber, /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
   assert.equal(sbom.metadata.component.name, pkg.productName)
   assert.equal(sbom.metadata.component.version, pkg.version)
   for (const required of ['electron', 'ssh2', 'react', '@xterm/xterm', 'codemirror']) {
@@ -51,8 +53,8 @@ test('Phase 3: release-windows.yml attests Setup.exe, portable ZIP, SHA256SUMS.t
   const workflow = await readFile('.github/workflows/release-windows.yml', 'utf8')
   assert.match(workflow, /id-token:\s*write/)
   assert.match(workflow, /attestations:\s*write/)
-  assert.match(workflow, /uses:\s*actions\/attest-build-provenance@v4/)
-  assert.match(workflow, /uses:\s*actions\/attest-sbom@v4/)
+  assert.match(workflow, /uses:\s*actions\/attest@v4/)
+  assert.match(workflow, /sbom-path:\s*release-assets\/AstraShell-\$\{\{\s*steps\.meta\.outputs\.version\s*\}\}-SBOM\.cdx\.json/)
   assert.match(workflow, /AstraShell-\$\{\{\s*steps\.meta\.outputs\.version\s*\}\}-Setup\.exe/)
   assert.match(workflow, /AstraShell-\$\{\{\s*steps\.meta\.outputs\.version\s*\}\}-Windows-x64\.zip/)
   assert.match(workflow, /release-assets\/SHA256SUMS\.txt/)

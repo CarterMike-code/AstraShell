@@ -1,4 +1,13 @@
+import { createHash } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
+
+function deterministicUrnUuid(seed) {
+  const bytes = createHash('sha256').update(seed).digest().subarray(0, 16)
+  bytes[6] = (bytes[6] & 0x0f) | 0x50
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = bytes.toString('hex')
+  return `urn:uuid:${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
+}
 
 const mainProcessRuntimeFiles = {
   ssh2: ['lib'],
@@ -91,21 +100,26 @@ components.push({
   licenses: [{ license: { name: 'MIT' } }],
 })
 
+const sbomMetadata = {
+  component: {
+    type: 'application',
+    name: app.productName,
+    version: app.version,
+    licenses: [{ license: { id: app.license } }],
+  },
+}
+const serialNumber = deterministicUrnUuid(JSON.stringify({ name: app.productName, version: app.version, components }))
+
 await writeFile(
   'public/SBOM.cdx.json',
   JSON.stringify(
     {
+      $schema: 'http://cyclonedx.org/schema/bom-1.5.schema.json',
       bomFormat: 'CycloneDX',
       specVersion: '1.5',
+      serialNumber,
       version: 1,
-      metadata: {
-        component: {
-          type: 'application',
-          name: app.productName,
-          version: app.version,
-          licenses: [{ license: { id: app.license } }],
-        },
-      },
+      metadata: sbomMetadata,
       components,
     },
     null,
