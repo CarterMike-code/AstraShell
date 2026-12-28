@@ -9,6 +9,21 @@ import { exportAuditLog, filterAudit, inferAuditSource } from '../src/core/audit
 import { FileBackupStore } from '../src/core/file-backups.ts'
 import { AgentApiServer, type AgentHostDeps } from '../electron/agent-api.ts'
 import { setUiLocale } from '../src/core/ui-text.ts'
+import { describeAppControlCall } from '../src/core/ai-app-control.ts'
+
+test('English removal previews require literal booleans and keep the supplied path intact', () => {
+  setUiLocale('en-US')
+  try {
+    const preview = (recursive: unknown) => describeAppControlCall({
+      name: 'manage_ops', id: 'remove', arguments: {
+        action: 'sftp_action', sftpOp: 'remove', directory: true, recursive, path: '/tmp/$&{0}',
+      },
+    })
+    assert.equal(preview('true')?.reason, 'Delete /tmp/$&{0}. This cannot be undone.')
+    assert.equal(preview(true)?.reason, 'Recursively delete the directory /tmp/$&{0} and all its contents. This cannot be undone.')
+    assert.equal(preview(true)?.risk, 'danger')
+  } finally { setUiLocale('zh-CN') }
+})
 
 const HIGH_RISK = [
   'sed -i s/a/b/ /etc/nginx/nginx.conf',

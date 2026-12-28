@@ -1,6 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { FileEntryWithStats, SFTPWrapper, Stats } from 'ssh2'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { AgentApiServer } from '../electron/agent-api.ts'
+import type { AiApprovalRequest } from '../src/core/ai-types.ts'
 import { RemoteFiles } from '../electron/files.ts'
 import { paths } from '../src/core/shared.ts'
 
@@ -125,6 +130,72 @@ class MemorySftp {
 function files(tree: MemorySftp, approve: (check: { kind: string; path: string; count?: number }) => Promise<boolean> = async () => true) {
   return new RemoteFiles(tree as unknown as SFTPWrapper, approve)
 }
+
+test('MCP removal needs explicit recursion, danger approval and the SFTP tree check', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'astra-remove-'))
+  const tree = new MemorySftp()
+  tree.mkdir('/tree')
+  tree.mkdir('/empty')
+  tree.write('/tree/file', 'keep')
+  const checks: string[] = []
+  const fs = files(tree, async check => { checks.push(check.path); return true })
+  const approvals: AiApprovalRequest[] = []
+  let allow = true
+  const api = new AgentApiServer({
+    configPath: join(dir, 'bridge.json'),
+    getHosts: async () => [],
+    getSessions: async () => [{
+      id: 's', hostId: 'h', hostName: 'Test', address: 'localhost', user: 'test', port: 22,
+      os: 'linux', state: 'connected', active: true, demo: false, path: '/', rows: 24, cols: 80,
+    }],
+    getSessionHostName: () => 'Test',
+    getTerminalScreen: async () => ({ sessionId: 's', lines: [], text: '' }),
+    performUiAction: async () => {}, sendInput: async () => {}, onStatus: () => {}, onAudit: () => {},
+    metrics: async () => assert.fail(), exec: async () => assert.fail(),
+    listFiles: async (_, path) => fs.list(path),
+    readFile: async (_, path) => fs.read(path),
+    changeFile: async (_, action) => fs.change(action),
+    requestApproval: async req => { approvals.push(req); return allow },
+  })
+  t.after(async () => { await api.stop(); await rm(dir, { recursive: true, force: true }) })
+  const { endpoint, token } = await api.setEnabled(true, 0)
+  await api.updatePolicy({ allowFileWrite: true, requireConfirmDangerous: false })
+  const remove = async (args: Record<string, unknown>) => {
+    const response = await fetch(endpoint + '/mcp', {
+      method: 'POST', headers: { 'X-API-Key': token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
+        name: 'astrashell_file_action', arguments: { op: 'remove', path: '/tree', directory: true, ...args },
+      } }),
+    })
+    return response.json()
+  }
+
+  for (const flags of [{}, { recursive: false }]) {
+    const { result } = await remove(flags)
+    assert.equal(result.isError, true)
+    assert.match(result.content[0].text, /recursive=true/)
+    assert.equal(approvals.at(-1)?.reason, '删除 /tree，删除后无法撤销')
+    assert.equal(approvals.at(-1)?.risk, 'danger')
+    assert.ok(tree.nodes.has('/tree/file'))
+  }
+  assert.equal((await remove({ recursive: 'true' })).error.code, -32602)
+  assert.equal((await remove({ directory: false, recursive: true })).error.code, -32602)
+  assert.equal(approvals.length, 2)
+  assert.equal((await remove({ path: '/empty' })).result.isError, undefined)
+  assert.ok(!tree.nodes.has('/empty'))
+  allow = false
+  assert.equal((await remove({ recursive: true })).result.isError, true)
+  assert.ok(tree.nodes.has('/tree/file'))
+  assert.deepEqual(checks, [])
+  allow = true
+  assert.equal((await remove({ recursive: true })).result.isError, undefined)
+  assert.equal(approvals.at(-1)?.reason, '递归删除目录 /tree 及其全部内容，删除后无法撤销')
+  assert.equal(approvals.at(-1)?.risk, 'danger')
+  assert.deepEqual(checks, ['/tree'])
+  assert.ok(!tree.nodes.has('/tree'))
+  assert.ok(!tree.nodes.has('/tree/file'))
+  assert.equal(api.fileBackups.length, 0)
+})
 
 test('recursive delete removes a non-empty tree depth-first after confirmation', async () => {
   const tree = new MemorySftp()

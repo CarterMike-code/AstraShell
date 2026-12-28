@@ -1,4 +1,5 @@
 import { uiText } from './ui-text'
+import { removalAction, removalPreview } from './file-removal'
 import type { RiskLevel } from './beginner'
 import type { AgentToolCall, AgentToolDef } from './llm-types'
 
@@ -127,6 +128,7 @@ export const APP_CONTROL_TOOLS: AgentToolDef[] = [
         newPath: { type: 'string', description: 'sftpOp=rename 时的目标路径' },
         mode: { type: 'string', description: 'sftpOp=chmod 时的八进制权限，如 755 或 644' },
         directory: { type: 'boolean', description: 'sftpOp=remove 时是否为目录' },
+        recursive: { type: 'boolean', default: false, description: 'sftpOp=remove 且 directory=true 时默认为 false，只删除空目录。true 将递归删除目录及其全部内容，无法撤销。' },
         transferId: { type: 'string', description: 'action=cancel_transfer 时的传输任务 id' },
       },
       required: ['action'],
@@ -144,7 +146,7 @@ export interface AppControlController {
   takeLastFsUndo?(): import('./ai-edits').FsUndoEntry | undefined
 }
 
-export function describeAppControlCall(call: AgentToolCall): { label: string; detail: string; risk: RiskLevel } | null {
+export function describeAppControlCall(call: AgentToolCall): { label: string; detail: string; risk: RiskLevel; reason?: string } | null {
   const args = call.arguments || {}
   const action = String(args.action || '')
   switch (call.name) {
@@ -214,10 +216,14 @@ export function describeAppControlCall(call: AgentToolCall): { label: string; de
       }
       if (action === 'sftp_action') {
         const op = String(args.sftpOp || '')
+        if (op === 'remove') {
+          const removal = removalAction(String(args.path || '').trim(), args)
+          return { label: uiText('ai.sftpOperation'), risk: 'danger', ...removalPreview(removal) }
+        }
         return {
           label: uiText('ai.sftpOperation'),
           detail: `${op} ${args.path || ''}${args.newPath ? ' → ' + args.newPath : ''}${args.mode ? ' ' + args.mode : ''}`.trim(),
-          risk: op === 'remove' ? 'danger' : 'caution',
+          risk: 'caution',
         }
       }
       if (action === 'cancel_transfer') {

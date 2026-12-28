@@ -417,8 +417,15 @@ export async function runAgentLoop(opts: RunAgentOptions): Promise<AgentResult> 
       toolCalls: res.toolCalls,
     })
 
-    for (const call of res.toolCalls) {
+    for (const requested of res.toolCalls) {
       checkActive()
+      // Bind a relative removal path before approval, even if the SFTP pane navigates later.
+      const args = requested.arguments
+      const base = getSession()?.path
+      const call = requested.name === 'manage_ops' && args?.action === 'sftp_action' && args.sftpOp === 'remove'
+        && base && typeof args.path === 'string' && args.path.trim()
+        ? { ...requested, arguments: { ...args, path: paths.join(base, args.path.trim()) } }
+        : requested
       const meta = describeToolCall(call)
       const editing = call.name==='write_file' || call.name==='edit_file'
       const originHost = getSession()?.host

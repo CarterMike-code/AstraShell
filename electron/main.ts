@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto'
 import type { AiApprovalRequest, McpClientId, AiPolicy, AiSessionSummary } from '../src/core/ai-types'
 import type { AiBridgeRequest, Credentials, DesktopEvent, Dimensions, FileAction, Host, ChallengeAnswer, TunnelRule } from '../src/core/types'
 import { paths, target, validHost } from '../src/core/shared'
+import { setUiLocale } from '../src/core/ui-text'
 import { RemoteConnection, explain, probeSsh, type ChainHop, type Logon } from './connection'
 import { resolveSshRoute, type ProxyAuth } from './ssh-proxy'
 import { TunnelManager } from './tunnels'
@@ -214,6 +215,7 @@ function registerIpc() {
   handle('window:locale', (locale: unknown) => {
     if (locale !== 'en-US' && locale !== 'zh-CN') return
     nativeEnglish = locale === 'en-US'
+    setUiLocale(locale)
     updateTrayMenu()
   })
   listen('challenge:answer',(id:string,answer:ChallengeAnswer)=>challenges.answer(id,answer))
