@@ -61,18 +61,25 @@ async function getWindowsIdentity(): Promise<WindowsIdentity> {
   return cachedWinIdentity
 }
 
-export function parseIcaclsPrincipals(output: string, targetPath: string): string[] {
+interface IcaclsEntry {
+  principal: string
+  perms: string
+  deny: boolean
+}
+
+function parseIcaclsEntries(output: string, targetPath: string): IcaclsEntry[] {
   const lines = output.split(/\r?\n/)
-  const principals: string[] = []
+  const entries: IcaclsEntry[] = []
   const normalizedTarget = targetPath.toLowerCase()
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i]
     if (!raw.trim()) {
-      if (principals.length > 0) break
+      if (entries.length > 0) break
       continue
     }
+    if (entries.length > 0 && !/^\s/.test(raw)) break
     let entry = raw
-    if (principals.length === 0) {
+    if (entries.length === 0) {
       if (entry.toLowerCase().startsWith(normalizedTarget + ' ')) {
         entry = entry.slice(targetPath.length + 1)
       } else {
@@ -88,11 +95,23 @@ export function parseIcaclsPrincipals(output: string, targetPath: string): strin
     const principal = entry.slice(0, colon).trim()
     const perms = entry.slice(colon + 1).trim()
     if (!principal || !perms) continue
-    // Reject deny ACEs or unrecognized format.
-    if (/\(N\)|DENY/i.test(perms)) return ['__DENY_OR_INVALID__']
-    principals.push(principal)
+    entries.push({ principal, perms, deny: /\(N\)|DENY/i.test(perms) })
   }
-  return principals
+  return entries
+}
+
+export function parseIcaclsPrincipals(output: string, targetPath: string): string[] {
+  const entries = parseIcaclsEntries(output, targetPath)
+  if (entries.some(e => e.deny)) return ['__DENY_OR_INVALID__']
+  return entries.map(e => e.principal)
+}
+
+function isWindowsIdentityPrincipal(principal: string, identity: WindowsIdentity): boolean {
+  const lower = principal.toLowerCase()
+  const expectedUser = identity.user.toLowerCase()
+  const expectedSid = identity.sid.toLowerCase()
+  const shortUser = expectedUser.includes('\\') ? expectedUser.split('\\').pop()! : expectedUser
+  return lower === expectedUser || lower === expectedSid || lower === shortUser
 }
 
 async function assertNoReparseOrSymlink(targetPath: string) {
@@ -118,48 +137,57 @@ export function createDefaultAclGuard(): AclGuard {
     const verifyPrivate = async (targetPath: string) => {
       await assertNoReparseOrSymlink(targetPath)
       const identity = await getWindowsIdentity()
-      const abs = resolve(targetPath)
-      const { stdout } = await execFileAsync('icacls.exe', [abs], {
+      const canonical = realpathSync.native(resolve(targetPath))
+      const { stdout } = await execFileAsync('icacls.exe', [canonical], {
         windowsHide: true,
         timeout: 8000,
       })
-      const principals = parseIcaclsPrincipals(stdout, abs)
+      const principals = parseIcaclsPrincipals(stdout, canonical)
       if (!principals.length) {
         throw new Error('无法验证本地快照目录的 Windows 访问控制权限')
       }
-      const expectedUser = identity.user.toLowerCase()
-      const expectedSid = identity.sid.toLowerCase()
-      const shortUser = expectedUser.includes('\\') ? expectedUser.split('\\').pop()! : expectedUser
       for (const principal of principals) {
-        const lower = principal.toLowerCase()
-        if (lower !== expectedUser && lower !== expectedSid && lower !== shortUser) {
+        if (!isWindowsIdentityPrincipal(principal, identity)) {
           throw new Error('本地快照目录权限包含其他账户，已拒绝写入或读取')
         }
       }
     }
+    const enforceWindowsPrivate = async (targetPath: string, grantPerm: string) => {
+      await assertNoReparseOrSymlink(targetPath)
+      const canonical = realpathSync.native(resolve(targetPath))
+      const identity = await getWindowsIdentity()
+      await execFileAsync(
+        'icacls.exe',
+        [canonical, '/inheritance:r', '/grant:r', `*${identity.sid}:${grantPerm}`],
+        { windowsHide: true, timeout: 8000 },
+      )
+      // Elevated accounts (e.g. Windows CI runners) may inherit materialized explicit ACEs
+      // such as BUILTIN\Administrators or NT AUTHORITY\SYSTEM via CREATOR OWNER; strip any
+      // explicit principal other than the current user before fail-closed verification.
+      const { stdout } = await execFileAsync('icacls.exe', [canonical], {
+        windowsHide: true,
+        timeout: 8000,
+      })
+      const otherPrincipals = [...new Set(
+        parseIcaclsEntries(stdout, canonical)
+          .map(e => e.principal)
+          .filter(p => !isWindowsIdentityPrincipal(p, identity)),
+      )]
+      if (otherPrincipals.length > 0) {
+        const removeArgs = [canonical]
+        for (const principal of otherPrincipals) {
+          removeArgs.push('/remove', /^S-1-\d+/i.test(principal) ? `*${principal}` : principal)
+        }
+        await execFileAsync('icacls.exe', removeArgs, {
+          windowsHide: true,
+          timeout: 8000,
+        })
+      }
+      await verifyPrivate(canonical)
+    }
     return {
-      async enforceDirectory(dir: string) {
-        const abs = resolve(dir)
-        await assertNoReparseOrSymlink(abs)
-        const identity = await getWindowsIdentity()
-        await execFileAsync(
-          'icacls.exe',
-          [abs, '/inheritance:r', '/grant:r', `*${identity.sid}:(OI)(CI)F`],
-          { windowsHide: true, timeout: 8000 },
-        )
-        await verifyPrivate(abs)
-      },
-      async enforceFile(file: string) {
-        const abs = resolve(file)
-        await assertNoReparseOrSymlink(abs)
-        const identity = await getWindowsIdentity()
-        await execFileAsync(
-          'icacls.exe',
-          [abs, '/inheritance:r', '/grant:r', `*${identity.sid}:F`],
-          { windowsHide: true, timeout: 8000 },
-        )
-        await verifyPrivate(abs)
-      },
+      enforceDirectory: (dir: string) => enforceWindowsPrivate(dir, '(OI)(CI)F'),
+      enforceFile: (file: string) => enforceWindowsPrivate(file, 'F'),
       verifyPrivate,
     }
   }

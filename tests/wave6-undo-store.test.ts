@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import type { SecretCipher } from '../electron/credential-store.ts'
 import {
   createDefaultAclGuard,
@@ -571,4 +573,37 @@ test('IPC validation strictly guards all Wave 6 undo, trash, retention, and AI f
   assert.equal(validateIpcArgs('ai:record-audit', [{ tool: 'run_command', summary: 'df -h', status: 'ok', sessionId: 'bad id!' }]).ok, false)
   assert.equal(validateIpcArgs('ai:record-audit', [{ tool: 'run_command', summary: 'df -h', status: 'ok', undoReason: 'a\0b' }]).ok, false)
   assert.equal(validateIpcArgs('ai:record-audit', [null]).ok, false)
+})
+
+test('Default OS ACL guard strips pre-existing explicit ACEs during enforce and fails closed on widened permissions', async t => {
+  const base = await mkdtemp(join(tmpdir(), 'astra-w6-acl-guard-'))
+  t.after(() => rm(base, { recursive: true, force: true }))
+  const targetDir = join(base, 'undo-snapshots')
+  await mkdir(targetDir)
+  const acl = createDefaultAclGuard()
+
+  if (process.platform === 'win32') {
+    const execFileAsync = promisify(execFile)
+    // Simulate an elevated runner / CREATOR OWNER materializing explicit ACEs for other principals.
+    await execFileAsync(
+      'icacls.exe',
+      [targetDir, '/grant', 'BUILTIN\\Administrators:(OI)(CI)F', '/grant', 'BUILTIN\\Users:(R)'],
+      { windowsHide: true, timeout: 8000 },
+    )
+    await acl.enforceDirectory(targetDir)
+    await acl.verifyPrivate(targetDir)
+
+    // After enforcement, adding another principal must cause verifyPrivate to fail closed.
+    await execFileAsync('icacls.exe', [targetDir, '/grant', 'BUILTIN\\Users:(R)'], {
+      windowsHide: true,
+      timeout: 8000,
+    })
+    await assert.rejects(acl.verifyPrivate(targetDir), /其他账户/)
+  } else {
+    await chmod(targetDir, 0o755)
+    await acl.enforceDirectory(targetDir)
+    await acl.verifyPrivate(targetDir)
+    await chmod(targetDir, 0o755)
+    await assert.rejects(acl.verifyPrivate(targetDir), /权限过于宽松/)
+  }
 })
