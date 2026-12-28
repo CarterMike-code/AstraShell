@@ -13,6 +13,16 @@ test('typed IPC handlers accept well-formed payloads', () => {
   assert.ok(ipcChannels().includes('ssh:connect'))
 })
 
+test('MCP enable accepts automatic loopback allocation or a valid unprivileged port', () => {
+  for (const port of [undefined, 0, 1024, 65535]) {
+    assert.equal(validateIpcArgs('ai:enable', [true, port]).ok, true)
+  }
+  for (const port of [-1, 1, 1023, 1024.5, 65536, NaN, '0', null]) {
+    assert.equal(validateIpcArgs('ai:enable', [true, port]).ok, false)
+  }
+  assert.equal(validateIpcArgs('ai:enable', ['true', 0]).ok, false)
+})
+
 test('malformed IPC payloads fail safely with a structured IPC_INVALID error', () => {
   const badConnect = validateIpcArgs('ssh:connect', ['', host, {}, { cols: 80, rows: 24 }])
   assert.equal(badConnect.ok, false)

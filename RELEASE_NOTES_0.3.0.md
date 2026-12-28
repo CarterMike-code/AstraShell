@@ -11,7 +11,7 @@
 - **Wave 3 · Terminal and SFTP.** Jump between OSC 133 command blocks, copy commands and output, check search match counts, use regular expressions and preview multiline pastes. Move focus between split panes with the keyboard and restore layouts. Transfers show progress, speed and ETA with pause and retry controls. The editor detects conflicting writes. Large directories use virtualized rows, and links show their targets.
 - **Wave 4 · AI and MCP safeguards.** A shared approval card identifies the host, action and risk. High-risk commands are held for approval, with additional checks for production hosts. Sensitive values are redacted locally before model requests. Restore supported text edits from snapshots and filter and export redacted audit records.
 - **Maintenance and updates.** SFTP removes approved trees depth first, rechecks paths and unlinks symbolic links without traversing their targets. Startup checks GitHub Releases for a newer stable version at most once per 24 hours, without sending telemetry or host details. The bilingual guides and screenshots were redesigned. Pull requests run on Node 24 with checkout and setup-node v7 and TypeScript 7.1.2. Dependabot keeps Node types on 24.x.
-- **Wave 5 · Internal changes.** A thin workspace facade delegates to host, session, file, AI, preference, storage and type modules. English and Chinese catalogs share semantic keys and matching placeholders. The main process validates IPC arguments, and background tabs batch terminal output.
+- **Wave 5 · Internal changes.** A thin workspace facade delegates to host, session, file, AI, preference, storage and type modules. English and Chinese catalogs share semantic keys and matching placeholders. The main process validates IPC arguments, including an OS-assigned loopback port for MCP. Background tabs batch terminal output.
 
 ### Workspace refinements
 
@@ -30,7 +30,7 @@ Back up local data before upgrading. Choose the installer or extract the entire 
 - **Wave 3 · 终端与 SFTP。** 支持 OSC 133 命令块跳转、复制命令和输出、搜索匹配计数与正则表达式、多行粘贴预览确认，以及键盘切换分屏焦点和布局恢复。传输队列显示进度、速度和预计剩余时间，支持暂停与重试。在线编辑会检测写入冲突，大目录采用虚拟列表，软链接显示目标。
 - **Wave 4 · AI 与 MCP 安全。** 统一审批卡展示目标主机、操作和风险原因，拦截高危命令并要求确认，生产主机增加保护。向模型发送请求前在本地脱敏，支持从快照一键还原适用的文本编辑，审计记录可筛选并脱敏导出。
 - **工程与体验。** SFTP 经确认后按深度优先顺序删除非空目录，复核路径并只删除软链接本身，防止越出目标目录。启动时检查 GitHub Release 的稳定版本，24 小时内最多请求一次，零遥测，不发送主机资料。双语指南和展示图已重新设计。PR 在 Node 24 下运行 CI，使用 checkout 和 setup-node v7、TypeScript 7.1.2，Dependabot 将 Node 类型更新限制在 24.x。
-- **Wave 5 · 内部重构。** 工作区保留统一入口，主机、会话、文件、AI、偏好、存储和类型拆分到独立模块。中英词典统一采用稳定语义键，并检查键与占位符一致性。主进程校验 IPC 参数，后台标签合并输出并节流。
+- **Wave 5 · 内部重构。** 工作区保留统一入口，主机、会话、文件、AI、偏好、存储和类型拆分到独立模块。中英词典统一采用稳定语义键，并检查键与占位符一致性。主进程校验 IPC 参数，MCP 可请求系统分配空闲的本地回环端口。后台标签合并输出并节流。
 
 ### 工作台界面细节
 
