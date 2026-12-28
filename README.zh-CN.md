@@ -9,6 +9,8 @@
 
 **Windows x64** · [最新发行版](https://github.com/CarterMike-code/AstraShell/releases/tag/v0.3.0) · [安装版](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.0/AstraShell-0.3.0-Setup.exe) · [便携 ZIP](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.0/AstraShell-0.3.0-Windows-x64.zip) · [SHA256SUMS.txt](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.0/SHA256SUMS.txt)
 
+![AstraShell 本地沙盒：AI 助手生成 Nginx 配置差异，点击执行后立即生效](docs/images/demo-ai-diff.gif)
+
 ## 先核对 AI 改文件的差异
 
 ![AI 助手展示 /etc/nginx/nginx.conf 的修改差异，并提供拒绝和批准执行](docs/images/feature-ai-diff-zh.png)
