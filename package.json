@@ -1,7 +1,7 @@
 {
   "name": "astrashell",
   "productName": "AstraShell",
-  "version": "0.2.9",
+  "version": "0.3.0",
   "license": "MIT",
   "description": "A local-first SSH terminal and SFTP workspace",
   "author": "AstraShell",

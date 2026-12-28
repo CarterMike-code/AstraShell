@@ -10,6 +10,7 @@ import { once } from 'node:events'
 import { join, resolve } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import ssh2 from 'ssh2'
+import pkg from '../package.json' with { type: 'json' }
 
 await mkdir('.cache', { recursive: true })
 const base = await mkdtemp(resolve('.cache/desktop-'))
@@ -122,7 +123,7 @@ try {
   }
   expect(probe.path).toBe(resolve('scripts/mcp-server.mjs'))
   expect(probe.count).toBe(16)
-  expect((await callTool('status')).version).toBe('0.2.9')
+  expect((await callTool('status')).version).toBe(pkg.version)
   expect(await page.evaluate(()=>[window.astra.platform,typeof window.require,typeof window.process])).toEqual([process.platform,'undefined','undefined'])
   await button('新建连接 · 生产环境').click()
   await input('连接名称').fill('Local Test')
