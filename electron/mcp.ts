@@ -5,7 +5,7 @@ import { errorMessage } from '../src/core/shared'
 export const protocolVersions = ['2025-11-25','2025-06-18','2025-03-26','2024-11-05']
 export const version = pkg.version
 type ObjectValue = Record<string,unknown>
-type Field = {type:'string'|'integer'|'boolean'; enum?:string[]; minimum?:number; maximum?:number; maxLength?:number; description?:string}
+type Field = {type:'string'|'integer'|'boolean'; enum?:string[]; minimum?:number; maximum?:number; maxLength?:number; description?:string; default?:boolean}
 const str=(maxLength=512,description?:string): Field=>({type:'string',maxLength,description})
 const integer=(minimum:number,maximum:number,description?:string): Field=>({type:'integer',minimum,maximum,description})
 const choice=(...values:string[]):Field=>({type:'string',enum:values})
@@ -28,7 +28,10 @@ export const tools=[
   tool('list_files','列出远端目录，默认使用当前文件面板目录',{sessionId,path}),
   tool('read_file','读取远端 UTF-8 文本和版本标识',{sessionId,path},['path']),
   tool('write_file','写入 UTF-8 文本。覆盖时必须提供 read_file 返回的 revision。',{sessionId,path,text:str(1024*1024),revision:str(128)},['path','text'],false),
-  tool('file_action','创建目录、重命名、删除文件或目录（非空目录会递归删除，符号链接只删除链接本身）、修改权限。mode 是十进制整数，例如 420 表示 0644。',{sessionId,path,op:choice('mkdir','rename','remove','chmod'),target:path,directory:bool,mode:integer(0,0o7777)},['op','path'],false),
+  tool('file_action','创建目录、重命名、删除、修改权限。remove 默认仅删除文件或空目录，删除非空目录需 directory=true 且 recursive=true。符号链接只删除链接本身。mode 是十进制整数，例如 420 表示 0644。',{
+    sessionId,path,op:choice('mkdir','rename','remove','chmod'),target:path,directory:bool,mode:integer(0,0o7777),
+    recursive:{type:'boolean',default:false,description:'仅适用于 remove 且 directory=true。默认为 false，只删除空目录。设为 true 将递归删除目录及其全部内容，无法撤销。'},
+  },['op','path'],false),
   tool('exec_command','执行一条非交互 SSH 命令，受本机权限和确认限制',{sessionId,command:str(65536),timeoutMs:integer(1000,120000)},['command'],false),
   tool('send_terminal_input','向交互式终端发送文本。appendEnter 默认为 true。',{sessionId,text:str(65536),appendEnter:bool},['text'],false),
   tool('ui_action','控制界面、切换面板或定位目录',{sessionId,action:choice('activate_session','switch_drawer','toggle_split','toggle_monitor','set_theme','notify','navigate_dir'),drawer:choice('files','transfers','snippets','ai','tunnels','services','processes','network'),theme:choice('dark','light','system'),message:str(1000),path},['action'],false),
@@ -50,6 +53,7 @@ export function validateTool(name:string,input:unknown) {
   }
   const extra:string[]=[]
   if(name==='astrashell_connect_host' && Boolean(input.hostId)===Boolean(input.hostName)) throw new RequestError('请提供 hostId 或 hostName 其中之一')
+  if(input.recursive===true && (input.op!=='remove'||input.directory!==true)) throw new RequestError('recursive=true 需要 op=remove 且 directory=true')
   if(input.op==='rename') extra.push('target')
   if(input.op==='chmod') extra.push('mode')
   if(input.action==='switch_drawer') extra.push('drawer')

@@ -46,6 +46,30 @@ for (const theme of ['dark', 'light'] as const) {
   })
 }
 
+for (const recursive of [false, true]) {
+  test('AI directory removal previews and executes the approved scope · recursive=' + recursive, async ({ page }) => {
+    await boot(page)
+    let result: string | undefined
+    await page.route(gateway + '/chat/completions', async route => {
+      const body = route.request().postDataJSON()
+      result = body.messages.find((message: { role: string }) => message.role === 'tool')?.content
+      await route.fulfill({ json: result ? answer('完成') : tool('manage_ops', {
+        action: 'sftp_action', sftpOp: 'remove', path: 'logs', directory: true, ...(recursive ? { recursive } : {}),
+      }) })
+    })
+    await button(page, 'AI 助手').click()
+    await ask(page).fill('删除 logs')
+    await ask(page).press('Enter')
+    const card = page.locator('.approval-card.danger')
+    await expect(card).toContainText(recursive
+      ? '递归删除目录 /root/logs 及其全部内容，删除后无法撤销'
+      : '删除 /root/logs，删除后无法撤销')
+    await button(page, '执行').click()
+    await expect.poll(() => result).toContain(recursive ? '/root/logs' : 'recursive=true')
+    await expect(page.getByRole('cell', { name: 'logs', exact: true })).toHaveCount(recursive ? 0 : 1)
+  })
+}
+
 test('context inspector shows locally redacted terminal secrets', async ({ page }) => {
   await boot(page)
   await page.locator('.terminal-pane.active .xterm-helper-textarea').focus()

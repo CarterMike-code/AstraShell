@@ -181,7 +181,7 @@ export class DemoFiles {
         break
       case 'remove':
         if (this.get(path).type === 'dir' && this.list(path).files.length) {
-          if (!action.directory || !action.recursive) throw new Error(uiText('demo.onlyEmptyDirectoriesCanBeRemoved'))
+          if (!action.directory || action.recursive !== true) throw new Error(uiText('sftp.nonEmptyRequiresRecursive'))
           for (const key of this.nodes.keys()) if (key.startsWith(path+'/')) this.nodes.delete(key)
         }
         this.nodes.delete(path)

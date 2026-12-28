@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { SFTPWrapper, Stats, FileEntryWithStats } from 'ssh2'
 import type { FileAction, FileWindow, FileText, Listing, RemoteEntry } from '../src/core/types'
 import { TEXT_LIMIT, paths, validName } from '../src/core/shared'
+import { uiText } from '../src/core/ui-text'
 import { decodeBuffer, isValidEncoding, type TextEncoding } from '../src/core/encoding'
 
 export interface FileCheck { kind: 'recursive' | 'shared'; path: string; count?: number }
@@ -296,7 +297,7 @@ export class RemoteFiles {
           catch (err) {
             const children = await sftpCall<FileEntryWithStats[]>(done => this.sftp.readdir(path, done)).catch(() => [])
             if (children.some(item => item.filename !== '.' && item.filename !== '..'))
-              throw new Error('目录非空，请确认后递归删除全部内容')
+              throw new Error(uiText('sftp.nonEmptyRequiresRecursive'))
             throw err
           }
         }

@@ -3,6 +3,7 @@ import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { appendFile, rename, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dispatchMcp, protocolVersions, version, RequestError, rpcError, validateTool } from './mcp'
 import { assertPath } from './files'
+import { removalAction, removalPreview } from '../src/core/file-removal'
 import { dirname,resolve } from 'node:path'
 import type {
   AiApprovalRequest,
@@ -527,22 +528,29 @@ export class AgentApiServer {
           let action:FileAction
           if(tool==='write_file') action={op:'write',path:remote,text:String(args.text),revision:args.revision as string|undefined}
           else if(args.op==='rename') {assertPath(String(args.target),true);action={op:'rename',path:remote,target:String(args.target)}}
-          else if(args.op==='remove')action={op:'remove',path:remote,directory:args.directory===true,recursive:args.directory===true}
+          else if(args.op==='remove')action=removalAction(remote,args)
           else if(args.op==='chmod')action={op:'chmod',path:remote,mode:Number(args.mode)}
           else action={op:'mkdir',path:remote}
           const detail=action.op==='rename'?' → '+action.target:action.op==='chmod'?' '+action.mode.toString(8):action.op==='write'?' · '+Buffer.byteLength(action.text)+' B':''
-          await confirm(action.op+' '+remote+detail,action.op==='remove'?'删除后无法撤销':'外部 Agent 申请更改远端文件', action.op==='remove'?'danger':'caution')
+          if (action.op === 'remove') {
+            const preview = removalPreview(action)
+            await confirm(preview.detail, preview.reason, 'danger')
+          } else {
+            await confirm(action.op+' '+remote+detail,'外部 Agent 申请更改远端文件','caution')
+          }
           guard('allowFileWrite')
+          // A directory tree cannot be restored from a text snapshot.
+          const snapshot = action.op === 'write' || (action.op === 'remove' && !action.directory)
           let beforeText: string | undefined
           let created = true
-          if (action.op === 'write' || action.op === 'remove') {
+          if (snapshot) {
             try {
               const current = await this.deps.readFile(id, remote) as { text?: string }
               if (typeof current?.text === 'string') { beforeText = current.text; created = false }
             } catch { created = true }
           }
           await this.deps.changeFile(id,action)
-          if (action.op === 'write' || action.op === 'remove') {
+          if (snapshot) {
             const backup = this.backups.capture({
               sessionId: id, hostName: session.hostName, path: remote, created, beforeText, source: 'mcp',
             })

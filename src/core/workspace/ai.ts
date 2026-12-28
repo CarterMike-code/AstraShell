@@ -5,6 +5,7 @@ import { exportAuditLog, filterAudit } from '../audit-log'
 import { redactMessages } from '../privacy'
 import { AGENT_TURN_OPTIONS, DEFAULT_MAX_AGENT_TURNS, normalizeCommandTimeout, normalizeContextTokens, runAgentLoop } from '../ai-agent'
 import { type AppControlController } from '../ai-app-control'
+import { removalAction } from '../file-removal'
 import { MEMORY_KINDS, MAX_MEMORIES, buildConsolidationPrompt, containsSecretLike, distillTurnMemory, exportMemoriesJson, findSimilarMemory, importMemoriesJson, MEMORY_TOOL_NAMES, normalizeMemoryText, parseConsolidatedMemories, pruneNoisyMemories, readMemories, type AiMemoryEntry, type AiMemoryKind, type MemoryController } from '../ai-memory'
 import { stripAttachmentPayloads } from '../ai-attachments'
 import { sessionEdits, sessionFsUndos } from '../ai-edits'
@@ -731,7 +732,7 @@ export const aiMethods = {
             return uiText('workspace.permissionsChangedP0P1', full, modeStr)
           }
           if (op === 'remove') {
-            await s.change({ op: 'remove', path: full, directory: Boolean(args.directory), recursive: Boolean(args.directory) })
+            await s.change(removalAction(full, args))
             return uiText('workspace.deletedP0', full)
           }
           if (op === 'compress') {

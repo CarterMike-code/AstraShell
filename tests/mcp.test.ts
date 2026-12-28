@@ -53,6 +53,11 @@ test('MCP HTTP negotiates 2025, validates arguments, scopes sessions, prompts, r
   assert.equal((await rpc('not_here')).error.code,-32601)
   const tools=(await rpc('tools/list')).result.tools
   assert.equal(tools.length,16)
+  const removal = tools.find((spec: {name: string}) => spec.name === 'astrashell_file_action').inputSchema
+  assert.equal(removal.properties.recursive.type, 'boolean')
+  assert.equal(removal.properties.recursive.default, false)
+  assert.match(removal.properties.recursive.description, /递归/)
+  assert.ok(!removal.required.includes('recursive'))
   assert.equal((await api.probe()).count,tools.length)
   assert.equal((await rpc('prompts/list')).result.prompts.length,3)
   assert.equal((await rpc('prompts/get',{name:'server_health_check'})).result.messages[0].role,'user')
