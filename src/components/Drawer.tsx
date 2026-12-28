@@ -518,7 +518,7 @@ const FileRow = memo(function FileRow({s,ws,paired,entry,selected,select,short,i
     onMouseLeave={() => clearTimeout(hoverTimer.current)}
     onClick={e => select(name,e)} onContextMenu={e => {e.preventDefault(); if(!selected)select(name); entryMenu(ws,s,entry,{x:e.clientX,y:e.clientY})}}
     onDoubleClick={e => {if (!(e.target as Element).closest('button')) openEntry(ws,s,entry)}}>
-    <button role="cell" className="file-name" aria-label={name+(entry.broken?' · '+uiText('error.brokenLink'):'')} title={type==='link'?(entry.target||'')+(entry.broken?' · '+uiText('error.brokenLink'):''):undefined} onClick={e => {e.stopPropagation(); select(name,e); if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey)openEntry(ws,s,entry)}}>
+    <button role="cell" className="file-name" aria-label={name+(entry.broken?' · '+uiText('error.brokenLink'):'')} title={type==='link'?name+(entry.broken?' · '+uiText('error.brokenLink'):'')+(entry.target?' → '+entry.target:''):name} onClick={e => {e.stopPropagation(); select(name,e); if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey)openEntry(ws,s,entry)}}>
       {type==='dir' ? <FolderIcon/> : <Icon size={17} className={Icon===FileCode2?'code-file':''}/>}<span>{name}</span>{linkNote && <small aria-hidden="true" className={entry.broken?'danger-text':'muted'}>{linkNote}</small>}
     </button>
     <span role="cell" className="file-size">{type==='dir' ? '—' : formatBytes(size)}</span>

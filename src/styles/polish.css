@@ -56,11 +56,14 @@
 .metric.crit .metric-heading strong { color: var(--danger) !important }
 .metric.warn .disk-bar > div { background: var(--warn) }
 .metric.crit .disk-bar > div { background: var(--danger) }
-.host-facts dd.copyable {
-  cursor: pointer; border-radius: 4px; padding: 1px 4px; margin-right: -4px;
-  transition: background-color 120ms, color 120ms;
+.host-facts dd { min-width: 0 }
+.host-facts .copyable {
+  max-width: 100%; display: inline-flex; align-items: center; justify-content: flex-end;
+  gap: var(--space-1); text-align: end; color: inherit; font: inherit; padding: 2px 4px;
 }
-.host-facts dd.copyable:hover { background: var(--over); color: var(--text) }
+.host-facts .copyable span { min-width: 0; overflow-wrap: anywhere }
+.host-facts .copyable svg { flex: none; color: var(--muted) }
+.host-facts .copyable:is(:hover, :focus-visible) { background: var(--over); color: var(--text) }
 
 /* Drawer extras: dir count & snippets library */
 .dir-count {

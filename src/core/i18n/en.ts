@@ -373,6 +373,8 @@ export const en: Record<MessageKey, string> = {
   'chrome.resetFontSize': 'Reset font size',
   'chrome.terminalSettings': 'Terminal settings',
   'chrome.focusMode': 'Focus mode',
+  'monitor.scaleMax': 'Scale max {0}',
+  'monitor.copyFact': 'Copy {0}: {1}',
   'monitor.peakP0': 'Peak {0}',
   'monitor.p0ReadP1WriteP2': '{0} · Read {1}  Write {2}',
   'monitor.cpuRamAndDiskOk': 'CPU, RAM and disk OK',

@@ -45,7 +45,7 @@ function Group({ws, name, hosts, favorite = false, prefix=''}: UI & {name: strin
       <button aria-expanded={!collapsed} onClick={() => fold(!collapsed)}>
         <ChevronDown size={13} strokeWidth={2.25}/>
         {favorite && <Star size={13} fill="currentColor"/>}
-        <span>{displayName}</span>
+        <span title={displayName}>{displayName}</span>
         <small>{onlineCount > 0 ? `${onlineCount}/${hosts.length}` : hosts.length}</small>
       </button>
       {!favorite&&hosts.some(h=>!h.demo)&&<Tool label={uiText('chrome.batchEdit')+caption} className="new-host" icon={Ellipsis} size={15} onClick={e=>{
@@ -62,13 +62,14 @@ function Group({ws, name, hosts, favorite = false, prefix=''}: UI & {name: strin
       {own.map(host => {
         const session = ws.sessions.find(s => host.id === s.host.id && s.state !== 'disconnected')
         const active = ws.active?.host.id === host.id
+        const status = session?.state === 'connected' ? uiText('chrome.connected') : session ? uiText('chrome.connecting') : uiText('chrome.disconnected')
         return <div key={host.id} draggable={!host.demo} onDragStart={e=>e.dataTransfer.setData('application/x-astra-host',host.id)}
           className={'host' + (host.production?' production-host':'') + (active?' selected':'')}
           onContextMenu={e => {e.preventDefault(); hostOptions(ws,host,{x:e.clientX,y:e.clientY})}}>
           <button className="host-main" onClick={() => ws.open(host)} aria-current={active || undefined}>
             <OSIcon kind={host.os} size={20} />
-            <span className="host-description"><strong>{host.name}{host.production&&<em className="prod-tag">{t(ws.prefs.locale,'sidebar.prodTag')}</em>}</strong><small title={host.tags?.join(" · ")}>{host.demo && (ws.prefs.locale==='en-US'?'Demo · ':'示例 · ')}{host.address}{host.port !== 22 ? ':' + host.port : ''}</small></span>
-            <span className={'led ' + (session?.state ?? '')} aria-label={session?.state==='connected'?uiText('chrome.connected'):session?uiText('chrome.connecting'):uiText('chrome.disconnected')} />
+            <span className="host-description"><strong><span className="host-label" title={host.name}>{host.name}</span>{host.production&&<em className="prod-tag">{t(ws.prefs.locale,'sidebar.prodTag')}</em>}</strong><small title={host.tags?.join(" · ")}>{host.demo && (ws.prefs.locale==='en-US'?'Demo · ':'示例 · ')}{host.address}{host.port !== 22 ? ':' + host.port : ''}</small></span>
+            <span className={'led ' + (session?.state ?? '')} role="img" aria-label={status} title={status} />
           </button>
           <Tool className="host-more" label={uiText('chrome.manage') + host.name} icon={Ellipsis} onClick={e => hostOptions(ws,host,below(e.currentTarget))} />
         </div>

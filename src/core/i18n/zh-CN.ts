@@ -371,6 +371,8 @@ export const zhCN = {
   'chrome.resetFontSize': '默认字号',
   'chrome.terminalSettings': '终端设置',
   'chrome.focusMode': '专注模式',
+  'monitor.scaleMax': '刻度上限 {0}',
+  'monitor.copyFact': '复制{0}：{1}',
   'monitor.peakP0': '峰值 {0}',
   'monitor.p0ReadP1WriteP2': '{0} · 读 {1}  写 {2}',
   'monitor.cpuRamAndDiskOk': 'CPU/内存/磁盘正常',
