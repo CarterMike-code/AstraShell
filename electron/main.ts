@@ -756,7 +756,10 @@ function registerIpc() {
   listen('window:control', (action: string) => {
     if (!win) return
     if (action === 'minimize') win.minimize()
-    if (action === 'maximize') win.isMaximized() ? win.unmaximize() : win.maximize()
+    if (action === 'maximize') {
+      if (win.isMaximized()) win.unmaximize()
+      else win.maximize()
+    }
     if (action === 'close') win.close()
     if (action === 'confirm-close') { closing = true; win.close() }
   })

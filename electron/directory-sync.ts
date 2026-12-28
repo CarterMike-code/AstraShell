@@ -24,6 +24,7 @@ export type SyncPlan = {
 
 export function exclusionRules(patterns:string[]) {
   if (!Array.isArray(patterns) || patterns.length > 24 ||
+      // oxlint-disable-next-line no-control-regex -- Reject control bytes in synchronization globs.
       patterns.some(p=>typeof p!=='string' || !p || p.length>96 || /[\\\x00-\x1f!{}()[\]]/.test(p) || p.includes('..') || p.startsWith('/')))
     throw new Error('排除项仅支持文件名或相对路径，通配符 *、**、?，最多 24 条')
   return (rel:string) => {

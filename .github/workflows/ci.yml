@@ -15,14 +15,26 @@ permissions:
 
 jobs:
   check:
-    name: Typecheck, test, and build
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: Typecheck, test, and build
+          - os: windows-latest
+            name: Windows x64, coverage, UI, and Electron
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      TEST_SSH: '1'
     steps:
       - name: Check out source
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+          # Compare the committed coverage floors with the PR base or pre-push commit.
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -33,11 +45,56 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
+      - name: Install the loopback SSH fixture
+        shell: pwsh
+        run: |
+          python -m venv .cache/ssh
+          $python = if ($IsWindows) { '.cache/ssh/Scripts/python.exe' } else { '.cache/ssh/bin/python' }
+          & $python -m pip install --disable-pip-version-check --only-binary=:all: -r tests/requirements.txt
+          "PYTHON=$((Resolve-Path $python).Path)" >> $env:GITHUB_ENV
+
+      - name: Lint
+        run: npm run lint
+
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Unit tests
+      - name: Node and loopback SSH tests
+        if: runner.os != 'Windows'
         run: npm test
+
+      - name: Resolve the Windows fixture directory
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Windows can give TEMP a short alias. Directory sync deliberately rejects non-canonical paths.
+          $canonical = node -p "require('node:fs').realpathSync.native(require('node:os').tmpdir())"
+          if (!$canonical) { throw 'Cannot resolve the Windows temporary directory' }
+          Write-Output "Canonical TEMP before setup: $($env:TEMP -ceq $canonical)"
+          "TEMP=$canonical" >> $env:GITHUB_ENV
+          "TMP=$canonical" >> $env:GITHUB_ENV
+
+      - name: All Node tests including ConPTY, loopback SSH, and coverage gates
+        if: runner.os == 'Windows'
+        env:
+          COVERAGE_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: npm run test:coverage
 
       - name: Build
         run: npm run build
+
+      - name: Install Playwright Chromium
+        if: runner.os == 'Windows'
+        run: npx playwright install --only-shell chromium
+
+      - name: Browser tests
+        if: runner.os == 'Windows'
+        run: npm run test:ui
+
+      - name: Isolated desktop tests
+        if: runner.os == 'Windows'
+        run: npm run test:desktop
+
+      - name: Short multi-session stability check
+        if: runner.os == 'Windows'
+        run: node tests/stability.mjs --seconds=20 --hosts=3 --churn=10

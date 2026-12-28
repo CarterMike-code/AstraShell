@@ -63,6 +63,7 @@ export function validateRunbook(runbook: OpsRunbook, token = ''): OpsRunbook {
   }
   const steps = runbook.steps.map((step, idx) => {
     const cmd = String(step.command ?? '').trim()
+    // oxlint-disable-next-line no-control-regex -- Each command must be a single line without terminal controls.
     if (!cmd || cmd.length > 1000 || /[\x00-\x1f\x7f]/.test(cmd)) throw new Error(uiText('runbook.invalidCommandAtStepP0', idx + 1))
     if (redactForChat(cmd, token) !== cmd || /\b(?:password|passphrase|secret|api[-_]?key)\b/i.test(cmd)) {
       throw new Error(uiText('runbook.stepP0WasRejectedBecauseItsCommand', idx + 1))

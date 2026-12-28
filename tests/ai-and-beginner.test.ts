@@ -239,7 +239,8 @@ test('LLM multi-protocol adapters handle OpenAI Chat, Responses, Anthropic, Gemi
     'sk-test',
     (async (url, init) => {
       assert.equal(url, 'https://gateway.example/v1/models')
-      assert.equal((init?.headers as Record<string, string>).Authorization, 'Bearer sk-test')
+      assert.ok(init?.headers)
+      assert.equal((init.headers as Record<string, string>).Authorization, 'Bearer sk-test')
       return new Response(JSON.stringify({ data: [{ id: 'gpt-4.1' }, { id: 'deepseek-chat' }] }), { status: 200 })
     }) as typeof fetch,
   )
@@ -301,7 +302,8 @@ test('LLM multi-protocol adapters handle OpenAI Chat, Responses, Anthropic, Gemi
       messages: [{ role: 'user', content: 'ping' }],
     },
     (async (_url, init) => {
-      assert.equal((init?.headers as Record<string, string>)['x-api-key'], 'sk-ant')
+      assert.ok(init?.headers)
+      assert.equal((init.headers as Record<string, string>)['x-api-key'], 'sk-ant')
       return new Response(
         JSON.stringify({
           content: [

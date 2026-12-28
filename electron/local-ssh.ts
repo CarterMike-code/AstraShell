@@ -54,6 +54,7 @@ export function agentAvailable(path=agentPath()):Promise<boolean>{
   })
 }
 export function browserUrl(input:string){
+  // oxlint-disable-next-line no-control-regex -- Block whitespace and control characters before opening a URL.
   if(typeof input!=='string' || input.length>8192 || !/^https?:\/\//i.test(input) || /[\x00-\x20\x7f]/.test(input))throw new Error('仅允许打开网页链接')
   const url=new URL(input)
   if(!['https:','http:'].includes(url.protocol)||url.username||url.password)throw new Error('不支持此链接')

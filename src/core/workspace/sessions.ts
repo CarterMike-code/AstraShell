@@ -198,6 +198,7 @@ export const sessionMethods = {
 
   bookmarkList(s:Session){
     const items=read<unknown>('bookmarks.'+encodeURIComponent(JSON.stringify([s.host.id,s.host.user,target(s.host)])),[])
+    // oxlint-disable-next-line no-control-regex -- Discard saved directory paths with embedded controls.
     return Array.isArray(items)?items.filter((p):p is string=>typeof p==='string'&&p.startsWith('/')&&p.length<=2048&&!/[\x00-\x1f]/.test(p)).slice(0,32):[]
   },
 

@@ -64,14 +64,14 @@ try {
   })
   await expect(page.getByRole('textbox',{name:'一行极速连接'})).toBeVisible({timeout:20000})
   const coldMs=Math.round(performance.now()-start)
-  await page.evaluate(({count,port})=>{
+  await page.evaluate(({port})=>{
     const hosts=Array.from({length:1},(_,i)=>({
       id:'loop-'+i,name:'Loop '+String(i).padStart(2,'0'),group:'Stress',os:'linux',
       address:'127.0.0.1',user:'tester',port,auth:'password',proxy:{type:'direct'},
     }))
     localStorage.setItem('astrashell.v1.hosts',JSON.stringify(hosts))
     localStorage.setItem('astrashell.v1.prefs',JSON.stringify({showDemo:false,monitorSeconds:2,reducedMotion:true,cursorBlink:false}))
-  },{count,port})
+  },{port})
   await page.reload()
   const button=name=>page.getByRole('button',{name,exact:true})
   const tab=page.getByRole('tab',{name:'Loop 00',exact:true}).first()
@@ -210,6 +210,7 @@ try {
   }
   server.stdin.end()
   if(server.exitCode===null)await once(server,'exit')
+  // oxlint-disable-next-line no-unsafe-finally -- Refuse recursive cleanup outside the disposable test directory even after a test failure.
   if(!base.startsWith(resolve('.cache')+String.fromCharCode(process.platform==='win32'?92:47)+'endurance-'))throw Error('Bad test root')
   await rm(base,{recursive:true,force:true,maxRetries:8,retryDelay:300})
   if(!ended)process.exitCode=1

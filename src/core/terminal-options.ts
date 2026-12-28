@@ -9,6 +9,7 @@ export function directoryFromOsc(value:string){
     const u=new URL(value)
     if(u.protocol!=='file:'||u.username||u.password||u.search||u.hash)return
     const decoded=decodeURIComponent(u.pathname)
+    // oxlint-disable-next-line no-control-regex -- Reject decoded OSC paths containing control characters.
     if(!decoded.startsWith('/')||/[\x00-\x1f\x7f]/.test(decoded)||decoded.length>8192)return
     return paths.normalize(decoded)
   }catch{return}

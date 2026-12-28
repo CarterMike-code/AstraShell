@@ -16,7 +16,11 @@ interface Props extends UI {
 }
 export function Frame({ws,title,children,icon:Icon,className='',close,hideTitle,busy}: Props) {
   const ref = useRef<HTMLDivElement>(null)
-  const cancel = () => { if (!busy) close ? close() : ws.dismiss() }
+  const cancel = () => {
+    if (busy) return
+    if (close) close()
+    else ws.dismiss()
+  }
   useLayoutEffect(() => {
     const el = ref.current
     if (el && !el.contains(document.activeElement)) (el.querySelector<HTMLElement>('[data-initial]') ?? el).focus()

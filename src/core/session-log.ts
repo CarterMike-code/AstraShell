@@ -3,6 +3,7 @@ import { redactForChat } from './privacy'
 
 export const logFormats = { get log() { return uiText('log.timestampedText') }, get ansi() { return uiText('log.ansiColors') }, get html() { return uiText('log.htmlDocument') }, get cast() { return uiText('log.asciinemaReplay') } } as const
 export type LogFormat = keyof typeof logFormats
+// oxlint-disable-next-line no-control-regex -- Recognize bounded SGR escape sequences.
 const sgr = /\x1b\[[0-9;:]{0,64}m/g
 const hidden = '[敏感输出已隐藏]'
 const maxLine = 16384
@@ -44,6 +45,7 @@ export class LogFilter {
     this.discardPartial()
     if (this.skipFirst) {
       this.skipFirst = false
+      // oxlint-disable-next-line no-control-regex -- Strip control bytes before inspecting a log line.
       const stripped = raw.replace(sgr, '').replace(/[\x00-\x1f\x7f-\x9f]/g, '')
       if (/-----BEGIN [\w ]*PRIVATE KEY-----/i.test(stripped)) this.privateKey = true
       if (/-----END [\w ]*PRIVATE KEY-----/i.test(stripped)) this.privateKey = false
@@ -51,6 +53,7 @@ export class LogFilter {
       return
     }
     const text=raw.replace(sgr,'')
+    // oxlint-disable-next-line no-control-regex -- Remove invisible characters that can disguise secrets.
     const visible=text.replace(/[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'')
     const wasKey=this.privateKey
     if(/-----BEGIN [\w ]*PRIVATE KEY-----/i.test(visible))this.privateKey=true
@@ -58,6 +61,7 @@ export class LogFilter {
     const inKey=this.privateKey||wasKey||endKey
     if(endKey)this.privateKey=false
     const continued=this.continuation
+    // oxlint-disable-next-line no-control-regex -- Treat embedded controls as a reason to redact the line.
     const sensitive=large||inKey||continued||/[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(text)
       || /(?:^|\s)(?:[A-Za-z0-9+/]{48,}={0,2}|[A-Za-z0-9_-]{40,})(?:\s|$)/.test(text)
       || /\b(?:password|passphrase|authorization|cookie|secret|token|api[-_]?key|passwd|bearer)\b|密码|口令|令牌|密钥/i.test(text)

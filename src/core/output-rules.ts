@@ -9,6 +9,7 @@ const color=(value:string)=>[1,3,5].map(i=>parseInt(value.slice(i,i+2),16)).join
  * injections, control sequences or dangerous shell payloads. Always requires human confirmation. */
 export function validateExpectReply(reply:string,token=''){
   if(typeof reply!=='string'||!reply.trim()||reply.length>120)throw Error(uiText('rules.responsesMustBe1120Characters'))
+  // oxlint-disable-next-line no-control-regex -- Prevent a reply from injecting newlines or terminal controls.
   if(/[\x00-\x1f\x7f]/.test(reply))throw Error(uiText('rules.responsesCannotContainLineBreaksOrControl'))
   if(redactForChat(reply,token)!==reply||/\b(?:password|passphrase|secret|token|api[-_]?key|passwd)\b|密码|口令|密钥|令牌/i.test(reply))
     throw Error(uiText('rules.responsesCannotContainCredentialsOrSensitiveKeyw'))
@@ -20,6 +21,7 @@ export function validateExpectReply(reply:string,token=''){
  * Remote hosts control input. Never evaluate backreferences or repetitions here. */
 export function compileRule(rule:OutputRule,token=''){
   const text=rule.pattern
+  // oxlint-disable-next-line no-control-regex -- Reject control bytes in user-defined match patterns.
   if(!text?.trim()||text.length>80||/[\x00-\x1f\x7f]/.test(text)||redactForChat(text,token)!==text)throw Error(uiText('rules.enter180NonSensitiveCharacters'))
   if(!/^#[0-9a-f]{6}$/i.test(rule.foreground)||rule.background&&!/^#[0-9a-f]{6}$/i.test(rule.background))throw Error(uiText('rules.invalidColor'))
   if(rule.regex&&/[(){}*+?|]|\\[0-9]/.test(text))throw Error(uiText('rules.regexSupportsFixedWidthMatchesCharacterClasses'))
@@ -82,11 +84,13 @@ export class OutputRules {
   }
   private render(chunk:string){
     if(!chunk)return ''
+    // oxlint-disable-next-line no-control-regex -- Fast path for output without ESC or C1 sequence introducers.
     if(!this.ctrl&&!/[\x1b\x90\x9b\x9d\x9e\x9f]/.test(chunk))return this.highlight(chunk)
     let out='',start=0
     for(let i=0;i<chunk.length;i++){
       const c=chunk[i]
       if(!this.ctrl){
+        // oxlint-disable-next-line no-control-regex -- Locate the next ESC or C1 introducer in a split sequence.
         if(!/[\x1b\x90\x9b\x9d\x9e\x9f]/.test(c))continue
         out+=this.highlight(chunk.slice(start,i))
         start=i

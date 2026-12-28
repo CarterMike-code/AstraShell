@@ -16,6 +16,7 @@ export interface WorkspaceLayout {
 const MAX_TABS = 24
 
 function validPath(path: unknown): path is string {
+  // oxlint-disable-next-line no-control-regex -- Reject control characters in restored workspace paths.
   return typeof path === 'string' && path.length > 0 && path.length <= 2048 && !/[\x00-\x1f\x7f]/.test(path)
 }
 

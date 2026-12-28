@@ -18,6 +18,7 @@ function CodeBlock({ctx,code,language}:{ctx:RenderContext;code:string;language?:
   const {ws, available, sessionId}=ctx
   const lang=language?.split(/\s/)[0].slice(0,22) || 'text'
   const shell=/^(?:ba|z|k|da)?sh$|^(?:shell|console|powershell|pwsh|cmd|fish|text)$/i.test(lang)
+  // oxlint-disable-next-line no-control-regex -- Block hidden terminal controls before offering to run a code block.
   const safe=code.trim().length>0 && code.length<=8192 && !/[\x00-\x09\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(code)
     && !(ws.aiStatus.token && code.includes(ws.aiStatus.token)) && !containsSecretLike(code)
   const sendable=available && shell && safe && !code.includes('\n')

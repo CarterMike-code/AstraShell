@@ -1,7 +1,10 @@
 // ANSI-aware terminal keyword highlighter and clean ANSI stripper for session logs.
 
+// oxlint-disable-next-line no-control-regex -- ANSI tokens start with ESC and can end with BEL or ST.
 const ANSI_TOKEN_RE = /(\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_])/g
+// oxlint-disable-next-line no-control-regex -- Detect the escape sequence for entering the alternate screen.
 const ALT_ENTER_RE = /\x1b\[\?(?:1049|1047|47)h/
+// oxlint-disable-next-line no-control-regex -- Detect the escape sequence for leaving the alternate screen.
 const ALT_EXIT_RE = /\x1b\[\?(?:1049|1047|47)l/
 
 const KEYWORD_RE = new RegExp(
@@ -23,6 +26,7 @@ const FG_RESET = '\x1b[39m'
 /** Track whether the remote terminal entered/exited the alternate screen buffer (vim, htop, less). */
 export function updateAltScreenState(chunk: string, current: boolean): boolean {
   let state = current
+  // oxlint-disable-next-line no-control-regex -- Track alternate-screen escape sequences in wire order.
   const matches = chunk.matchAll(/\x1b\[\?(?:1049|1047|47)([hl])/g)
   for (const m of matches) {
     state = m[1] === 'h'
@@ -33,7 +37,9 @@ export function updateAltScreenState(chunk: string, current: boolean): boolean {
 /** Detect Zmodem rz (upload) or sz (download) initiation frame so the terminal never hangs on raw binary. */
 export function detectZmodemTrigger(chunk: string): 'rz' | 'sz' | null {
   if (!chunk.includes('\x18B')) return null
+  // oxlint-disable-next-line no-control-regex -- The ZMODEM receive signature includes CAN (0x18).
   if (/\*\*\x18B00000000000000/.test(chunk)) return 'rz'
+  // oxlint-disable-next-line no-control-regex -- The ZMODEM send signature includes CAN (0x18).
   if (/\*\*\x18B01/.test(chunk)) return 'sz'
   return null
 }

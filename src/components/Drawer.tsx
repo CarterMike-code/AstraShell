@@ -74,6 +74,7 @@ function openEntry(ws:Workspace,s:Session,entry:RemoteEntry) {
   }
 }
 function enterDir(s:Session,path:string){
+  // oxlint-disable-next-line no-control-regex -- Reject control characters in a pasted directory path.
   if(!path.startsWith('/') || /[\x00-\x1f\x7f]/.test(path))throw new Error(uiText('sftp.invalidDirectoryPath'))
   s.sendRaw('cd '+shQuote(path));s.focus()
 }

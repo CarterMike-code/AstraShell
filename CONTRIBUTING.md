@@ -14,6 +14,7 @@ With Git and Node.js 24 installed, run these commands from the repository root.
 
 ```sh
 npm ci
+npm run lint
 npm run typecheck
 npm test
 npm run build
@@ -21,7 +22,26 @@ npx playwright install chromium
 npm run test:ui
 ```
 
-The browser suite starts a local preview on port `4173`. Use an isolated profile and synthetic data. Some SSH tests need Python with AsyncSSH. In PowerShell, set `$env:TEST_SSH = '1'` and point `$env:PYTHON` to that environment’s Python executable. After building, `npm run test:desktop` runs the hidden Electron checks.
+The browser suite starts a local preview on port `4173`. Use an isolated profile and synthetic data. Oxlint checks correctness, including empty catch blocks. Prettier handles formatting. Give each necessary lint exception a reason on its own line. Unused exceptions fail CI.
+
+### Windows coverage and desktop checks
+
+The default `npm test` skips the AsyncSSH cases unless enabled. After the build, run the full checks in PowerShell with Python installed.
+
+```powershell
+python -m venv .cache/ssh
+$env:PYTHON = (Resolve-Path .cache/ssh/Scripts/python.exe).Path
+& $env:PYTHON -m pip install --only-binary=:all: -r tests/requirements.txt
+$env:TEST_SSH = '1'
+$env:TEMP = $env:TMP = node -p "require('node:fs').realpathSync.native(require('node:os').tmpdir())"
+npm run test:coverage
+npm run test:desktop
+node tests/stability.mjs --seconds=20 --hosts=3 --churn=10
+```
+
+Windows CI requires zero skipped Node tests, including the native PTY. Resolve the temporary directory to its canonical path so the fixtures pass the same directory checks as user selections.
+
+c8 counts all TypeScript and TSX sources in `src/` and TypeScript sources in `electron/`, including unloaded files. Inspect `coverage/index.html` locally. Browser and Electron runs are separate checks. The CI summary reports weighted totals and [four core groups](scripts/check-coverage.ts). Raise [the floors](.github/coverage-baseline.json) alongside reproducible improvements. CI rejects missing results and decreases from the PR base or the previous push.
 
 Use loopback fixtures and mock model responses in tests. Avoid production hosts, real keys, and existing MCP client settings. Include light and dark screenshots for UI changes, with any sensitive details removed.
 
@@ -39,7 +59,11 @@ For documentation changes, keep [English](README.md) and [简体中文](README.z
 
 安装 Git 和 Node.js 24 后，在仓库根目录执行[上面的检查命令](#local-checks)。浏览器测试需要本机 `4173` 端口空闲。请使用隔离配置和示例数据。
 
-部分 SSH 测试需要装有 AsyncSSH 的 Python 环境。在 PowerShell 中设置 `$env:TEST_SSH = '1'`，将 `$env:PYTHON` 指向该环境的 Python 可执行文件。构建后运行 `npm run test:desktop` 可执行隐藏 Electron 测试。
+Oxlint 负责正确性检查，包括空 `catch`，格式由 Prettier 处理。必要的 lint 豁免须逐行说明原因，失效的豁免会导致 CI 失败。
+
+默认 `npm test` 会跳过未启用的 AsyncSSH 用例。安装 Python 并完成构建后，在 PowerShell 中执行 [Windows 全量检查](#windows-coverage-and-desktop-checks)。临时目录使用真实路径，测试数据和用户选择的目录接受相同的安全校验。Windows CI 要求 Node 用例零跳过，包括原生 PTY 测试。
+
+c8 统计 `src/` 下的 TypeScript 和 TSX 文件以及 `electron/` 下的 TypeScript 文件，未加载的文件也计入分母。可在本地打开 `coverage/index.html` 查看明细。浏览器和 Electron 测试单独运行。CI 摘要会列出总体及[四组核心模块](scripts/check-coverage.ts)的加权覆盖率。覆盖率稳定提升后，请在同一 PR 中调高[门槛](.github/coverage-baseline.json)。缺少统计结果或门槛低于 PR 目标提交、推送前提交时，CI 会失败。
 
 请使用本地回环服务和模拟模型，避免连接生产主机、读取真实密钥或修改现有 MCP 客户端配置。界面改动请附上已脱敏的深浅色截图。
 

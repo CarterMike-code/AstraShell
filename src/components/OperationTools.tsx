@@ -39,6 +39,7 @@ export function OperationTools({s,ws,mode,disabled,data,run,refresh}:Props){
     const readSafe=async()=>{
       if(!s)throw Error(uiText('ops.sshSessionUnavailable'))
       const res=await s.execCommand('crontab -l',10000)
+      // oxlint-disable-next-line no-control-regex -- A NUL or CR makes the crontab unsafe to edit.
       if(res.exitCode!==0||res.stderr||res.stdout.length>12000||redactForChat(res.stdout,ws.aiStatus.token)!==res.stdout||/[\x00\r]/.test(res.stdout))throw Error(uiText('ops.cannotSafelyVerifyTheCurrentCrontabNothing'))
       return res.stdout
     }
