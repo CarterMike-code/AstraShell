@@ -74,12 +74,13 @@ try {
   const archive = join(mac ? join(application,'Contents','Resources') : join(output,'resources'),'app.asar')
   const entries = listPackage(archive)
   assert(!entries.some(item=>/[/\\](tests?|\.cache|\.env|\.git)([/\\]|$)|\.(node|pem|map)$/.test(item)))
-  for (const file of ['dist/index.html','dist/SBOM.cdx.json','dist/THIRD_PARTY_NOTICES.txt','desktop/main.cjs','desktop/preload.cjs',
+  for (const file of ['dist/index.html','dist/SBOM.cdx.json','dist/RUNTIME_DEPENDENCIES.json','dist/THIRD_PARTY_NOTICES.txt','desktop/main.cjs','desktop/preload.cjs',
     ...Object.keys(runtime).map(name=>'node_modules/'+name+'/package.json')]) {
     assert.deepEqual(extractFile(archive, join(...file.split('/'))), await readFile(file))
   }
   await cp('public/THIRD_PARTY_NOTICES.txt',join(output,'THIRD_PARTY_NOTICES.txt'))
   await cp('public/SBOM.cdx.json',join(output,'SBOM.cdx.json'))
+  await cp('public/RUNTIME_DEPENDENCIES.json',join(output,'RUNTIME_DEPENDENCIES.json'))
   await cp('README.md',join(output,'README.md'))
   await cp('scripts/mcp-server.mjs',join(output,'mcp-server.mjs'))
   console.log('Verified '+entries.length+' archive entries in '+application)

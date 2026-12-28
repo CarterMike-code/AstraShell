@@ -259,6 +259,7 @@ export type DesktopEvent =
   | { kind: 'ai-approval'; request: AiApprovalRequest }
   | { kind: 'ai-backup'; backup: import('./file-backups').UndoRecordSummary }
   | { kind: 'ai-bridge-request'; request: AiBridgeRequest }
+  | { kind: 'update-progress'; progress: import('./update-check').UpdateDownloadProgress }
 
 export type LockState={locked:boolean;enabled:boolean;minutes:number;broken:boolean}
 export interface DesktopAPI {
@@ -291,7 +292,12 @@ export interface DesktopAPI {
   retryNow?(sessionId:string):void
   readClipboardText():Promise<string>
   openHttp(url:string):Promise<void>
-  checkUpdate?():Promise<{version:string;url:string}|null>
+  checkUpdate?():Promise<import('./update-check').ReleaseNotice|null>
+  checkUpdateNow?():Promise<import('./update-check').UpdateCheckResult>
+  downloadUpdate?(version:string):Promise<import('./update-check').DownloadedUpdate>
+  cancelUpdateDownload?():Promise<boolean>
+  installUpdate?(version:string):Promise<import('./update-check').UpdateInstallResult>
+  revealUpdate?(version:string):Promise<boolean>
   chooseKey(): Promise<{ id: string; name: string } | null>
   releaseKey(id: string): void
   stageLogin?(ticket:string,host:Host,credentials:Credentials):void

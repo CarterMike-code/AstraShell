@@ -1,0 +1,37 @@
+{
+  "version": "0.3.0",
+  "description": "Local-first Windows x64 SSH terminal and SFTP workspace with live host metrics and an approval-gated AI assistant.",
+  "homepage": "https://github.com/CarterMike-code/AstraShell",
+  "license": "MIT",
+  "notes": [
+    "Windows x64 builds are unsigned; SHA-256 sums and GitHub build provenance attestations are published for every release. Signing is on the roadmap without a promised date."
+  ],
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.0/AstraShell-0.3.0-Windows-x64.zip",
+      "hash": "b4c30c57fbf85c466241caf7a47b11c55d1c64d2d0f7a08f37849bcdd51f312a",
+      "extract_dir": "AstraShell-win32-x64"
+    }
+  },
+  "bin": "AstraShell.exe",
+  "shortcuts": [
+    [
+      "AstraShell.exe",
+      "AstraShell"
+    ]
+  ],
+  "checkver": {
+    "github": "https://github.com/CarterMike-code/AstraShell"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/CarterMike-code/AstraShell/releases/download/v$version/AstraShell-$version-Windows-x64.zip",
+        "hash": {
+          "url": "https://github.com/CarterMike-code/AstraShell/releases/download/v$version/SHA256SUMS.txt",
+          "regex": "$sha256\\s+$basename"
+        }
+      }
+    }
+  }
+}

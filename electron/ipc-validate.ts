@@ -81,6 +81,9 @@ function isAuditInput(value: unknown): boolean {
   return true
 }
 
+const isSemverString = (value: unknown): value is string =>
+  typeof value === 'string' && /^\d+\.\d+\.\d+$/.test(value)
+
 const none: Spec = args => args.every(item => item === undefined) ? { ok: true } : fail('该请求不接受参数')
 const session: Spec = args => isSessionId(args[0]) ? { ok: true } : fail('会话标识无效')
 const sessionText: Spec = args => isSessionId(args[0]) && isSafeText(args[1]) ? { ok: true } : fail('会话输入无效')
@@ -92,6 +95,11 @@ const SPECS: Record<string, Spec> = {
   'challenge:answer': args => isSafeText(args[0], 80) ? { ok: true } : fail('确认请求无效'),
   'link:open': args => isSafeText(args[0], 2048) ? { ok: true } : fail('链接无效'),
   'update:check': none,
+  'update:check-now': none,
+  'update:download': args => isSemverString(args[0]) ? { ok: true } : fail('更新版本号无效'),
+  'update:cancel': none,
+  'update:install': args => isSemverString(args[0]) ? { ok: true } : fail('更新版本号无效'),
+  'update:reveal': args => isSemverString(args[0]) ? { ok: true } : fail('更新版本号无效'),
   'ssh:agent': none,
   'key:list': none,
   'key:generate': args => isRecord(args[0]) && isSafeText(args[0].name, 80) ? { ok: true } : fail('密钥参数无效'),
