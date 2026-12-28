@@ -25,6 +25,7 @@ function mock(configPath:string) {
     performUiAction:async a=>a.drawer,exec:async (_,command)=>({exitCode:0,stdout:command,stderr:'',durationMs:1}),
     sendInput:async()=>{},metrics:async()=>{throw new Error('no sample')},
     listFiles:async(id,path)=>({id,path}),readFile:async()=>({text:'ok'}),changeFile:async(_,a)=>{actions.push(a.op)},
+    trashRemove:async(_,a)=>{actions.push(a.op)},
     listTunnels:async()=>[],getSessionHostName:()=>base.hostName,requestApproval:async()=>approved,onStatus:()=>{},onAudit:()=>{},
   }
   return {deps,actions,approve:()=>{approved=true}}

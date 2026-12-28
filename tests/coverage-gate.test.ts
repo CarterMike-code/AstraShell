@@ -21,7 +21,8 @@ function fixture() {
 
 test('coverage weights actual counts and blocks a core regression even when the overall result passes', () => {
   const { files, sources, floors } = fixture()
-  files[core.Snapshots[0]].lines = { covered: 1, total: 4 }
+  // Weight 4 snapshot files so combined lines = 4 / 10 (40.00%), below the 50% floor.
+  files[core.Snapshots[0]].lines = { covered: 1, total: 7 }
   const { table, errors } = checkCoverage(files, sources, floors)
   assert.match(table, /Snapshots \| 40\.00%/)
   assert.deepEqual(errors, ['Snapshots lines fell below 50%: 40%'])

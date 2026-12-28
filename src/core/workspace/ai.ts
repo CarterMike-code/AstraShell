@@ -5,7 +5,8 @@ import { exportAuditLog, filterAudit } from '../audit-log'
 import { redactMessages } from '../privacy'
 import { AGENT_TURN_OPTIONS, DEFAULT_MAX_AGENT_TURNS, normalizeCommandTimeout, normalizeContextTokens, runAgentLoop } from '../ai-agent'
 import { type AppControlController } from '../ai-app-control'
-import { removalAction } from '../file-removal'
+import { isRemoteTrashPath, removalAction } from '../file-removal'
+import type { UndoRetentionPolicy } from '../file-backups'
 import { MEMORY_KINDS, MAX_MEMORIES, buildConsolidationPrompt, containsSecretLike, distillTurnMemory, exportMemoriesJson, findSimilarMemory, importMemoriesJson, MEMORY_TOOL_NAMES, normalizeMemoryText, parseConsolidatedMemories, pruneNoisyMemories, readMemories, type AiMemoryEntry, type AiMemoryKind, type MemoryController } from '../ai-memory'
 import { stripAttachmentPayloads } from '../ai-attachments'
 import { sessionEdits, sessionFsUndos } from '../ai-edits'
@@ -698,9 +699,16 @@ export const aiMethods = {
           const rawPath = String(args.path || '').trim()
           if (!rawPath) throw new Error(uiText('workspace.missingPath'))
           const full = paths.join(s.path, rawPath)
+          if (isRemoteTrashPath(full)) throw new Error('禁止通过常规文件操作修改远程回收站')
           if (!this.bottom) this.toggle('bottom')
           this.switchDrawer('files')
           if (op === 'mkdir') {
+            if (!s.demo && window.astra?.aiFileAction) {
+              const res = await window.astra.aiFileAction(s.id, { op: 'mkdir', path: full })
+              await s.refresh()
+              if (res.undoId) this.lastFsUndo = { key: res.undoId, sessionId: s.id, op: 'mkdir', path: full }
+              return uiText('workspace.createdDirectoryP0', full)
+            }
             await s.change({ op: 'mkdir', path: full })
             this.lastFsUndo = sessionFsUndos(s).record({ sessionId: s.id, op: 'mkdir', path: full })
             return uiText('workspace.createdDirectoryP0', full)
@@ -709,6 +717,13 @@ export const aiMethods = {
             const rawNew = String(args.newPath || '').trim()
             if (!rawNew) throw new Error(uiText('workspace.missingNewpath'))
             const dest = paths.join(s.path, rawNew)
+            if (isRemoteTrashPath(dest)) throw new Error('禁止通过重命名操作访问远程回收站')
+            if (!s.demo && window.astra?.aiFileAction) {
+              const res = await window.astra.aiFileAction(s.id, { op: 'rename', path: full, target: dest })
+              await s.refresh()
+              if (res.undoId) this.lastFsUndo = { key: res.undoId, sessionId: s.id, op: 'rename', path: full, target: dest }
+              return uiText('workspace.renamedP0P1', full, dest)
+            }
             await s.change({ op: 'rename', path: full, target: dest })
             this.lastFsUndo = sessionFsUndos(s).record({ sessionId: s.id, op: 'rename', path: full, target: dest })
             return uiText('workspace.renamedP0P1', full, dest)
@@ -716,6 +731,13 @@ export const aiMethods = {
           if (op === 'chmod') {
             const modeStr = String(args.mode || '').trim()
             if (!/^[0-7]{3,4}$/.test(modeStr)) throw new Error(uiText('workspace.enter3Or4OctalDigitsE'))
+            const modeNum = parseInt(modeStr, 8)
+            if (!s.demo && window.astra?.aiFileAction) {
+              const res = await window.astra.aiFileAction(s.id, { op: 'chmod', path: full, mode: modeNum })
+              await s.refresh()
+              if (res.undoId) this.lastFsUndo = { key: res.undoId, sessionId: s.id, op: 'chmod', path: full }
+              return uiText('workspace.permissionsChangedP0P1', full, modeStr)
+            }
             let previousMode = s.files.find(f => paths.join(s.path, f.name) === full)?.mode
             if (previousMode === undefined) {
               try {
@@ -725,15 +747,50 @@ export const aiMethods = {
                 previousMode = listing?.files.find(f => f.name === base)?.mode
               } catch { /* ignore if parent listing fails */ }
             }
-            await s.change({ op: 'chmod', path: full, mode: parseInt(modeStr, 8) })
+            await s.change({ op: 'chmod', path: full, mode: modeNum })
             if (previousMode !== undefined) {
               this.lastFsUndo = sessionFsUndos(s).record({ sessionId: s.id, op: 'chmod', path: full, previousMode: previousMode & 0o7777 })
             }
             return uiText('workspace.permissionsChangedP0P1', full, modeStr)
           }
           if (op === 'remove') {
-            await s.change(removalAction(full, args))
-            return uiText('workspace.deletedP0', full)
+            const action = removalAction(full, args)
+            if (!s.demo && window.astra?.aiFileAction) {
+              await window.astra.aiFileAction(s.id, action)
+              await s.refresh()
+              return uiText('undo.movedToTrash', full)
+            }
+            if (s.demo) {
+              const moved = s.demo.moveToTrash(full, { directory: action.directory, recursive: action.recursive === true })
+              await s.refresh()
+              const record = this.fileBackups.capture({
+                kind: 'trash',
+                status: 'available',
+                sessionId: s.id,
+                hostName: s.host.name,
+                path: full,
+                created: false,
+                trashDir: moved.trashDir,
+                trashPath: moved.trashPath,
+                entryType: moved.entryType,
+                recursive: action.recursive === true,
+                linkTarget: moved.linkTarget,
+                source: 'ai',
+              })
+              this.aiBackups = this.fileBackups.list()
+              this.aiAudit = [
+                {
+                  id: id(), time: Date.now(), method: 'AGENT', path: '/ai/file-action', tool: 'sftp_remove',
+                  summary: (action.recursive ? 'remove recursive=true ' : 'remove ') + full, status: 'ok' as const,
+                  source: 'ai' as const, sessionId: s.id, hostId: s.host.id, hostName: s.host.name,
+                  backupId: record.id, undoKind: 'trash' as const, targetPath: full,
+                },
+                ...this.aiAudit,
+              ].slice(0, 200)
+              this.update()
+              return uiText('undo.movedToTrash', full)
+            }
+            throw new Error('远程回收站不可用，拒绝执行永久删除')
           }
           if (op === 'compress') {
             await this.compressEntry(s, paths.parent(full), paths.basename(full))
@@ -1131,6 +1188,8 @@ export const aiMethods = {
         onBackup: backup => {
           this.fileBackups.capture({
             id: backup.key,
+            kind: 'file-edit',
+            status: 'available',
             sessionId: backup.sessionId,
             hostName: backup.hostName,
             path: backup.path,
@@ -1151,10 +1210,24 @@ export const aiMethods = {
           }),
         onRound: (rounds, summarizing) => patchBot({ rounds, summarizing }),
         onStepUpdate: steps => patchBot({ steps }),
-        onAudit: (tool, summary, status, durationMs) => {
+        onAudit: (tool, summary, status, durationMs, meta) => {
+          if (meta?.mainRecorded) return
+          if (!this.active?.demo && window.astra?.aiRecordAudit) {
+            void window.astra.aiRecordAudit({
+              tool,
+              summary: redactForChat(summary, this.aiStatus.token).slice(0, 240),
+              status,
+              durationMs,
+              sessionId: this.active?.id,
+              undoReason: meta?.undoReason,
+            }).catch(() => {})
+            return
+          }
+          if (tool === 'manage_ops' && summary.startsWith('remove ') && status === 'ok') return
           this.aiAudit = [
             { id: id(), time: Date.now(), method: 'AGENT', path: provider.id, tool, summary, status, durationMs,
-              source: 'ai' as const, sessionId: this.active?.id, hostId: this.active?.host.id, hostName: this.active?.host.name },
+              source: 'ai' as const, sessionId: this.active?.id, hostId: this.active?.host.id, hostName: this.active?.host.name,
+              backupId: meta?.backupId, undoKind: meta?.undoKind, undoReason: meta?.undoReason },
             ...this.aiAudit,
           ].slice(0, 200)
           this.update()
@@ -1373,23 +1446,118 @@ export const aiMethods = {
   },
 
   async restoreAiBackup(backupId: string) {
+    if (window.astra?.aiRestoreBackup) {
+      await window.astra.aiRestoreBackup(backupId, this.activeId || undefined)
+      await Promise.allSettled([
+        ...this.connected.map(s => s.refresh()),
+        window.astra.aiBackups?.().then(items => { this.aiBackups = items }),
+        window.astra.aiUndoSummary?.().then(summary => { this.undoSummary = summary }),
+      ])
+      this.notify(uiText('undo.restoredNotice'))
+      this.update()
+      return
+    }
     const backup = this.fileBackups.get(backupId)
     const session = this.sessions.find(item => item.id === (backup?.sessionId ?? this.activeId))
     if (!session || session.state !== 'connected') throw new Error(uiText('ops.sessionDisconnected'))
     if (!backup) {
       await sessionEdits(session).undo(backupId)
+    } else if (backup.kind === 'trash' && session.demo && backup.trashDir && backup.trashPath) {
+      session.demo.restoreFromTrash(backup.path, backup.trashDir, backup.trashPath)
+      await session.refresh()
     } else if (backup.source === 'ai') {
       await sessionEdits(session).undo(backup.id)
-    } else if (window.astra?.aiRestoreBackup) {
-      await window.astra.aiRestoreBackup(backup.id)
+    } else if (backup.created && session.demo) {
+      session.demo.moveToTrash(backup.path, { directory: false, recursive: false })
+      await session.refresh()
     } else if (backup.created) {
-      await session.change({ op: 'remove', path: backup.path, directory: false })
+      throw new Error('远程回收站不可用，拒绝直接删除新建文件')
     } else {
       await session.change({ op: 'write', path: backup.path, text: backup.beforeText ?? '' })
     }
-    this.fileBackups.remove(backupId)
-    this.aiBackups = this.fileBackups.list()
+    if (backup) {
+      this.fileBackups.update(backupId, { status: 'restored' })
+      this.aiBackups = this.fileBackups.list()
+      this.aiAudit = [
+        {
+          id: id(), time: Date.now(), method: 'LOCAL', path: '/undo/restore', tool: 'undo_restore',
+          summary: uiText('undo.restore') + ' ' + backup.path, status: 'ok' as const, source: 'user' as const,
+          sessionId: session.id, hostId: session.host.id, hostName: session.host.name,
+          backupId: backup.id, undoKind: backup.kind, targetPath: backup.path,
+        },
+        ...this.aiAudit,
+      ].slice(0, 200)
+    }
     this.notify(uiText('error.restoredTheFileToItsPreviousSnapshot'))
+    this.update()
+  },
+
+  async verifyAiUndo(backupId: string) {
+    if (!window.astra?.aiVerifyUndo) return
+    await window.astra.aiVerifyUndo(backupId, this.activeId || undefined)
+    const items = await window.astra.aiBackups?.()
+    if (items) this.aiBackups = items
+    this.notify(uiText('undo.verifiedNotice'), 'info')
+    this.update()
+  },
+
+  async purgeAiTrash(backupId: string) {
+    if (window.astra?.aiPurgeTrash) {
+      await window.astra.aiPurgeTrash(backupId, this.activeId || undefined)
+      const [items, summary] = await Promise.all([
+        window.astra.aiBackups?.(),
+        window.astra.aiUndoSummary?.(),
+      ])
+      if (items) this.aiBackups = items
+      if (summary) this.undoSummary = summary
+      this.notify(uiText('undo.purgedNotice'))
+      this.update()
+      return
+    }
+    const backup = this.fileBackups.get(backupId)
+    const session = this.sessions.find(item => item.id === (backup?.sessionId ?? this.activeId))
+    if (!backup || backup.kind !== 'trash' || !backup.trashDir || !backup.trashPath || !session?.demo) {
+      throw new Error('找不到对应的回收站条目')
+    }
+    session.demo.purgeFromTrash(backup.trashDir, backup.trashPath)
+    await session.refresh()
+    this.fileBackups.update(backupId, { status: 'purged' })
+    this.aiBackups = this.fileBackups.list()
+    this.aiAudit = [
+      {
+        id: id(), time: Date.now(), method: 'LOCAL', path: '/trash/purge', tool: 'trash_purge',
+        summary: uiText('undo.purge') + ' ' + backup.path, status: 'ok' as const, source: 'user' as const,
+        sessionId: session.id, hostId: session.host.id, hostName: session.host.name,
+        backupId: backup.id, undoKind: 'trash' as const, targetPath: backup.path,
+      },
+      ...this.aiAudit,
+    ].slice(0, 200)
+    this.notify(uiText('undo.purgedNotice'))
+    this.update()
+  },
+
+  async previewUndoRetention(patch: Partial<UndoRetentionPolicy>) {
+    if (!window.astra?.aiUndoRetentionPreview) return { wouldPrune: 0, byAge: 0, byLimit: 0 }
+    return window.astra.aiUndoRetentionPreview(patch)
+  },
+
+  async updateUndoRetention(patch: Partial<UndoRetentionPolicy>) {
+    if (!window.astra?.aiUndoRetention) return
+    const res = await window.astra.aiUndoRetention(patch)
+    this.undoSummary = res.summary
+    const items = await window.astra.aiBackups?.()
+    if (items) this.aiBackups = items
+    this.notify(uiText('undo.retentionSaved'))
+    this.update()
+  },
+
+  async runUndoCleanup() {
+    if (!window.astra?.aiUndoCleanup) return
+    const res = await window.astra.aiUndoCleanup()
+    this.undoSummary = res.summary
+    const items = await window.astra.aiBackups?.()
+    if (items) this.aiBackups = items
+    this.notify(uiText('undo.cleanupSummary', res.cleanup.prunedCount, res.cleanup.prunedByAge, res.cleanup.prunedByLimit), 'info')
     this.update()
   },
 

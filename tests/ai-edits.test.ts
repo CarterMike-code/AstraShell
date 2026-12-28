@@ -111,7 +111,12 @@ test('real loopback SFTP edit and create, protected originals, stale revisions, 
   const create=await store.preview({name:'write_file',id:'new',arguments:{path:'/new',text:'abc'}})
   await store.commit(create.id)
   await store.undo(create.id)
-  assert.deepEqual((await fs.list('/')).files.map(f=>f.name),['demo.conf'])
+  // Undoing a newly created file moves it to remote trash instead of unlinking it.
+  const entries = (await fs.list('/')).files.map(f=>f.name).sort()
+  assert.deepEqual(entries,['.astrashell-trash','demo.conf'])
+  const trashDirs = (await fs.list('/.astrashell-trash')).files
+  assert.equal(trashDirs.length, 1)
+  assert.equal((await fs.read('/.astrashell-trash/' + trashDirs[0].name + '/new')).text, 'abc')
   const stale=await store.preview(proposal)
   await writeFile(file,'workers 1\n')
   await assert.rejects(store.commit(stale.id),/变化/)

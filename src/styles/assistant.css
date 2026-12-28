@@ -116,6 +116,15 @@
 .mcp-audit-filters { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
 .mcp-audit-filters select, .mcp-audit-filters input { min-width:120px; }
 .mcp-backup-row { display:flex; justify-content:space-between; gap:8px; align-items:center; padding:4px 0; font-size:12px; }
+.undo-row-actions { display:inline-flex; gap:8px; align-items:center; flex-shrink:0; }
+.undo-badge { font-style:normal; font-size:11px; padding:1px 6px; border-radius:4px; background:var(--over); color:var(--muted); white-space:nowrap; }
+.undo-badge.available { color:var(--accent); }
+.undo-badge.conflict, .undo-badge.unverified, .undo-badge.missing, .undo-badge.expired, .undo-badge.failed { color:var(--danger); }
+.undo-retention-box { padding:8px 0; margin-bottom:6px; border-bottom:1px solid var(--line); }
+.undo-retention-controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:6px; }
+.undo-retention-controls label { display:inline-flex; gap:6px; align-items:center; font-size:12px; }
+.undo-retention-controls input { width:72px; }
+.undo-meta { font-size:11px; color:var(--muted); margin:6px 0 0; }
 .ai-memory-list li { padding-inline: 0 }
 .ai-memory-del { border-radius: 4px }
 .ai-msg-text { font: 13.5px/1.72 var(--ui); color: var(--text); white-space: normal; min-width: 0 }

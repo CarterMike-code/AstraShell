@@ -216,7 +216,7 @@ export type RunAgentOptions = AgentTarget & {
   memory?: MemoryController
   /** Full local workspace, UI, connection, tunnel and ops panel control for the built-in assistant. */
   appControl?: AppControlController
-  onAudit?: (tool: string, summary: string, status: 'ok' | 'denied' | 'error', durationMs: number) => void
+  onAudit?: (tool: string, summary: string, status: 'ok' | 'denied' | 'error', durationMs: number, meta?: { mainRecorded?: boolean; undoReason?: string; backupId?: string; undoKind?: import('./file-backups').UndoKind }) => void
   onBackup?: (backup: { sessionId: string; hostName: string; path: string; created: boolean; beforeText?: string; key: string }) => void
   isAborted: () => boolean
 }
@@ -517,7 +517,15 @@ export async function runAgentLoop(opts: RunAgentOptions): Promise<AgentResult> 
         const isMemoryTool = Boolean(MEMORY_TOOL_NAMES.includes(call.name) && opts.memory)
         const isAppControlTool = Boolean(APP_CONTROL_TOOL_NAMES.includes(call.name) && opts.appControl)
         if (!isMemoryTool && !isAppControlTool && session?.state !== 'connected') throw new Error(uiText('ai.sshSessionDisconnected'))
+        let mainRecordedAudit = false
         const applyEdit = async (edit:EditPreview) => {
+          if (!session!.demo && typeof window !== 'undefined' && window.astra) {
+            const committed = await sessionEdits(session!).commit(edit.id)
+            const undoKey = committed?.undoId ?? edit.id
+            mainRecordedAudit = true
+            step.undo = { key: undoKey, sessionId: session!.id, path: edit.path, created: committed?.created ?? edit.created }
+            return uiText('ai.writtenAndVerified') + edit.path
+          }
           let beforeText: string | undefined
           let created = edit.created
           try {
@@ -552,13 +560,29 @@ export async function runAgentLoop(opts: RunAgentOptions): Promise<AgentResult> 
         if (isAppControlTool && call.name === 'manage_ops' && call.arguments?.action === 'sftp_action') {
           const fsUndo = opts.appControl?.takeLastFsUndo?.()
           if (fsUndo) step.fsUndo = fsUndo
+          const sftpOp = String(call.arguments?.sftpOp || '')
+          if (!session?.demo && typeof window !== 'undefined' && window.astra?.aiFileAction && ['mkdir', 'rename', 'chmod', 'remove'].includes(sftpOp)) {
+            mainRecordedAudit = true
+          }
         }
         const output=clean(rawOutput)
         step.state = 'done'
         step.output = output
         step.durationMs = Date.now() - started
         opts.onStepUpdate([...steps])
-        opts.onAudit?.(call.name, meta.detail, 'ok', step.durationMs)
+        const undoReason = call.name === 'run_command' || call.name === 'send_terminal_input'
+          ? uiText('undo.notReversibleShell')
+          : call.name === 'manage_ops' && call.arguments?.action === 'sftp_action' && ['compress', 'extract'].includes(String(call.arguments?.sftpOp || ''))
+            ? uiText('undo.notReversibleArchive')
+            : meta.risk === 'safe'
+              ? uiText('undo.notReversibleReadOnly')
+              : undefined
+        opts.onAudit?.(call.name, meta.detail, 'ok', step.durationMs, {
+          mainRecorded: mainRecordedAudit,
+          undoReason,
+          backupId: step.undo?.key,
+          undoKind: step.undo ? 'file-edit' : undefined,
+        })
         const repeatNote =
           repeatCount >= 2
             ? uiText('ai.systemIdenticalArgumentsWereUsed') + repeatCount + uiText('ai.timesStopRepeatingThisCallMoveOn')

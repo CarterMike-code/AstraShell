@@ -38,6 +38,11 @@ export function exportAuditLog(entries: AiAuditEntry[], token = '') {
     status: entry.status,
     durationMs: entry.durationMs,
     detail: entry.detail ? redactForChat(entry.detail, token).slice(0, 240) : undefined,
+    backupId: entry.backupId,
+    undoKind: entry.undoKind,
+    undoReason: entry.undoReason ? redactForChat(entry.undoReason, token).slice(0, 240) : undefined,
+    relatedAuditId: entry.relatedAuditId,
+    targetPath: entry.targetPath ? redactForChat(entry.targetPath, token).slice(0, 240) : undefined,
   }))
   return JSON.stringify({ exportedAt: new Date().toISOString(), count: items.length, items }, null, 2)
 }

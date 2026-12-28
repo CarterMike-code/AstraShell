@@ -62,8 +62,8 @@ for (const recursive of [false, true]) {
     await ask(page).press('Enter')
     const card = page.locator('.approval-card.danger')
     await expect(card).toContainText(recursive
-      ? '递归删除目录 /root/logs 及其全部内容，删除后无法撤销'
-      : '删除 /root/logs，删除后无法撤销')
+      ? '将目录 /root/logs 及其全部内容移入远程回收站（可恢复）'
+      : '将 /root/logs 移入远程回收站（可恢复）')
     await button(page, '执行').click()
     await expect.poll(() => result).toContain(recursive ? '/root/logs' : 'recursive=true')
     await expect(page.getByRole('cell', { name: 'logs', exact: true })).toHaveCount(recursive ? 0 : 1)

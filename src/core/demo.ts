@@ -1,4 +1,5 @@
 import { uiText } from './ui-text'
+import { isRemoteTrashPath, REMOTE_TRASH_DIR } from './file-removal'
 import { formatBytes, id, paths, permissions, systemNames, TEXT_LIMIT, two, validName } from './shared'
 import type { FileAction, FileText, Host, Listing, Metrics, RemoteEntry, SystemKind } from './types'
 
@@ -210,6 +211,51 @@ export class DemoFiles {
         this.set(path, 'file', encoder.encode(action.text))
         break
     }
+  }
+  moveToTrash(path: string, opts: { directory: boolean; recursive: boolean }) {
+    const trashRoot = paths.join(this.home, REMOTE_TRASH_DIR)
+    if (path === '/' || path === this.home || path === trashRoot || trashRoot.startsWith(path + '/') || isRemoteTrashPath(path, trashRoot)) {
+      throw new Error('禁止移除受保护路径或回收站目录')
+    }
+    const node = this.get(path)
+    if (node.type === 'dir') {
+      if (!opts.directory) throw new Error('目标是目录，请明确指定目录删除选项')
+      if (this.list(path).files.length && opts.recursive !== true) {
+        throw new Error(uiText('sftp.nonEmptyRequiresRecursive'))
+      }
+    } else if (node.type === 'file' && opts.directory) {
+      throw new Error('目标不是目录')
+    }
+    if (!this.nodes.has(trashRoot)) this.set(trashRoot, 'dir')
+    const stamp = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14)
+    const trashDir = paths.join(trashRoot, `${stamp}-${id().slice(0, 8)}`)
+    this.set(trashDir, 'dir')
+    const trashPath = paths.join(trashDir, paths.basename(path))
+    this.change({ op: 'rename', path, target: trashPath })
+    return {
+      trashDir,
+      trashPath,
+      entryType: (node.type === 'link' ? 'link' : node.type === 'dir' ? 'dir' : 'file') as 'file' | 'dir' | 'link',
+      linkTarget: node.target,
+    }
+  }
+  restoreFromTrash(originalPath: string, trashDir: string, trashPath: string) {
+    if (!this.nodes.has(trashPath)) throw new Error('远程回收站中的条目已丢失')
+    if (this.nodes.has(originalPath)) throw new Error('原路径已存在同名文件或目录，已停止恢复以防覆盖')
+    this.change({ op: 'rename', path: trashPath, target: originalPath })
+    if (this.nodes.has(trashDir) && !this.list(trashDir).files.length) this.nodes.delete(trashDir)
+  }
+  purgeFromTrash(trashDir: string, trashPath: string) {
+    if (!this.nodes.has(trashPath)) throw new Error('远程回收站中的条目已不存在')
+    const node = this.get(trashPath)
+    if (node.type === 'dir') {
+      for (const key of this.nodes.keys()) {
+        if (key === trashPath || key.startsWith(trashPath + '/')) this.nodes.delete(key)
+      }
+    } else {
+      this.nodes.delete(trashPath)
+    }
+    if (this.nodes.has(trashDir) && !this.list(trashDir).files.length) this.nodes.delete(trashDir)
   }
 }
 

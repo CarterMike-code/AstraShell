@@ -3,7 +3,7 @@ import { AlertTriangle, Copy, Play, ShieldAlert, SquareTerminal } from 'lucide-r
 import type { AiRiskLevel } from '../core/ai-types'
 
 export interface ApprovalCardModel {
-  source: 'ai' | 'mcp'
+  source: 'ai' | 'mcp' | 'user'
   hostName: string
   hostUser?: string
   hostAddress?: string
@@ -27,7 +27,7 @@ export function ApprovalCard({
   onReject: () => void
 }) {
   const riskLabel = model.risk === 'danger' ? uiText('error.highRisk') : model.risk === 'caution' ? uiText('error.needsReview') : uiText('error.readOnly')
-  const sourceLabel = model.source === 'mcp' ? uiText('error.mcpClient') : uiText('error.builtInAi')
+  const sourceLabel = model.source === 'mcp' ? uiText('error.mcpClient') : model.source === 'user' ? uiText('undo.userApprovalSource') : uiText('error.builtInAi')
   const target = [model.hostName, model.hostUser && model.hostAddress ? model.hostUser + '@' + model.hostAddress : model.hostAddress]
     .filter(Boolean).join(' · ')
   return (

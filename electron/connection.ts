@@ -151,6 +151,7 @@ export class RemoteConnection {
   private reconnectTimer?: NodeJS.Timeout
   private lastFailure = ''
   private lastHop?: string
+  verifiedHostKey?: { target: string; algorithm: string; fingerprint: string }
   private tcpHandler?: (info: { destIP: string; destPort: number }, accept: () => ClientChannel, reject: () => void) => void
   private onInterrupted?: () => void
   private onReconnected?: () => void
@@ -256,7 +257,13 @@ export class RemoteConnection {
           keepaliveInterval: (hop.host.keepalive??15)*1000, keepaliveCountMax: hop.host.keepaliveCount??3,
           ...(hop.host.compression?{algorithms:{compress:['zlib@openssh.com','none']}}:{}),
           hostVerifier: (key: Buffer, accept: VerifyCallback) => {
-            verify(hop.host, key, prompts.signal).then(() => accept(!this.closed && !signal.aborted), err => {
+            verify(hop.host, key, prompts.signal).then(() => {
+              if (index === total - 1) {
+                const info = describeKey(target(hop.host), key)
+                this.verifiedHostKey = { target: info.target, algorithm: info.algorithm, fingerprint: info.fingerprint }
+              }
+              accept(!this.closed && !signal.aborted)
+            }, err => {
               verifyError = errorMessage(err)
               this.lastHop = hop.host.name
               accept(false)

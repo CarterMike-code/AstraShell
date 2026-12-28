@@ -53,6 +53,10 @@ export interface AiAuditEntry {
   durationMs?: number
   detail?: string
   backupId?: string
+  undoKind?: import('./file-backups').UndoKind
+  undoReason?: string
+  relatedAuditId?: string
+  targetPath?: string
 }
 
 export interface AiApprovalRequest {

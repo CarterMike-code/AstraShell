@@ -22,7 +22,7 @@
     "test:coverage": "c8 node --import tsx --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=coverage/tests.tap tests/*.test.ts && node --import tsx scripts/check-coverage.ts",
     "test:ui": "playwright test",
     "pack": "npm run build && node scripts/package.mjs",
-    "test:desktop": "node tests/desktop.mjs",
+    "test:desktop": "node tests/desktop.mjs && node tests/desktop-undo.mjs",
     "prebuild": "node scripts/notices.mjs",
     "icons": "node scripts/icons.mjs",
     "format": "prettier --write src electron scripts tests *.ts index.html"

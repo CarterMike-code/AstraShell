@@ -1,12 +1,15 @@
 import { AssistantEditStore, aiFilePath } from '../src/core/ai-edits'
+import { isRemoteTrashPath } from '../src/core/file-removal'
 import { redactForChat } from '../src/core/privacy'
 import { paths } from '../src/core/shared'
 import { type RemoteFiles, sftpCall, assertPath } from './files'
+import { executeMoveToTrash, planMoveToTrash } from './remote-trash'
 
 const stores = new WeakMap<RemoteFiles, AssistantEditStore>()
 
 async function guardParent(fs:RemoteFiles,path:string) {
   assertPath(aiFilePath(path),true)
+  if (isRemoteTrashPath(path)) throw new Error('禁止访问远程回收站隔离目录')
   const folder=paths.parent(path)
   if (await sftpCall<string>(done=>fs.sftp.realpath(folder,done))!==folder)
     throw new Error('目录含链接，AI 仅能访问真实路径')
@@ -35,6 +38,11 @@ export function remoteEditStore(fs:RemoteFiles) {
       change:async action=>{
         await guardParent(fs,action.path)
         await fs.change(action)
+      },
+      trashRemove:async path=>{
+        await guardParent(fs,path)
+        const plan = await planMoveToTrash(fs, path, { directory: false, recursive: false })
+        await executeMoveToTrash(fs, path, plan)
       },
     })
     stores.set(fs,store)
