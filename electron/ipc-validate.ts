@@ -123,7 +123,12 @@ const SPECS: Record<string, Spec> = {
   'ai:probe': none,
   'ai:clients': none,
   'ai:write-clients': args => Array.isArray(args[0]) ? { ok: true } : fail('MCP 客户端列表无效'),
-  'ai:enable': args => typeof args[0] === 'boolean' && (args[1] === undefined || (typeof args[1] === 'number' && args[1] > 0 && args[1] < 65536)) ? { ok: true } : fail('AI 接口参数无效'),
+  'ai:enable': ([enabled, port]) => {
+    // Match AgentApiServer.setEnabled: 0 requests an OS-assigned loopback port.
+    const validPort = port === undefined || port === 0 ||
+      (typeof port === 'number' && Number.isInteger(port) && port >= 1024 && port <= 65535)
+    return typeof enabled === 'boolean' && validPort ? { ok: true } : fail('AI 接口参数无效')
+  },
   'ai:policy': args => isRecord(args[0]) ? { ok: true } : fail('AI 策略无效'),
   'ai:rotate': none,
   'ai:audit': none,

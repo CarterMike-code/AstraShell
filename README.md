@@ -3,11 +3,11 @@
 ![AstraShell dark workspace with a terminal, SFTP files, live host metrics, and an AI file-diff review](docs/images/banner-en.png)
 
 <p>
-  <a href="https://github.com/CarterMike-code/AstraShell/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/CarterMike-code/AstraShell?label=Release&amp;style=flat-square&amp;labelColor=34302E&amp;color=A74E30"></a>
+  <a href="https://github.com/CarterMike-code/AstraShell/releases/tag/v0.3.0"><img alt="Release v0.3.0" src="https://img.shields.io/badge/Release-v0.3.0-A74E30?style=flat-square&amp;labelColor=34302E"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-A74E30?style=flat-square&amp;labelColor=34302E"></a>
 </p>
 
-**Windows x64** · [Latest release](https://github.com/CarterMike-code/AstraShell/releases/latest) · [Installer](https://github.com/CarterMike-code/AstraShell/releases/download/v0.2.9/AstraShell-0.2.9-Setup.exe) · [Portable ZIP](https://github.com/CarterMike-code/AstraShell/releases/download/v0.2.9/AstraShell-0.2.9-Windows-x64.zip) · [SHA256SUMS.txt](https://github.com/CarterMike-code/AstraShell/releases/download/v0.2.9/SHA256SUMS.txt)
+**Windows x64** · [Latest release](https://github.com/CarterMike-code/AstraShell/releases/tag/v0.3.0) · [Installer](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.0/AstraShell-0.3.0-Setup.exe) · [Portable ZIP](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.0/AstraShell-0.3.0-Windows-x64.zip) · [SHA256SUMS.txt](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.0/SHA256SUMS.txt)
 
 ## Review an AI file edit before it is written
 
@@ -29,7 +29,7 @@ CPU, memory, disk, and network charts update over SSH. When CPU jumps, check the
 
 ## Quick start
 
-1. **v0.2.9 is unsigned.** In the download folder, run `Get-FileHash .\AstraShell-0.2.9-* -Algorithm SHA256` in PowerShell. Compare the result with the matching entry in `SHA256SUMS.txt`.
+1. **v0.3.0 is unsigned.** In the download folder, run `Get-FileHash .\AstraShell-0.3.0-* -Algorithm SHA256` in PowerShell. Compare the result with the matching entry in `SHA256SUMS.txt`.
 2. Run the installer or extract the entire ZIP and open `AstraShell.exe`.
 3. Select **Try Local Sandbox** to explore with sample data. For a real host, enter `user@host` and verify its SHA-256 fingerprint through a trusted channel.
 

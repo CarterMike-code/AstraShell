@@ -149,12 +149,21 @@ body :is(button,input,select,textarea):focus-visible { outline: 1px solid var(--
 .file-list { padding-bottom: 0; scrollbar-width: thin }
 .file-list .file-header,.file-list .file-row { height: var(--row-height); gap: 8px; border-radius: 0; margin: 0; padding-inline: var(--x) 8px }
 .file-header { background: var(--side-bg); border-bottom: 1px solid var(--line) }
+.file-header .file-name { padding-inline-start: 24px }
+.file-header [aria-sort]:not([aria-sort=none]) { color: var(--text) }
+.file-header .file-size { flex-direction: row-reverse; justify-content: flex-start }
+.file-grid .file-size { text-align: end; padding-inline-end: var(--space-2) }
+.file-row .file-name small { max-width: 45%; overflow: hidden; text-overflow: ellipsis }
 .file-header button { font-weight: 400; font-size: 12px; height: 100%; border-radius: 0 }
 .file-row { font-size: 13px; transition: none }
 .file-row .file-name { gap: 8px; font-weight: 400; border-radius: 0 }
 .file-name > :is(.folder-glyph, .lucide,.code-file) { width: 16px; height: 16px; color: var(--muted) }
 .file-row .file-mode { font-size: 12px }
-.file-row.selected { background: var(--selected); color: var(--text) }
+.file-row.selected { position: relative; background: var(--selected); color: var(--text) }
+.file-row.selected::before {
+  content: ''; position: absolute; inset: 4px auto 4px 0; width: var(--selection-width);
+  background: var(--ui-accent); pointer-events: none;
+}
 .row-menu .tool { height: 24px; width: 24px }
 .drawer :is(.transfer-row,.snippet-row,.tunnel-row,.ops-toolbar,.tunnel-form) { border-radius: 0; box-shadow: none }
 .drawer :is(.ops-toolbar,.tunnel-form) input:not([type=checkbox]) { padding: 4px 8px; height: 28px; background: var(--field); border: 1px solid var(--field-line) }
@@ -178,7 +187,7 @@ body :is(button,input,select,textarea):focus-visible { outline: 1px solid var(--
 .metric { padding: 12px 0 }
 .metric-heading { gap: 8px }
 .metric-heading h3,.monitor .host-facts h3 { font-size: 13px; font-weight: 600 }
-.metric-heading strong { font: 500 15px var(--mono); letter-spacing: normal }
+.metric-heading strong { font: 500 17px/1 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: normal }
 .chart { margin-top: 8px; height: clamp(36px,6vh,64px) }
 .disk-bar { height: 4px; margin-top: 12px; border-radius: 0 }
 .disk-bar > div { background: var(--disk); border-radius: 0 }

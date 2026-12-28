@@ -3,11 +3,11 @@
 ![AstraShell 深色工作台，同屏显示终端、SFTP 文件、主机监控和 AI 文件差异确认](docs/images/banner-zh.png)
 
 <p>
-  <a href="https://github.com/CarterMike-code/AstraShell/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/CarterMike-code/AstraShell?label=Release&amp;style=flat-square&amp;labelColor=34302E&amp;color=A74E30"></a>
+  <a href="https://github.com/CarterMike-code/AstraShell/releases/tag/v0.3.0"><img alt="Release v0.3.0" src="https://img.shields.io/badge/Release-v0.3.0-A74E30?style=flat-square&amp;labelColor=34302E"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-A74E30?style=flat-square&amp;labelColor=34302E"></a>
 </p>
 
-**Windows x64** · [最新发行版](https://github.com/CarterMike-code/AstraShell/releases/latest) · [安装版](https://github.com/CarterMike-code/AstraShell/releases/download/v0.2.9/AstraShell-0.2.9-Setup.exe) · [便携 ZIP](https://github.com/CarterMike-code/AstraShell/releases/download/v0.2.9/AstraShell-0.2.9-Windows-x64.zip) · [SHA256SUMS.txt](https://github.com/CarterMike-code/AstraShell/releases/download/v0.2.9/SHA256SUMS.txt)
+**Windows x64** · [最新发行版](https://github.com/CarterMike-code/AstraShell/releases/tag/v0.3.0) · [安装版](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.0/AstraShell-0.3.0-Setup.exe) · [便携 ZIP](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.0/AstraShell-0.3.0-Windows-x64.zip) · [SHA256SUMS.txt](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.0/SHA256SUMS.txt)
 
 ## 先核对 AI 改文件的差异
 
@@ -29,7 +29,7 @@ CPU、内存、磁盘和网络图表通过 SSH 刷新。CPU 突然升高时，�
 
 ## 快速上手
 
-1. **v0.2.9 未签名。** 在下载目录打开 PowerShell，运行 `Get-FileHash .\AstraShell-0.2.9-* -Algorithm SHA256`，与校验清单中对应文件的哈希值核对。
+1. **v0.3.0 未签名。** 在下载目录打开 PowerShell，运行 `Get-FileHash .\AstraShell-0.3.0-* -Algorithm SHA256`，与校验清单中对应文件的哈希值核对。
 2. 运行安装程序，或完整解压 ZIP 后打开 `AstraShell.exe`。
 3. 选择 **体验本地沙盒**，用示例数据熟悉工作台。连接自己的服务器时，输入 `user@host`，并通过可信渠道核对主机的 SHA-256 指纹。
 

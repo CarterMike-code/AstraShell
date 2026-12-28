@@ -2,7 +2,7 @@ import { uiText } from '../core/ui-text'
 import { lazy, Suspense, memo, useState } from 'react'
 import type { CSSProperties, MouseEvent } from 'react'
 import {
-  Activity, ArrowDown, ArrowUp, ChevronDown, Cpu, HardDrive, MemoryStick,
+  Activity, ArrowDown, ArrowLeftRight, ArrowUp, ChevronDown, Copy, Cpu, HardDrive, Layers, LayoutDashboard, ListOrdered, MemoryStick,
   Network, Pause, Play, RefreshCw, Settings2, ShieldAlert, ShieldCheck, Terminal, X,
 } from 'lucide-react'
 import { assessHealth } from '../core/beginner'
@@ -66,11 +66,9 @@ const Chart = memo(function Chart({ history, kind, span = CHART_SAMPLES, iface =
     kind === 'network' ? ['tx', 'rx'] :
     kind === 'diskio' ? ['diskWrite', 'diskRead'] :
     [kind]
-  const max =
-    kind === 'network' ? Math.max(1024, ...history.flatMap(m => [graphValue(m, 'rx', iface), graphValue(m, 'tx', iface)])) * 1.12 :
-    kind === 'diskio' ? Math.max(1024, ...history.flatMap(m => [m.diskRead ?? 0, m.diskWrite ?? 0])) * 1.12 :
-    kind === 'cpu' ? Math.max(62, ...history.map(m => m.cpu)) :
-    Math.max(80, ...history.map(m => graphValue(m, 'memory')))
+  const isRate = kind === 'network' || kind === 'diskio'
+  const measuredPeak = Math.max(0, ...history.flatMap(m => keys.map(key => graphValue(m, key, iface))))
+  const max = isRate ? Math.max(1024, measuredPeak) * 1.12 : Math.max(kind === 'cpu' ? 62 : 80, measuredPeak)
 
   const handleMove = (e: MouseEvent<SVGSVGElement>) => {
     if (!history.length) return
@@ -88,10 +86,10 @@ const Chart = memo(function Chart({ history, kind, span = CHART_SAMPLES, iface =
   const hovered = hoverIdx !== null && history[hoverIdx] ? history[hoverIdx] : null
   const hx = hovered && hoverIdx !== null ? sampleX(hoverIdx, history.length, span) : 0
 
-  const peakLabel =
-    kind === 'network' || kind === 'diskio'
-      ? uiText('monitor.peakP0', formatBytes(max / 1.12, 1, true))
-      : `${Math.round(max)}%`
+  // A padded chart domain is not an observed peak (including a real 0 B/s).
+  const scaleLabel = isRate
+    ? (history.length ? uiText('monitor.peakP0', formatBytes(measuredPeak, 1, true)) : '—')
+    : uiText('monitor.scaleMax', Math.round(max) + '%')
 
   const hoverLabel = hovered ? (() => {
     const t = clockTime(hovered.time)
@@ -103,7 +101,7 @@ const Chart = memo(function Chart({ history, kind, span = CHART_SAMPLES, iface =
 
   return <div className="chart-wrap">
     <div className="chart-meta">
-      <span className={hovered ? 'chart-readout active' : 'chart-scale'}>{hovered ? hoverLabel : peakLabel}</span>
+      <span className={hovered ? 'chart-readout active' : 'chart-scale'}>{hovered ? hoverLabel : scaleLabel}</span>
     </div>
     <svg
       viewBox={'0 0 ' + W + ' ' + H}
@@ -177,6 +175,13 @@ function MetricsContent({ ws, s, m, span }: UI & { s: Session; m: Metrics; span:
   const netRxTotal = activeIface ? m.interfaces?.[activeIface]?.rxTotal : m.rxTotal
   const netTxTotal = activeIface ? m.interfaces?.[activeIface]?.txTotal : m.txTotal
 
+  function copyFact(label: string, value: string) {
+    return <div><dt>{label}</dt><dd><button type="button" className="copyable"
+      aria-label={uiText('monitor.copyFact', label, value)} title={uiText('monitor.clickToCopy')} onClick={() => void ws.copy(value)}>
+      <Copy size={12} aria-hidden="true"/><span>{value}</span>
+    </button></dd></div>
+  }
+
   return <div className="metric-list">
     <section className={'health-banner ' + health.level} title={health.summary}>
       <div className="health-head">
@@ -210,12 +215,12 @@ function MetricsContent({ ws, s, m, span }: UI & { s: Session; m: Metrics; span:
       <div className="metric-caption"><span>{t(loc, 'monitor.used')} {formatBytes(m.disk)}</span><span>{t(loc, 'monitor.total')} {formatBytes(m.diskTotal)}</span></div>
     </section>
     {hasDiskIo && <section className="metric disk-io">
-      <div className="metric-heading"><HardDrive size={16}/><h3>{t(loc, 'monitor.diskIo')}</h3></div>
-      <Chart history={history} kind="diskio" span={span}/>
+      <div className="metric-heading"><ArrowLeftRight size={16}/><h3>{t(loc, 'monitor.diskIo')}</h3></div>
       <div className="network-values">
         <span data-tip={uiText('monitor.currentReadRate')}><ArrowDown size={14}/>{uiText('monitor.read')} {formatBytes(m.diskRead ?? 0, 2, true)}</span>
         <span data-tip={uiText('monitor.currentWriteRate')}><ArrowUp size={14}/>{uiText('monitor.write')} {formatBytes(m.diskWrite ?? 0, 1, true)}</span>
       </div>
+      <Chart history={history} kind="diskio" span={span}/>
       {(m.diskReadTotal !== undefined || m.diskWriteTotal !== undefined) && (
         <div className="metric-caption metric-totals">
           <span>{uiText('monitor.totalRead')} {formatBytes(m.diskReadTotal ?? 0, 1)}</span>
@@ -233,11 +238,11 @@ function MetricsContent({ ws, s, m, span }: UI & { s: Session; m: Metrics; span:
           ])}>{activeIface || uiText('monitor.allInterfaces')}<ChevronDown size={11}/></button>
         )}
       </div>
-      <Chart history={history} kind="network" span={span} iface={activeIface}/>
       <div className="network-values">
         <span data-tip={uiText('monitor.downloadRate')}><ArrowDown size={14}/>{formatBytes(netRx, 2, true)}</span>
         <span data-tip={uiText('monitor.uploadRate')}><ArrowUp size={14}/>{formatBytes(netTx, 1, true)}</span>
       </div>
+      <Chart history={history} kind="network" span={span} iface={activeIface}/>
       {(netRxTotal !== undefined || netTxTotal !== undefined) && (
         <div className="metric-caption metric-totals">
           <span>{uiText('monitor.received')} {formatBytes(netRxTotal ?? 0, 1)}</span>
@@ -246,7 +251,7 @@ function MetricsContent({ ws, s, m, span }: UI & { s: Session; m: Metrics; span:
       )}
     </section>
     {m.disks && m.disks.length > 0 && <section className="metric partitions">
-      <div className="metric-heading"><HardDrive size={16}/><h3>{t(loc, 'monitor.partitions')}</h3><small>{m.disks.length}{loc === 'en-US' ? (m.disks.length===1?' mount':' mounts') : ' 个挂载点'}</small></div>
+      <div className="metric-heading"><Layers size={16}/><h3>{t(loc, 'monitor.partitions')}</h3><small>{m.disks.length}{loc === 'en-US' ? (m.disks.length===1?' mount':' mounts') : ' 个挂载点'}</small></div>
       <ul className="partition-list">
         {m.disks.slice(0, 8).map(d => {
           const pct = d.total > 0 ? d.used / d.total * 100 : 0
@@ -259,7 +264,7 @@ function MetricsContent({ ws, s, m, span }: UI & { s: Session; m: Metrics; span:
       </ul>
     </section>}
     {m.topMemory && m.topMemory.length > 0 && <section className="metric top-memory">
-      <div className="metric-heading"><Cpu size={16}/><h3>{t(loc, 'monitor.topMemory')}</h3></div>
+      <div className="metric-heading"><ListOrdered size={16}/><h3>{t(loc, 'monitor.topMemory')}</h3></div>
       <ol className="top-memory-list">
         {m.topMemory.map(p => <li key={p.pid}>
           <span className="top-memory-name" title={p.comm}>{p.comm}</span>
@@ -272,10 +277,10 @@ function MetricsContent({ ws, s, m, span }: UI & { s: Session; m: Metrics; span:
     <section className="host-facts">
       <h3>{t(loc, 'monitor.systemInfo')}</h3>
       <dl>
-        <div><dt>{t(loc, 'monitor.os')}</dt><dd className="copyable" title={uiText('monitor.clickToCopy')} onClick={() => void ws.copy(m.os)}>{m.os}</dd></div>
-        <div><dt>{t(loc, 'monitor.kernel')}</dt><dd className="copyable" title={uiText('monitor.clickToCopy')} onClick={() => void ws.copy(m.kernel)}>{m.kernel}</dd></div>
+        {copyFact(t(loc, 'monitor.os'), m.os)}
+        {copyFact(t(loc, 'monitor.kernel'), m.kernel)}
         <div><dt>{t(loc, 'monitor.uptime')}</dt><dd>{uptime(m.uptime)}</dd></div>
-        <div><dt>{t(loc, 'monitor.load')}</dt><dd className="copyable" title={uiText('monitor.clickToCopy')} onClick={() => void ws.copy(m.load)}>{m.load}</dd></div>
+        {copyFact(t(loc, 'monitor.load'), m.load)}
       </dl>
     </section>
   </div>
@@ -299,7 +304,7 @@ export function Monitor({ ws }: UI) {
         </button>
       </div>
       <span className="space"/>
-      {tab==='monitor'&&<Tool label={t(loc,'monitor.fleet')} icon={Activity} size={15} onClick={()=>ws.show({type:'fleet'})}/>}
+      {tab==='monitor'&&<Tool label={t(loc,'monitor.fleet')} icon={LayoutDashboard} size={15} onClick={()=>ws.show({type:'fleet'})}/>}
       {tab === 'monitor' && <button className="rate" data-tip={uiText('monitor.samplingIntervalAndHistory')} onClick={e => ws.openMenu(below(e.currentTarget, true), [
         ...([2, 5, 10] as const).map(rate => ({ label: uiText('monitor.refreshEvery') + rate + uiText('monitor.seconds'), active: ws.prefs.monitorSeconds === rate, run: () => ws.preference('monitorSeconds', rate) })),
         { label: uiText('monitor.recentHistory52Samples'), separate: true, active: span === 52, run: () => setSpan(52) },

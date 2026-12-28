@@ -51,7 +51,7 @@
   display: flex; justify-content: flex-end; min-height: 14px; margin-bottom: 2px;
   font: 400 10.5px/14px var(--mono); font-variant-numeric: tabular-nums;
 }
-.chart-scale { color: var(--muted); opacity: .72 }
+.chart-scale { color: var(--muted) }
 .chart-readout.active { color: var(--text) }
 .chart { display: block; width: 100%; height: clamp(36px, 6.2vh, 68px); margin: 0; overflow: hidden; cursor: crosshair }
 .chart-hover { pointer-events: none }
@@ -72,7 +72,7 @@
 .disk-bar > div { height: 100%; background: var(--text); border-radius: inherit; transition: width 400ms var(--out) }
 .storage .metric-caption { margin-top: 8px }
 .network-values {
-  margin-top: 7px; display: flex; align-items: center; justify-content: space-between;
+  margin-top: var(--space-2); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   font-size: 11.5px; white-space: nowrap; gap: 4px; color: var(--body); font-variant-numeric: tabular-nums;
 }
 .network-values span { display: flex; align-items: center; gap: 4px }

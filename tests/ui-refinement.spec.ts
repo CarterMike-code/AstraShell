@@ -1,0 +1,73 @@
+import {test, expect} from '@playwright/test'
+
+// Exercise the shipped demo through the same React workspace as the desktop app.
+// No credentials, network hosts or clipboard contents from outside the fixture.
+for (const [theme, locale, width] of [['dark','zh-CN',1440],['light','en-US',1120]] as const) {
+  test('host, SFTP and inspector details · '+theme+' / '+locale, async ({page,context}) => {
+    await page.setViewportSize({width,height:800})
+    await page.addInitScript(prefs=>localStorage.setItem('astrashell.v1.prefs',JSON.stringify(prefs)),{theme,locale,reducedMotion:true})
+    await page.goto('/')
+    const row=page.locator('.sidebar .host.selected').first()
+    await expect(row.locator('.led')).toHaveRole('img')
+    await expect(row.locator('.host-main')).toHaveAttribute('aria-current','true')
+    expect(await row.evaluate(el=>getComputedStyle(el,'::before').width)).toBe('2px')
+    const label=row.locator('.host-label'), management=row.locator('.host-more')
+    const hostName=await label.textContent()
+    expect(await label.getAttribute('title')).toBe(hostName)
+    const bounds=()=>row.locator('.host-description').boundingBox()
+    await page.mouse.move(width/2,90)
+    const before=await bounds()
+    await row.hover()
+    expect(await bounds()).toEqual(before)
+    await management.focus()
+    await expect(management).toBeFocused()
+    await expect(management).toHaveCSS('opacity','1')
+
+    const size=page.locator('.file-header .file-size')
+    await size.click()
+    const firstSort=await size.getAttribute('aria-sort')
+    await size.focus()
+    await page.keyboard.press('Enter')
+    await expect(size).toHaveAttribute('aria-sort',firstSort==='ascending'?'descending':'ascending')
+    const file=page.locator('.file-row').first()
+    await file.locator('.file-size').click()
+    await expect(file).toHaveAttribute('aria-selected','true')
+    await expect(file.locator('.file-size')).toHaveCSS('text-align','end')
+    expect(await file.evaluate(el=>getComputedStyle(el,'::before').width)).toBe('2px')
+    await expect(file.locator('.file-name')).toHaveAttribute('title',/.+/)
+
+    const processor=page.locator('.metric.processor')
+    await expect(processor.locator('.chart-scale')).toContainText(locale==='en-US'?'Scale max':'刻度上限')
+    const traffic=page.locator('.metric.traffic')
+    expect((await traffic.locator('.network-values').boundingBox())!.y).toBeLessThan((await traffic.locator('.chart').boundingBox())!.y)
+    const os=page.locator('.host-facts button.copyable').first()
+    const value=(await os.innerText()).trim()
+    await expect(os).toHaveAccessibleName(new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')))
+    await context.grantPermissions(['clipboard-read','clipboard-write'])
+    await os.focus()
+    await page.keyboard.press('Enter')
+    await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe(value)
+    await page.locator('.inspector-header button:has(.lucide-layout-dashboard)').click()
+    await expect(page.locator('.fleet-card').first()).toBeVisible()
+    await page.locator('.fleet-card').first().click()
+    await expect(page.locator('.dialog.fleet')).toHaveCount(0)
+  })
+}
+
+test('a long production host label yields to its badge; an empty file is not a directory',async({page})=>{
+  const name='长名称-华东生产数据库主节点-'.repeat(5)
+  await page.addInitScript(name=>localStorage.setItem('astrashell.v1.hosts',JSON.stringify([{
+    id:'fixture-node',name,production:true,group:'我的主机',address:'example.invalid',os:'linux',port:22,user:'test',auth:'password'
+  }])),name)
+  await page.setViewportSize({width:1120,height:768})
+  await page.goto('/')
+  const host=page.locator('.sidebar .production-host').first()
+  const label=host.locator('.host-label')
+  await expect(label).toHaveAttribute('title',name)
+  await expect(host.locator('.prod-tag')).toBeVisible()
+  expect(await label.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true)
+  const badge=await host.locator('.prod-tag').boundingBox(), action=await host.locator('.host-more').boundingBox()
+  expect(badge!.x+badge!.width).toBeLessThanOrEqual(action!.x)
+  await page.getByRole('cell',{name:'logs',exact:true}).click()
+  await expect(page.locator('.file-row').filter({has:page.getByRole('cell',{name:'error.log',exact:true})}).locator('.file-size')).toHaveText('0 B')
+})

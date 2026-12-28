@@ -18,7 +18,7 @@ In private, include the affected version, operating system, the permission setti
 
 ## Release verification
 
-The [v0.2.9 Windows downloads](https://github.com/CarterMike-code/AstraShell/releases/tag/v0.2.9) are unsigned. Verify the file against `SHA256SUMS.txt` from the same release. A matching checksum confirms the bytes match the published file. It does not authenticate the publisher. The [release workflow](.github/workflows/release-windows.yml) includes an optional SignPath stage.
+The [v0.3.0 Windows downloads](https://github.com/CarterMike-code/AstraShell/releases/tag/v0.3.0) are unsigned. Verify the file against `SHA256SUMS.txt` from the same release. A matching checksum confirms the bytes match the published file. It does not authenticate the publisher. The [release workflow](.github/workflows/release-windows.yml) includes an optional SignPath stage.
 
 ---
 
@@ -38,4 +38,4 @@ The [v0.2.9 Windows downloads](https://github.com/CarterMike-code/AstraShell/rel
 
 ## 发行包校验
 
-[v0.2.9 Windows 发行包](https://github.com/CarterMike-code/AstraShell/releases/tag/v0.2.9)未签名。请使用同一发行页的 `SHA256SUMS.txt` 核对文件。校验值相符只能确认文件与发布记录一致，无法验证发布者身份。[发布工作流](.github/workflows/release-windows.yml)中保留了可选的 SignPath 签名步骤。
+[v0.3.0 Windows 发行包](https://github.com/CarterMike-code/AstraShell/releases/tag/v0.3.0)未签名。请使用同一发行页的 `SHA256SUMS.txt` 核对文件。校验值相符只能确认文件与发布记录一致，无法验证发布者身份。[发布工作流](.github/workflows/release-windows.yml)中保留了可选的 SignPath 签名步骤。
