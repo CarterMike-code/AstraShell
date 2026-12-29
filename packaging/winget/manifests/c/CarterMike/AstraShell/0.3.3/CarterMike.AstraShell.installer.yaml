@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+
+PackageIdentifier: CarterMike.AstraShell
+PackageVersion: 0.3.3
+InstallerLocale: en-US
+Platform:
+- Windows.Desktop
+MinimumOSVersion: 10.0.17763.0
+InstallerType: nullsoft
+Scope: user
+InstallModes:
+- interactive
+- silent
+UpgradeBehavior: install
+AppsAndFeaturesEntries:
+- DisplayName: AstraShell 0.3.3
+  Publisher: AstraShell
+  DisplayVersion: 0.3.3
+  InstallerType: nullsoft
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.3/AstraShell-0.3.3-Setup.exe
+  InstallerSha256: 9E77DDEA2158A8DEED9384A478E316F17E2069392FEE43BFEAF77BCF304070CD
+ManifestType: installer
+ManifestVersion: 1.10.0
