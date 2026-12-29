@@ -74,7 +74,7 @@ try {
   const archive = join(mac ? join(application,'Contents','Resources') : join(output,'resources'),'app.asar')
   const entries = listPackage(archive)
   assert(!entries.some(item=>/[/\\](tests?|\.cache|\.env|\.git)([/\\]|$)|\.(node|pem|map)$/.test(item)))
-  for (const file of ['dist/index.html','dist/SBOM.cdx.json','dist/RUNTIME_DEPENDENCIES.json','dist/THIRD_PARTY_NOTICES.txt','desktop/main.cjs','desktop/preload.cjs',
+  for (const file of ['dist/index.html','dist/SBOM.cdx.json','dist/RUNTIME_DEPENDENCIES.json','dist/THIRD_PARTY_NOTICES.txt','desktop/main.cjs','desktop/preload.cjs','desktop/update-provenance.cjs',
     ...Object.keys(runtime).map(name=>'node_modules/'+name+'/package.json')]) {
     assert.deepEqual(extractFile(archive, join(...file.split('/'))), await readFile(file))
   }

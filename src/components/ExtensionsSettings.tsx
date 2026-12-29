@@ -277,14 +277,16 @@ export function ExtensionsSettings({ ws }: UI) {
       </div>
       {updateBusy === 'downloading' && downloadProgress && (
         <p role="status" className="privacy-empty">
-          {downloadProgress.phase === 'verifying'
-            ? t(loc, 'update.verifying', { version: downloadProgress.version })
-            : t(loc, 'update.downloading', {
-              version: downloadProgress.version,
-              percent: downloadProgress.totalBytes
-                ? Math.min(100, Math.round((downloadProgress.downloadedBytes / downloadProgress.totalBytes) * 100))
-                : 0,
-            })}
+          {downloadProgress.phase === 'provenance'
+            ? t(loc, 'update.verifyingProvenance', { version: downloadProgress.version })
+            : downloadProgress.phase === 'verifying'
+              ? t(loc, 'update.verifying', { version: downloadProgress.version })
+              : t(loc, 'update.downloading', {
+                version: downloadProgress.version,
+                percent: downloadProgress.totalBytes
+                  ? Math.min(100, Math.round((downloadProgress.downloadedBytes / downloadProgress.totalBytes) * 100))
+                  : 0,
+              })}
         </p>
       )}
       {channelMsg && <p role="status" className="privacy-empty">{channelMsg}</p>}

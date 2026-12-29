@@ -19,8 +19,22 @@ const mainProcessRuntimeFiles = {
 
 const mainRuntimeNames = new Set(Object.keys(mainProcessRuntimeFiles))
 
+const mainProcessBundledNames = new Set([
+  '@sigstore/verify',
+  '@sigstore/bundle',
+  '@sigstore/core',
+  '@sigstore/protobuf-specs',
+  '@sigstore/tuf',
+  'tuf-js',
+  '@tufjs/models',
+  '@tufjs/canonical-json',
+  '@gar/promise-retry',
+])
+
 const packages = [
   'react', 'react-dom', 'scheduler', 'marked', 'diff', 'ssh2', 'asn1', 'safer-buffer', 'bcrypt-pbkdf', 'tweetnacl',
+  '@sigstore/verify', '@sigstore/bundle', '@sigstore/core', '@sigstore/protobuf-specs', '@sigstore/tuf',
+  'tuf-js', '@tufjs/models', '@tufjs/canonical-json', '@gar/promise-retry',
   '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-webgl', '@xterm/addon-unicode-graphemes', '@xterm/addon-web-links', 'jsonc-parser', 'smol-toml', 'fflate', '@xterm/addon-search', '@xterm/addon-unicode11',
   'lucide-react', 'simple-icons', '@fontsource-variable/inter', '@fontsource-variable/cascadia-mono', '@fontsource-variable/jetbrains-mono',
   'codemirror', '@codemirror/state', '@codemirror/view', '@codemirror/language', '@codemirror/commands',
@@ -32,6 +46,7 @@ const packages = [
 
 const components = []
 const mainProcessRuntime = []
+const mainProcessBundled = []
 const rendererBundled = []
 const fonts = []
 
@@ -62,11 +77,15 @@ for (const name of packages) {
       purl,
       bundledFiles: mainProcessRuntimeFiles[name],
     })
+  } else if (mainProcessBundledNames.has(name)) {
+    mainProcessBundled.push({ name, version, license, purl })
   } else {
     rendererBundled.push({ name, version, license, purl })
   }
-  const file = name === 'simple-icons' || name === 'jsonc-parser' ? 'LICENSE.md' : 'LICENSE'
-  const licenseText = await readFile(dir + file, 'utf8')
+  const licensePath = name === '@sigstore/verify'
+    ? 'node_modules/@sigstore/core/LICENSE'
+    : dir + (name === 'simple-icons' || name === 'jsonc-parser' ? 'LICENSE.md' : 'LICENSE')
+  const licenseText = await readFile(licensePath, 'utf8')
   contents.push('\n' + '-'.repeat(72) + '\n' + name + ' ' + version + '\n\n' + licenseText.trim() + '\n')
 }
 
@@ -146,6 +165,7 @@ await writeFile(
         purl: electronPurl,
       },
       mainProcessRuntime,
+      mainProcessBundled,
       rendererBundled,
       fonts,
     },

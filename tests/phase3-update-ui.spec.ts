@@ -46,6 +46,9 @@ test('Phase 3: manual in-app update channel checks, downloads with SHA-256 verif
           sizeBytes: 1024,
           releaseUrl: stubNotice.url,
           verified: true,
+          provenanceVerified: true,
+          signerWorkflow: 'https://github.com/CarterMike-code/AstraShell/.github/workflows/release-windows.yml@refs/tags/v0.3.1',
+          issuer: 'https://token.actions.githubusercontent.com',
         }
       },
       cancelUpdateDownload: async () => true,

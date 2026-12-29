@@ -39,6 +39,9 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.5",
     "@lezer/highlight": "^1.2.5",
+    "@sigstore/bundle": "5.0.1",
+    "@sigstore/tuf": "5.0.2",
+    "@sigstore/verify": "4.1.5",
     "codemirror": "^6.0.2",
     "ssh2": "^2.0.0"
   },
