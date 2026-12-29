@@ -176,6 +176,7 @@ type AgentTarget = { getSession: () => Session | undefined }
 function sessionPrompt(session?: Session, memories: AiMemoryEntry[] = [], hasAppControl = false,query='') {
   return [
     uiText('ai.youAreTheOperationsAssistantBuiltInto'),
+    uiText('ai.howToTalkWithTheUser'),
     session?.state === 'connected'
       ? uiText('ai.currentHost') + session.host.name + uiText('ai.directory') + session.path +
         (session.demo ? uiText('ai.thisLocalDemoTerminalSupportsLimitedCommands') : uiText('ai.thisIsTheSelectedSshSession'))
