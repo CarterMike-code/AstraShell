@@ -137,6 +137,15 @@
   color: var(--ui-text);
 }
 .side-footer .settings-button:hover { background: var(--ui-hover) }
+.side-footer .settings-button .update-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--ui-danger, #d33);
+  vertical-align: middle;
+}
 
 /* Dynamic lightweight onboarding group (only shown when host count <= 3) */
 .side-quick-guide {

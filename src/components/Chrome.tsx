@@ -237,7 +237,7 @@ function McpBridgeStrip({ ws }: UI) {
   )
 }
 
-export function Sidebar({ws, dark}: UI & {dark:boolean}) {
+export function Sidebar({ws, dark, updateAvailable}: UI & {dark:boolean; updateAvailable?: string}) {
   const loc = ws.prefs.locale
   const hosts = ws.allHosts
   const favorite = hosts.filter(h => ws.isFavorite(h))
@@ -296,7 +296,7 @@ export function Sidebar({ws, dark}: UI & {dark:boolean}) {
       <McpBridgeStrip ws={ws} />
     </div>
     <footer className="side-footer">
-      <button className="settings-button" onClick={() => ws.show({type:'settings'})}>{t(loc,'sidebar.settings')}</button>
+      <button className="settings-button" onClick={() => ws.show({type:'settings',page:updateAvailable?'about':undefined})}>{t(loc,'sidebar.settings')}{updateAvailable && <span className="update-dot" role="img" aria-label={t(loc,'about.updateAvailable',{version:updateAvailable})} title={t(loc,'about.updateAvailable',{version:updateAvailable})}/>}</button>
       <Tool label={t(loc,'sidebar.importHosts')} icon={Import} size={16} onClick={()=>ws.show({type:'import-hosts'})}/>
       <Tool label={t(loc,'sidebar.guide')} icon={HelpCircle} size={16} onClick={() => ws.show({type:'guide'})}/>
       <Tool label={t(loc,'sidebar.shortcuts')} icon={Keyboard} size={16} onClick={() => ws.show({type:'settings',page:'keys'})}/>
