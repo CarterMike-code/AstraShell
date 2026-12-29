@@ -84,7 +84,17 @@ test('real loopback SFTP edit and create, protected originals, stale revisions, 
   const base=await mkdtemp('.cache/assist-')
   const remote=join(base,'server')
   await mkdir(remote)
-  const proc=spawn(process.env.PYTHON || 'python3',['tests/fixture.py',remote],{stdio:['pipe','pipe','inherit'],windowsHide:true})
+  const proc=spawn(process.env.PYTHON || 'python3',['tests/fixture.py',remote],{
+    stdio:['pipe','pipe','pipe'],
+    windowsHide:true,
+    env:{...process.env,ASTRA_FIXTURE_DIAG:'2'},
+  })
+  const fixtureStderr:string[]=[]
+  proc.stderr?.setEncoding('utf8')
+  proc.stderr?.on('data',(chunk:string)=>{
+    fixtureStderr.push(chunk)
+    if (fixtureStderr.length>200) fixtureStderr.shift()
+  })
   let ssh:RemoteConnection|undefined
   t.after(async()=>{
     ssh?.disconnect()
@@ -144,7 +154,11 @@ test('real loopback SFTP edit and create, protected originals, stale revisions, 
     step='read-assistant'
     assert.doesNotMatch(await readAssistantFile(fs,path,''),/sample-only/)
   } catch (err) {
+    // Allow AsyncSSH stderr flush briefly so disconnect reason is captured before rethrowing.
+    await new Promise(r=>setTimeout(r,150))
+    const tail=fixtureStderr.join('').split(/\r?\n/).filter(Boolean).slice(-60).join('\n')
     console.error(`[ai-edits-diag] step=${step} elapsed=${Date.now()-started}ms procExit=${proc.exitCode} signal=${proc.signalCode} events=${JSON.stringify(events)}`)
+    if (tail) console.error('[ai-edits-diag] fixture stderr:\n'+tail)
     throw err
   }
 })
