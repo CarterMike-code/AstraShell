@@ -1,6 +1,7 @@
 """Loopback-only SSH/SFTP fixture. All keys, files and passwords are disposable."""
 import asyncio
 import json
+import logging
 import os
 import secrets
 import sys
@@ -12,8 +13,45 @@ user_key = asyncssh.generate_private_key("ssh-ed25519")
 root = os.fsencode(os.path.abspath(sys.argv[1]))
 extra_key = asyncssh.import_public_key(sys.stdin.readline().strip()) if '--protected' in sys.argv[2:] else None
 
+_expected_drops = set()
+_active_conns = set()
+_shutting_down = False
+
+_diag_handler = logging.StreamHandler(sys.stderr)
+_diag_handler.setFormatter(logging.Formatter('[fixture/asyncssh] %(levelname)s %(message)s'))
+_asyncssh_log = logging.getLogger('asyncssh')
+_asyncssh_log.setLevel(logging.WARNING)
+_asyncssh_log.addHandler(_diag_handler)
+
+
+def _log_diag(msg):
+    print(f'[fixture] {msg}', file=sys.stderr, flush=True)
+
 
 class DemoServer(asyncssh.SSHServer):
+    def __init__(self):
+        self._conn = None
+
+    def connection_made(self, conn):
+        self._conn = conn
+        _active_conns.add(conn)
+
+    def connection_lost(self, exc):
+        conn = self._conn
+        if conn is not None:
+            _active_conns.discard(conn)
+        expected = conn in _expected_drops
+        if expected:
+            _expected_drops.discard(conn)
+            return
+        if _shutting_down:
+            return
+        if exc is not None:
+            code = getattr(exc, 'code', None)
+            if code != asyncssh.DISC_BY_APPLICATION:
+                _log_diag(f'connection_lost: {type(exc).__name__} code={code} reason={exc!r}')
+        else:
+            _log_diag('connection_lost: unexpected clean EOF (exc=None) before stdin shutdown')
     def server_requested(self, listen_host, listen_port):
         return '--forward' in sys.argv[2:] and listen_host == '127.0.0.1'
 
@@ -76,7 +114,9 @@ async def terminal(process):
         if not msg or msg.strip() == 'exit':
             break
         if '--forward' in sys.argv[2:] and msg.strip() == 'fixture-drop':
-            process.channel.get_connection().abort()
+            conn = process.channel.get_connection()
+            _expected_drops.add(conn)
+            conn.abort()
             return
         if '--burst' in sys.argv[2:] and msg.strip() == 'fixture-burst':
             # 500 bytes per line before PTY newline conversion, bounded memory.
@@ -120,7 +160,11 @@ async def main():
     print(json.dumps(dict(port=server.get_port(), password=password,
                           fingerprint=host_key.get_fingerprint(),
                           key=user_key.export_private_key().decode())), flush=True)
-    await asyncio.to_thread(sys.stdin.readline)
+    global _shutting_down
+    line = await asyncio.to_thread(sys.stdin.readline)
+    _shutting_down = True
+    if _active_conns and os.environ.get('ASTRA_FIXTURE_DIAG') == '1':
+        _log_diag(f'stdin_shutdown: line_len={len(line)} active_conns={len(_active_conns)}')
     server.close()
     await server.wait_closed()
 
