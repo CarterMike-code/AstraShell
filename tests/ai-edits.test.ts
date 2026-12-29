@@ -13,7 +13,7 @@ import {RemoteConnection} from '../electron/connection.ts'
 import {KnownHosts} from '../electron/known-hosts.ts'
 import {target} from '../src/core/shared.ts'
 import {metricHistory} from '../src/core/ai-metric-history.ts'
-import type {Host,FileAction} from '../src/core/types.ts'
+import type {Host,FileAction,DesktopEvent} from '../src/core/types.ts'
 import type {Session} from '../src/core/session.ts'
 const edit = {name:'edit_file',id:'e1',arguments:{path:'/etc/nginx/nginx.conf',old_text:'auto',new_text:'2'}}
 const demoHost=sampleHosts[0]
@@ -84,7 +84,17 @@ test('real loopback SFTP edit and create, protected originals, stale revisions, 
   const base=await mkdtemp('.cache/assist-')
   const remote=join(base,'server')
   await mkdir(remote)
-  const proc=spawn(process.env.PYTHON || 'python3',['tests/fixture.py',remote],{stdio:['pipe','pipe','inherit'],windowsHide:true})
+  const proc=spawn(process.env.PYTHON || 'python3',['tests/fixture.py',remote],{
+    stdio:['pipe','pipe','pipe'],
+    windowsHide:true,
+    env:{...process.env,ASTRA_FIXTURE_DIAG:'2'},
+  })
+  const fixtureStderr:string[]=[]
+  proc.stderr?.setEncoding('utf8')
+  proc.stderr?.on('data',(chunk:string)=>{
+    fixtureStderr.push(chunk)
+    if (fixtureStderr.length>200) fixtureStderr.shift()
+  })
   let ssh:RemoteConnection|undefined
   t.after(async()=>{
     ssh?.disconnect()
@@ -97,30 +107,58 @@ test('real loopback SFTP edit and create, protected originals, stale revisions, 
   const {port,fingerprint,password}=JSON.parse(line.value)
   const host:Host={id:'tmp',address:'127.0.0.1',port,name:'loop',group:'loop',user:'tester',os:'linux',auth:'password',proxy:{type:'direct'}}
   const trust=new KnownHosts(join(base,'known.json'))
-  ssh=new RemoteConnection('tmp',host,()=>{},()=>{})
-  await ssh.open({password},{rows:24,cols:80},(_,key)=>trust.verify(target(host),key,async info=>info.fingerprint===fingerprint))
-  const fs=await ssh.files(), store=remoteEditStore(fs)
-  const path='/demo.conf', file=join(remote,'demo.conf')
-  const proposal={...edit,arguments:{...edit.arguments,path}}
-  await writeFile(file,'workers auto\n')
-  const draft=await store.preview(proposal)
-  await store.commit(draft.id)
-  assert.equal(await readFile(file,'utf8'),'workers 2\n')
-  await store.undo(draft.id)
-  assert.equal(await readFile(file,'utf8'),'workers auto\n')
-  const create=await store.preview({name:'write_file',id:'new',arguments:{path:'/new',text:'abc'}})
-  await store.commit(create.id)
-  await store.undo(create.id)
-  // Undoing a newly created file moves it to remote trash instead of unlinking it.
-  const entries = (await fs.list('/')).files.map(f=>f.name).sort()
-  assert.deepEqual(entries,['.astrashell-trash','demo.conf'])
-  const trashDirs = (await fs.list('/.astrashell-trash')).files
-  assert.equal(trashDirs.length, 1)
-  assert.equal((await fs.read('/.astrashell-trash/' + trashDirs[0].name + '/new')).text, 'abc')
-  const stale=await store.preview(proposal)
-  await writeFile(file,'workers 1\n')
-  await assert.rejects(store.commit(stale.id),/变化/)
-  await writeFile(file,'password=sample-only\n')
-  await assert.rejects(store.preview(proposal),/敏感/)
-  assert.doesNotMatch(await readAssistantFile(fs,path,''),/sample-only/)
+  const events:Array<{at:number;kind:string;reason?:string;code?:string}>=[]
+  const started=Date.now()
+  let step='open'
+  ssh=new RemoteConnection('tmp',host,(ev:DesktopEvent)=>{
+    if (ev.kind!=='output') events.push({at:Date.now()-started,kind:ev.kind,reason:'reason' in ev ? ev.reason : undefined,code:'code' in ev ? ev.code : undefined})
+  },()=>{})
+  try {
+    await ssh.open({password},{rows:24,cols:80},(_,key)=>trust.verify(target(host),key,async info=>info.fingerprint===fingerprint))
+    step='files'
+    const fs=await ssh.files(), store=remoteEditStore(fs)
+    const path='/demo.conf', file=join(remote,'demo.conf')
+    const proposal={...edit,arguments:{...edit.arguments,path}}
+    await writeFile(file,'workers auto\n')
+    step='preview-1'
+    const draft=await store.preview(proposal)
+    step='commit-1'
+    await store.commit(draft.id)
+    assert.equal(await readFile(file,'utf8'),'workers 2\n')
+    step='undo-1'
+    await store.undo(draft.id)
+    assert.equal(await readFile(file,'utf8'),'workers auto\n')
+    step='create-preview'
+    const create=await store.preview({name:'write_file',id:'new',arguments:{path:'/new',text:'abc'}})
+    step='create-commit'
+    await store.commit(create.id)
+    step='create-undo'
+    await store.undo(create.id)
+    // Undoing a newly created file moves it to remote trash instead of unlinking it.
+    step='list-root'
+    const entries = (await fs.list('/')).files.map(f=>f.name).sort()
+    assert.deepEqual(entries,['.astrashell-trash','demo.conf'])
+    step='list-trash'
+    const trashDirs = (await fs.list('/.astrashell-trash')).files
+    assert.equal(trashDirs.length, 1)
+    step='read-trash'
+    assert.equal((await fs.read('/.astrashell-trash/' + trashDirs[0].name + '/new')).text, 'abc')
+    step='stale-preview'
+    const stale=await store.preview(proposal)
+    await writeFile(file,'workers 1\n')
+    step='stale-commit'
+    await assert.rejects(store.commit(stale.id),/变化/)
+    await writeFile(file,'password=sample-only\n')
+    step='secret-preview'
+    await assert.rejects(store.preview(proposal),/敏感/)
+    step='read-assistant'
+    assert.doesNotMatch(await readAssistantFile(fs,path,''),/sample-only/)
+  } catch (err) {
+    // Allow AsyncSSH stderr flush briefly so disconnect reason is captured before rethrowing.
+    await new Promise(r=>setTimeout(r,150))
+    const tail=fixtureStderr.join('').split(/\r?\n/).filter(Boolean).slice(-60).join('\n')
+    console.error(`[ai-edits-diag] step=${step} elapsed=${Date.now()-started}ms procExit=${proc.exitCode} signal=${proc.signalCode} events=${JSON.stringify(events)}`)
+    if (tail) console.error('[ai-edits-diag] fixture stderr:\n'+tail)
+    throw err
+  }
 })
