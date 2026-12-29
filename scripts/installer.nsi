@@ -1,10 +1,10 @@
 ; AstraShell Windows NSIS Installer Script (per-user install, zero admin required)
-; Usage: makensis /DAPP_VERSION=0.3.1 /DSOURCE_DIR="artifacts\0.3.1\AstraShell-win32-x64" /DOUT_FILE="releases\AstraShell-0.3.1-Setup.exe" scripts\installer.nsi
+; Usage: makensis /DAPP_VERSION=0.3.2 /DSOURCE_DIR="artifacts\0.3.2\AstraShell-win32-x64" /DOUT_FILE="releases\AstraShell-0.3.2-Setup.exe" scripts\installer.nsi
 
 !include "MUI2.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "0.3.1"
+  !define APP_VERSION "0.3.2"
 !endif
 !ifndef SOURCE_DIR
   !define SOURCE_DIR "..\artifacts\${APP_VERSION}\AstraShell-win32-x64"
