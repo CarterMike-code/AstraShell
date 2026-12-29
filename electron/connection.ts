@@ -15,6 +15,8 @@ export interface ChainHop { host: Host; logon: Logon; proxyAuth?: ProxyAuth }
 export interface OpenOptions {
   proxyAuth?: ProxyAuth
   chain?: ChainHop[]
+  manualReconnect?: boolean
+  confirmProductionReconnect?: (server: KnownHost, signal: AbortSignal) => Promise<boolean>
   keyboard?:(data:Extract<Challenge,{type:'keyboard'}>,signal:AbortSignal)=>Promise<string[]>
   approveFile?:(check:FileCheck,signal:AbortSignal)=>Promise<boolean>
   askPassphrase?:(host:Host, signal:AbortSignal)=>Promise<string|undefined>
@@ -207,7 +209,7 @@ export class RemoteConnection {
     this.openOptions = {}
     this.verifyFn = undefined
   }
-  private async connectHop(hop: ChainHop, sock: Duplex | undefined, signal: AbortSignal, index: number, total: number): Promise<Client> {
+  private async connectHop(hop: ChainHop, sock: Duplex | undefined, signal: AbortSignal, index: number, total: number, isReconnect: boolean): Promise<Client> {
     const verify = this.verifyFn
     if (!verify) throw fatalError('连接已取消')
     return new Promise<Client>((resolve, reject) => {
@@ -257,13 +259,19 @@ export class RemoteConnection {
           keepaliveInterval: (hop.host.keepalive??15)*1000, keepaliveCountMax: hop.host.keepaliveCount??3,
           ...(hop.host.compression?{algorithms:{compress:['zlib@openssh.com','none']}}:{}),
           hostVerifier: (key: Buffer, accept: VerifyCallback) => {
-            verify(hop.host, key, prompts.signal).then(() => {
+            // Pause only the destination handshake, after host trust and before user authentication.
+            // Each transport has its own abort signal, so an old answer cannot unlock the next retry.
+            verify(hop.host, key, prompts.signal).then(async () => {
               if (index === total - 1) {
                 const info = describeKey(target(hop.host), key)
+                if (!ready && hop.host.production && (isReconnect || this.openOptions.manualReconnect)) {
+                  const approved = await this.openOptions.confirmProductionReconnect?.(info, prompts.signal)
+                  if (approved !== true) throw fatalError('生产主机重连已取消或超时')
+                }
+                if (this.closed || signal.aborted || prompts.signal.aborted) return
                 this.verifiedHostKey = { target: info.target, algorithm: info.algorithm, fingerprint: info.fingerprint }
               }
-              accept(!this.closed && !signal.aborted)
-            }, err => {
+            }).then(() => accept(!this.closed && !signal.aborted), err => {
               verifyError = errorMessage(err)
               this.lastHop = hop.host.name
               accept(false)
@@ -304,7 +312,7 @@ export class RemoteConnection {
         if (this.closed || signal.aborted) { entrySock?.destroy(); throw new Error('连接已取消') }
         let client: Client
         try {
-          client = await this.connectHop(hop, entrySock, signal, i, hops.length)
+          client = await this.connectHop(hop, entrySock, signal, i, hops.length, isReconnect)
         } catch (e) {
           this.lastHop = hop.host.name
           this.lastFailure = errorMessage(e)
@@ -402,7 +410,7 @@ export class RemoteConnection {
     this.reconnectTimer = setTimeout(() => this.runReconnect(reason), delaySec * 1000)
   }
   retryNow() {
-    if (this.closed || !this.reconnecting) return false
+    if (this.closed || !this.reconnecting || !this.reconnectTimer) return false
     clearTimeout(this.reconnectTimer)
     this.reconnectTimer = undefined
     this.runReconnect(this.lastFailure || '连接中断')
@@ -424,6 +432,7 @@ export class RemoteConnection {
     }
   }
   private runReconnect(reason: string) {
+    this.reconnectTimer = undefined
     if (this.closed) return
     this.proxyAbort = new AbortController()
     void this.attempt(true).then(() => {

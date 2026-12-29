@@ -103,6 +103,11 @@ export const sessionMethods = {
       credentials={ticket,keyId:credentials.keyId}
     }
     const session = new Session(host, fs, this.prefs, credentials, this.update, chain, localShellId)
+    session.onInterrupted = () => {
+      // The next transport must never inherit a broadcast or a pending paste.
+      if (this.batchSelected.has(session.id)) this.clearBatchSelection()
+      if (this.sheet?.type === 'paste' && this.sheet.session === session) this.dismiss()
+    }
     session.onMatch=()=>this.notify(session.label+uiText('workspace.terminalOutputMatchedAnAlertRule'),'info')
     session.token=()=>this.aiStatus.token
     session.onConnected=()=>{
@@ -141,6 +146,7 @@ export const sessionMethods = {
     if (!host.demo && web) { this.show({type: 'login', host}); return }
     const session = this.create(host, credentials, chain)
     if (replace && this.sessions.includes(replace)) {
+      session.manualReconnect = !host.demo
       this.sessions = this.sessions.map(s => s === replace ? session : s)
       this.replacePane(replace.id,session.id)
       replace.dispose()
@@ -154,6 +160,18 @@ export const sessionMethods = {
   async reconnect(session: Session, prompt = false) {
     const host = this.allHosts.find(h => h.id === session.host.id) ?? session.host
     if (host.demo) { this.connect(host, {}, session); return }
+    if (!sameLogin(host, session.host) || !!host.production !== !!session.host.production) {
+      const describe = (h: Host) => (h.production ? uiText('terminal.production') + ' · ' : 'SSH · ') + h.user + '@' + target(h)
+      this.show({
+        type: 'confirm', danger: true, title: uiText('terminal.targetChanged'),
+        message: uiText('terminal.compareTargets', describe(session.host), describe(host)),
+        confirm: uiText('terminal.reviewLogin'),
+        action: () => {
+          if (this.sessions.includes(session) && session.state === 'disconnected') this.show({ type: 'login', host, replace: session })
+        },
+      })
+      return
+    }
     if (!prompt && !shouldPromptCredentials(session.reason) && await this.savedLoginReady(host)) {
       if (!this.sessions.includes(session) || session.state !== 'disconnected') return
       this.connect(host, { password: undefined, remember: true }, session)

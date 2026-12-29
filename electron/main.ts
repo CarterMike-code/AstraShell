@@ -189,7 +189,10 @@ function foreground() {
   win.show()
   win.focus()
 }
-const challenges = new Challenges(event=>{if(event.kind==='challenge')foreground();emit(event)})
+const challenges = new Challenges(event=>{
+  if(event.kind==='challenge' && event.request.type!=='production-reconnect')foreground()
+  emit(event)
+})
 function transferDecisions(){
   return batchConflicts(async(path,directory,canReplace,signal)=>{
     const answer=await challenges.request({type:'conflict',path,directory,canReplace},signal)
@@ -344,7 +347,7 @@ function registerIpc() {
   })
   listen('ssh:stage',(ticket:string,host:Host,auth:Credentials)=>{if(validHost(host)&&auth)tickets.stage(ticket,host,auth)})
   listen('ssh:discard',(ticket:string)=>tickets.discard(ticket))
-  handle('ssh:connect', async (id: string, host: Host, auth: Credentials, size: Dimensions, chain?: Host[]) => {
+  handle('ssh:connect', async (id: string, host: Host, auth: Credentials, size: Dimensions, chain?: Host[], mode?: 'reconnect') => {
     if (!validHost(host) || host.demo || typeof id !== 'string' || !id || sessions.has(id) || preparing.has(id)) throw new Error('主机配置无效或会话已存在')
     if(auth.ticket){
       auth=tickets.take(auth.ticket,host)
@@ -421,6 +424,15 @@ function registerIpc() {
         async host=>await challenges.request({type:'fingerprint',host},signal)===true,
         (host,previous)=>{void challenges.request({type:'fingerprint',host,previous})}),
         {proxyAuth:proxyAuthFor(host,auth),chain:hops,keyboard:(data,signal)=>challenges.keyboard(data,signal),
+          manualReconnect: mode === 'reconnect',
+          confirmProductionReconnect: async (server, signal) => {
+            const answer = await challenges.request({
+              type: 'production-reconnect', sessionId: id, hostName: host.name,
+              target: host.user + '@' + server.target, fingerprint: server.fingerprint,
+              runsStartup: mode === 'reconnect' && !!host.startupCommand?.trim() && preparing.has(id),
+            }, signal)
+            return answer === true && !signal.aborted && !lock.locked && sessions.get(id) === connection
+          },
           approveFile:async (check,signal)=>await challenges.request({type:'sftp-guard',target:host.user+'@'+target(host),...check},signal)===true,
           askPassphrase:async(h,signal)=>{
             const answer=await challenges.request({type:'passphrase',target:h.user+'@'+target(h)},signal)

@@ -224,10 +224,13 @@ export type Challenge =
   | { type:'legacy-password'; target:string }
   | { type:'legacy-provider'; provider:string; url:string }
   | { type:'fingerprint'; host:KnownHost; previous?:KnownHost }
+  | { type:'production-reconnect'; sessionId:string; hostName:string; target:string; fingerprint:string; runsStartup?:boolean }
   | { type:'keyboard'; target:string; title:string; instructions:string; prompts:{prompt:string;echo:boolean}[] }
   | { type:'sftp-guard'; target:string; kind:'recursive'|'shared'; path:string; count?:number }
   | { type:'conflict'; path:string; directory:boolean; canReplace:boolean }
 export type ChallengeRequest = Challenge & { id:string }
+export type ReconnectReview = Extract<ChallengeRequest, { type: 'production-reconnect' }>
+export type DialogChallenge = Exclude<ChallengeRequest, ReconnectReview>
 export type ChallengeAnswer = boolean | string[] | {action:'skip'|'overwrite'|'both';all:boolean} | null
 export type AiBridgeRequest =
   | { requestId:string;kind:'connect_host';hostId:string }
@@ -302,7 +305,7 @@ export interface DesktopAPI {
   releaseKey(id: string): void
   stageLogin?(ticket:string,host:Host,credentials:Credentials):void
   discardLogin?(ticket:string):void
-  connect(sessionId: string, host: Host, auth: Credentials, dimensions: Dimensions, chain?: Host[]): Promise<void>
+  connect(sessionId: string, host: Host, auth: Credentials, dimensions: Dimensions, chain?: Host[], mode?: 'reconnect'): Promise<void>
   disconnect(sessionId: string): void
   startTunnel(sessionId: string, rule: TunnelRule): Promise<TunnelStatus[]>
   stopTunnel(sessionId: string, ruleId: string): Promise<TunnelStatus[]>

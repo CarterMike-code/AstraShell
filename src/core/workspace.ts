@@ -10,7 +10,7 @@ import type { ChatTurnItem, LlmMessage, LlmProviderConfig, ReasoningEffort } fro
 import { Session } from './session'
 import { parseCustomTheme, registerCustomThemes } from './themes'
 import { starterSnippets } from './shared'
-import type { ChallengeRequest, Host, Snippet, Transfer } from './types'
+import type { DialogChallenge, Host, Snippet, Transfer } from './types'
 import type { Pane } from './panes'
 import type { Axis, PaneDir } from './panes'
 import type { Credentials, TunnelRule } from './types'
@@ -65,7 +65,7 @@ export class Workspace {
   get paneLayout(){return layout(this.tree)}
   transfers: Transfer[] = []
   sheet: Sheet | null = null
-  challenges: ChallengeRequest[]=[]
+  challenges: DialogChallenge[]=[]
   menu: {anchor: Anchor; options: Option[]} | null = null
   toast: {message: string; kind: 'error' | 'success' | 'info'} | null = null
   drawer: DrawerPage = 'files'
@@ -205,8 +205,31 @@ export class Workspace {
         case 'update-progress':
           window.dispatchEvent(new CustomEvent('astra:update-progress', { detail: ev.progress }))
           break
-        case 'challenge': this.menu=null;this.challenges=[...this.challenges,ev.request];this.update();break
-        case 'challenge-end':this.challenges=this.challenges.filter(r=>r.id!==ev.id);this.update();this.refocus();break
+        case 'challenge': {
+          const request = ev.request
+          if (request.type === 'production-reconnect') {
+            const s = this.sessions.find(item => item.id === request.sessionId)
+            // A retry belongs to its pane. Never steal focus from another live shell.
+            if (s && s.state === 'connecting') s.reconnectReview = request
+          } else {
+            this.menu = null
+            this.challenges = [...this.challenges, request]
+          }
+          this.update()
+          break
+        }
+        case 'challenge-end': {
+          const s = this.sessions.find(item => item.reconnectReview?.id === ev.id)
+          if (s) {
+            s.reconnectReview = undefined
+            this.update()
+          } else if (this.challenges.some(r => r.id === ev.id)) {
+            this.challenges = this.challenges.filter(r => r.id !== ev.id)
+            this.update()
+            this.refocus()
+          }
+          break
+        }
         case 'auth-saved': {
           const connected=this.sessions.find(s=>s.id===ev.sessionId)?.host
           const saved=connected && this.hosts.find(h=>sameLogin(h,connected))

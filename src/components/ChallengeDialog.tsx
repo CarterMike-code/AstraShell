@@ -1,10 +1,10 @@
 import { uiText } from '../core/ui-text'
 
 import { useState } from 'react'
-import type { ChallengeAnswer,ChallengeRequest } from '../core/types'
+import type { ChallengeAnswer,DialogChallenge } from '../core/types'
 import { Frame } from './DialogFrame'
 import type { UI } from './common'
-export function ChallengeDialog({ws,request:r}:UI & {request:ChallengeRequest}){
+export function ChallengeDialog({ws,request:r}:UI & {request:DialogChallenge}){
   const [all,setAll]=useState(false)
   const [submitted,disable]=useState(false)
   const reply=(answer:ChallengeAnswer)=>{

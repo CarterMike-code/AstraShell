@@ -15,7 +15,7 @@ import { DemoShell, demoMetric, type DemoFiles } from './demo'
 import { errorMessage, id, paths } from './shared'
 import { parseIpcError, type IpcErrorCode } from './ipc-errors'
 import { OutputCoalescer } from './output-coalesce'
-import type { ConnectionState, Credentials, FileAction, FileText, Host, Listing, Metrics, Preferences, RemoteEntry, TunnelStatus } from './types'
+import type { ConnectionState, Credentials, FileAction, FileText, Host, Listing, Metrics, Preferences, ReconnectReview, RemoteEntry, TunnelStatus } from './types'
 
 export const font = '"Cascadia Mono", "Cascadia Mono Variable", "JetBrains Mono Variable", "LXGW WenKai", "SFMono-Regular", Consolas, "Liberation Mono", "Sarasa Mono SC", "Microsoft YaHei UI", "PingFang SC", "Noto Sans Mono CJK SC", monospace'
 const scrollback = (prefs:Preferences)=>Math.min(500000,Math.max(10000,Math.trunc(Number(prefs.scrollback)) || 10000))
@@ -40,6 +40,7 @@ export class Session {
   }
   macro:string[]=[]
   onConnected?:()=>void
+  onInterrupted?:()=>void
   onActivity?:()=>void
   token=()=>''
   readonly terminal: Terminal
@@ -63,6 +64,9 @@ export class Session {
   previous: string[] = []
   next: string[] = []
   reconnectingInfo: { attempt: number; delayMs: number; hop?: string; reason?: string } | null = null
+  reconnectReview?: ReconnectReview
+  manualReconnect = false
+  reconnectedAt?: number
   failCode?: IpcErrorCode
   failHop?: string
   tunnels: TunnelStatus[] = []
@@ -302,9 +306,11 @@ export class Session {
     else {
       if (!window.astra) { this.closed(uiText('session.useTheDesktopAppToConnectTo')); return }
       try {
-        await window.astra.connect(this.id, this.host, credentials, this.dimensions, this.chain)
+        await window.astra.connect(this.id, this.host, credentials, this.dimensions, this.chain, this.manualReconnect ? 'reconnect' : undefined)
         if (this.disposed || this.state === 'disconnected') { window.astra.disconnect(this.id); return }
+        if (this.reconnectingInfo) return
         this.started = Date.now()
+        if (this.manualReconnect) this.reconnectedAt = this.started
         this.state = 'connected'
         this.onConnected?.()
         this.reconnectingInfo = null
@@ -486,9 +492,11 @@ export class Session {
   }
   closed(reason: string, hop?: string) {
     if (this.disposed) return
+    this.reconnectReview = undefined
     this.reconnectingInfo = null
     this.filter.discardPartial()
     this.state = 'disconnected'
+    this.onInterrupted?.()
     this.rules.reset();this.dismissTrigger()
     const parsed = parseIpcError(reason)
     this.failCode = parsed.code
@@ -497,7 +505,11 @@ export class Session {
     this.notify()
   }
   reconnecting(attempt: number, delayMs: number, hop?: string, reason?: string) {
-    if (this.disposed) return
+    if (this.disposed || this.state === 'disconnected') return
+    // Do not let terminal input, broadcast, file changes or AI treat a retry as a live shell.
+    this.state = 'connecting'
+    this.reconnectReview = undefined
+    this.onInterrupted?.()
     this.filter.discardPartial()
     this.blocks.clear()
     this.reconnectingInfo = { attempt, delayMs, hop, reason }
@@ -516,12 +528,14 @@ export class Session {
     try { this.fitAddon.fit() } catch { /* hidden panes may not be measurable yet */ }
   }
   reconnected() {
-    if (this.disposed) return
+    if (this.disposed || !this.reconnectingInfo || this.reconnectReview) return
     this.reconnectingInfo = null
+    this.state = 'connected'
     this.reason = ''
     this.failCode = undefined
     this.failHop = undefined
     this.started = Date.now()
+    this.reconnectedAt = this.started
     this.notify()
     this.refreshDisplay()
     void this.refresh()

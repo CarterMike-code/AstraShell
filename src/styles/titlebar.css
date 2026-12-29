@@ -86,7 +86,8 @@
   color: inherit;
   border-radius: var(--radius-panel);
 }
-.tab-main span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.tab-main .tab-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.tab-main .prod-tag { flex: none; margin-left: 0 }
 .tab-main .led { width: 6px; height: 6px; box-shadow: none }
 .tab-main .led.connected { background: var(--ui-success) }
 .tab-main .led.disconnected { background: var(--ui-error) }
