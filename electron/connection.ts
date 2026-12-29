@@ -26,8 +26,17 @@ export interface OpenOptions {
 // mismatches and user disconnects stop immediately.
 export const RECONNECT_DELAYS = [1, 2, 4, 8, 16, 30]
 export const RECONNECT_LIMIT = 10
-const TRANSIENT_CODES = new Set(['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'EPIPE', 'ENOTFOUND', 'EAI_AGAIN'])
+const TRANSIENT_CODES = new Set([
+  'ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH',
+  'ENETDOWN', 'ENETRESET', 'ECONNABORTED', 'EADDRNOTAVAIL', 'EPIPE', 'ENOTFOUND', 'EAI_AGAIN',
+])
 const FATAL = Symbol('fatal')
+
+/** Compute bounded exponential backoff delay (seconds) for a 0-based retry index. */
+export function reconnectDelaySeconds(attemptIndex: number): number {
+  const safeIdx = Number.isFinite(attemptIndex) ? Math.max(0, Math.floor(attemptIndex)) : 0
+  return RECONNECT_DELAYS[Math.min(safeIdx, RECONNECT_DELAYS.length - 1)]
+}
 
 function fatalError(message: string) {
   const error = new Error(message) as Error & { [FATAL]?: boolean }
@@ -62,6 +71,8 @@ export function explain(err: unknown) {
     case 'ENOTFOUND': case 'EAI_AGAIN': return '无法解析主机地址'
     case 'ECONNREFUSED': return '服务器拒绝了连接，请检查 SSH 端口'
     case 'ETIMEDOUT': case 'EHOSTUNREACH': return '无法访问该主机，请检查网络'
+    case 'ENETUNREACH': case 'ENETDOWN': case 'ENETRESET': case 'ECONNABORTED': case 'EADDRNOTAVAIL':
+      return '网络接口已切换或暂不可用，请检查网络连接'
     case 'ECONNRESET': return '远程主机已重置连接'
     case 2: return '文件或目录不存在'
     case 3: return '当前用户没有所需的文件权限'
@@ -400,7 +411,7 @@ export class RemoteConnection {
   }
   private scheduleReconnect(reason: string) {
     this.reconnecting = true
-    const delaySec = RECONNECT_DELAYS[Math.min(this.reconnectAttempt, RECONNECT_DELAYS.length - 1)]
+    const delaySec = reconnectDelaySeconds(this.reconnectAttempt)
     this.reconnectAttempt++
     this.shell = undefined
     this.proxyAbort.abort()
@@ -421,7 +432,17 @@ export class RemoteConnection {
     return true
   }
   async probeLiveness() {
-    if (this.closed || this.manual || this.reconnecting || !this.established || !this.shell) return this.connected
+    if (this.closed || this.manual) return false
+    // If the host wakes from sleep while waiting on a long backoff timer, reset backoff and retry immediately.
+    // Production hosts still pause at confirmProductionReconnect before authentication — never bypassed.
+    if (this.reconnecting) {
+      if (this.reconnectTimer) {
+        this.reconnectAttempt = 0
+        this.retryNow()
+      }
+      return false
+    }
+    if (!this.established || !this.shell) return this.connected
     const sock = (this.client as Client & { _sock?: { destroyed?: boolean; writable?: boolean; readyState?: string } })._sock
     if (sock && (sock.destroyed || sock.writable === false || (sock.readyState && sock.readyState !== 'open'))) {
       this.onConnectionLost(this.client, new Error('SSH 连接意外断开'))

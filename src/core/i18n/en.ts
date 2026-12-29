@@ -2903,4 +2903,13 @@ export const en: Record<MessageKey, string> = {
   'approval.recoverableTrash': 'Moves to remote trash (recoverable)',
   'approval.irreversible': 'Not recoverable (cannot be undone automatically)',
   'approval.irreversibleBanner': 'Not recoverable: this action does not create a snapshot or use remote trash. Verify the command and target host carefully.',
+  'import.keyPathOnlyNote': 'Private keys are referenced by local path only; key contents are never copied. Existing hosts are not overwritten by default.',
+  'import.existsSkipDefault': 'Already exists (skipped by default; check to update)',
+  'import.unsupportedSummary': 'Unsupported SSH config directives found: {0}',
+  'import.copyRedactedFeedback': 'Copy redacted feedback snippet',
+  'import.redactedFeedbackCopied': 'Copied redacted directive feedback snippet (hostnames, users, and key paths removed).',
+  'import.selectAllNew': 'Select all new hosts',
+  'terminal.reconnectReason': 'Reason: ',
+  'terminal.reconnectedBoundaryTitle': 'Started a fresh shell and SFTP channel and resumed paused log/auto-upload watchers; old foreground processes, un-exported shell variables, and broadcast input are not carried over.',
+  'error.networkSwitchedOrUnavailable': 'Network interface changed or is temporarily unavailable. Check your connection.',
 }

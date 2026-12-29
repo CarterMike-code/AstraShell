@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Fingerprint, RefreshCw, Server, TriangleAlert } from 'lucide-react'
 import { target, visibleIdentity } from '../core/shared'
-import { uiText } from '../core/ui-text'
+import { uiNotice, uiText } from '../core/ui-text'
 import type { Session } from '../core/session'
 import type { ReconnectReview } from '../core/types'
 import { Spinner, type UI } from './common'
@@ -52,14 +52,15 @@ export function HostBanner({ ws, s }: UI & { s: Session }) {
           retry ? <><Spinner/>{uiText('terminal.retrying')}</> :
           s.state === 'connecting' ? null :
           s.state === 'disconnected' ? uiText('chrome.disconnected') :
-          reconnected ? <><RefreshCw size={13}/>{uiText('terminal.reconnected')} <time>{new Date(reconnected).toTimeString().slice(0, 8)}</time></> :
+          reconnected ? <span title={uiText('terminal.reconnectedBoundaryTitle')}><RefreshCw size={13}/>{uiText('terminal.reconnected')} <time>{new Date(reconnected).toTimeString().slice(0, 8)}</time></span> :
           uiText('chrome.connected')}
       </span>
     </div>
     {review ? <ProductionReview key={review.id} request={review}/> :
       retry ? <div className="host-banner-actions reconnecting">
-        <span>{uiText('terminal.connectionLostRetryingIn')}{Math.round(retry.delayMs / 1000)} {uiText('terminal.sAttempt')} {retry.attempt} {uiText('terminal.text2')}</span>
+        <span>{uiText('terminal.connectionLostRetryingIn')}{Math.round(retry.delayMs / 1000)} {uiText('terminal.sAttempt')} {retry.attempt}/10 {uiText('terminal.text2')}</span>
         {retry.hop && <span>{uiText('error.failedHop')}{retry.hop}</span>}
+        {retry.reason && <span>{uiText('terminal.reconnectReason')}{uiNotice(retry.reason)}</span>}
         <button className="link" onClick={() => s.retryNow()}>{uiText('error.retryNow')}</button>
         <button className="link" onClick={() => s.disconnect()}>{uiText('terminal.stopRetrying')}</button>
       </div> :

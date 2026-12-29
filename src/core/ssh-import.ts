@@ -52,6 +52,36 @@ export function linkImportedJumps(imported: Host[], existing: Host[]): Host[] {
   })
 }
 
+/** Choose only newly discovered hosts without warnings by default; never auto-select existing hosts for overwrite. */
+export function defaultSelectedImportIds(rows: SshImportPreview[]): string[] {
+  return rows
+    .filter(row => (row.status === undefined || row.status === 'new') && !row.warning)
+    .map(row => row.host.id)
+}
+
+/** Build a strictly redacted feedback snippet listing only unsupported OpenSSH directive names (never hosts, IPs, users, or key paths). */
+export function buildRedactedSshImportFeedback(rows: SshImportPreview[]): string {
+  const counts = new Map<string, number>()
+  for (const row of rows) {
+    for (const raw of row.unrecognized ?? []) {
+      const clean = String(raw || '').trim().replace(/[^\w.-]/g, '')
+      if (!clean) continue
+      const key = clean.toLowerCase()
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+    }
+  }
+  if (counts.size === 0) return ''
+  const directives = [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+  const lines = [
+    '# AstraShell ~/.ssh/config unsupported directives (redacted)',
+    '# Hostnames, IP addresses, usernames, and IdentityFile paths have been removed.',
+    `# Scanned entries: ${rows.length}`,
+    'Host <redacted-host>',
+    ...directives.map(([name, count]) => `  ${name} <redacted> # seen ${count}x`),
+  ]
+  return lines.join('\n')
+}
+
 export function applyImportedHosts(existing: Host[], selected: Host[]): Host[] {
   const next = existing.map(host => ({ ...host }))
   const indexById = new Map(next.map((host, i) => [host.id, i]))
