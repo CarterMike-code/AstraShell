@@ -353,7 +353,8 @@ function Tabs({ws}: UI) {
             ws.activate(s)
           }}>
            {s.pinned&&<Pin size={12} aria-label={uiText('chrome.pinned')}/>}{s.tabColor&&<i className="tab-color" style={{background:s.tabColor}}/>}
-          <span className={'led ' + s.state+(s.unread?' unread':'')} aria-label={s.unread?uiText('chrome.newOutput'):undefined}/><span>{s.label}{s.host.production&&<em className="prod-tag">{uiText('chrome.prod')}</em>}</span>
+          <span className={'led ' + s.state+(s.unread?' unread':'')} aria-label={s.unread?uiText('chrome.newOutput'):undefined}/><span className="tab-label">{s.label}</span>
+          {s.host.production&&<em className="prod-tag">{s.reconnectReview ? uiText('terminal.reviewRequired') : uiText('chrome.prod')}</em>}
         </button>
         <Tool label={uiText('chrome.close') + s.label} icon={X} size={14} onClick={() => ws.askClose(s)} />
       </div>)}

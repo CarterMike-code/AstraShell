@@ -171,8 +171,10 @@ export const fileMethods = {
   tunnelsOf(host: Host): TunnelRule[] { return host.tunnels ?? [] },
 
   toggleBatchSelect(id: string, range = false) {
+    // A paused connection must not silently join a broadcast when it comes back.
+    const ids = this.connected.map(s => s.id)
+    if (!ids.includes(id)) return
     if (range && this.batchAnchor) {
-      const ids = this.sessions.map(s => s.id)
       const a = ids.indexOf(this.batchAnchor), b = ids.indexOf(id)
       if (a >= 0 && b >= 0) for (let i = Math.min(a, b); i <= Math.max(a, b); i++) this.batchSelected.add(ids[i])
     } else if (this.batchSelected.has(id)) this.batchSelected.delete(id)

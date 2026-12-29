@@ -13,6 +13,7 @@ import { themeById } from '../core/themes'
 import { appMod, mod, redactForChat } from '../core/workspace'
 import { Empty, Spinner, Tool, type UI } from './common'
 import { CommandBar } from './CommandBar'
+import { HostBanner } from './HostBanner'
 import { BlockHistory, TerminalActions } from './TerminalActions'
 import { PaneHandles } from './PaneHandles'
 
@@ -220,24 +221,21 @@ function TerminalPane({ws,session:s,dark}: UI & {session:Session;dark:boolean}) 
         ...(s.state === 'connected' ? [{label:uiText('chrome.disconnect'),icon:LogOut,danger:true,separate:true,run:() => s.disconnect()}] : []),
       ])
     }}>
-    {ws.split && <div className="pane-caption"><span className={'led ' + s.state}/>{s.host.name}<span className="space"/><span>{s.host.user}@{s.host.address}</span></div>}
+    {!s.demo && !s.isLocal ? <HostBanner ws={ws} s={s}/> :
+      ws.split && <div className="pane-caption"><span className={'led ' + s.state}/>{s.host.name}<span className="space"/><span>{s.host.user}@{s.host.address}</span></div>}
     {s.demo&&s.state==='connected'&&<div className="practice-strip"><span>{t(ws.prefs.locale,'welcome.sandboxBanner')}</span><button className="link" onClick={()=>ws.show({type:'host'})}>{t(ws.prefs.locale,'welcome.connectMine')}</button><button className="link" onClick={()=>ws.preference('showDemo',false)}>{t(ws.prefs.locale,'welcome.hideDemo')}</button></div>}
-    {!s.demo && s.state==='connected'&&!ws.hosts.some(h=>h.id===s.host.id)&&<div className="practice-strip"><span>{uiText('terminal.temporaryConnection')} {s.host.user}@{s.host.address}</span><button className="link" onClick={()=>{ws.setHost(s.host);ws.notify(uiText('terminal.savedAsHost'))}}>{uiText('terminal.saveAsHost')}</button></div>}
     {ws.prefs.bgImage && <div className="terminal-bg" aria-hidden="true" style={{ backgroundImage: 'url("' + ws.prefs.bgImage.replace(/["\\\n\r]/g, '') + '")', opacity: Math.min(ws.prefs.bgOpacity,dark?.42:.24), filter: ws.prefs.bgBlur ? 'blur(' + ws.prefs.bgBlur + 'px)' : undefined }} />}
     <div className="xterm-mount" data-ligatures={!!ws.prefs.ligatures} ref={element} aria-label={s.host.name+uiText('terminal.terminal')} />
     {active && mounted && s.state==='connected' && !s.reconnectingInfo && ws.searchSession!==s.id &&
       <TerminalActions ws={ws} s={s}/>}
     {ws.searchSession === s.id && mounted && <SearchBar ws={ws} session={s}/>}
-    {s.state === 'connecting' && <div className="connection-notice">
-      <Spinner/>{uiText('terminal.connecting')} {s.host.address}…
-      <button className="link" onClick={() => ws.close(s)}>{uiText('settings.cancel')}</button>
-    </div>}
-    {s.state === 'connected' && s.reconnectingInfo && <div className="connection-notice reconnecting" role="status">
-      <Spinner/>{uiText('terminal.connectionLostRetryingIn')}{Math.round(s.reconnectingInfo.delayMs / 1000)} {uiText('terminal.sAttempt')} {s.reconnectingInfo.attempt} {uiText('terminal.text2')}
-      {s.reconnectingInfo.hop && <span>{uiText('error.failedHop')}{s.reconnectingInfo.hop}</span>}
-      <button className="link" onClick={() => s.retryNow()}>{uiText('error.retryNow')}</button>
-      <button className="link" onClick={() => s.disconnect()}>{uiText('terminal.stopRetrying')}</button>
-    </div>}
+    {s.state === 'connecting' && !s.reconnectingInfo && !s.reconnectReview &&
+      <div className="connection-anchor">
+        <div className="connection-notice" role="status">
+          <Spinner/>{uiText('terminal.connecting')} {s.host.address}…
+          <button className="link" onClick={() => ws.close(s)}>{uiText('settings.cancel')}</button>
+        </div>
+      </div>}
     {s.state === 'disconnected' && <div className="disconnect">
       <div className="disconnect-main">
         <Unplug size={17}/>

@@ -127,7 +127,9 @@ const SPECS: Record<string, Spec> = {
   'ssh:probe': args => isHost(args[0]) ? { ok: true } : fail('主机配置无效'),
   'ssh:stage': args => isSafeText(args[0], 80) && isHost(args[1]) && isRecord(args[2]) ? { ok: true } : fail('登录暂存参数无效'),
   'ssh:discard': args => isSafeText(args[0], 80) ? { ok: true } : fail('登录票据无效'),
-  'ssh:connect': args => isSessionId(args[0]) && isHost(args[1]) && isRecord(args[2]) && isDimensions(args[3]) && (args[4] === undefined || (Array.isArray(args[4]) && args[4].every(isHost))) ? { ok: true } : fail('连接参数无效'),
+  'ssh:connect': args => args.length <= 6 && isSessionId(args[0]) && isHost(args[1]) && isRecord(args[2]) && isDimensions(args[3])
+    && (args[4] === undefined || (Array.isArray(args[4]) && args[4].every(isHost)))
+    && (args[5] === undefined || args[5] === 'reconnect') ? { ok: true } : fail('连接参数无效'),
   'ssh:disconnect': session,
   'ssh:retry-now': session,
   'ssh:input': sessionText,

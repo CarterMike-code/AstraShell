@@ -120,6 +120,10 @@ export function resolveJumpChain(host: Host, hosts: Host[], maxJumps = 3): Host[
 export function target(h: Pick<Host, 'address' | 'port'>) {
   return (h.address.includes(':') ? '[' + h.address + ']' : h.address).toLowerCase() + ':' + h.port
 }
+// Render directional controls literally so a label or account cannot reorder the address.
+export function visibleIdentity(text: string) {
+  return text.replace(/\p{Bidi_Control}/gu, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))
+}
 export function errorMessage(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err)
   return uiNotice(msg.replace(/^Error invoking remote method '[^']+': (Error: )?/, '').replace(/^Error: /, ''))

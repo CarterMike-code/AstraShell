@@ -10,6 +10,60 @@
 }
 .terminal-pane { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; opacity: 0; visibility: hidden; pointer-events: none; container: terminal / size }
 .terminal-pane.visible { visibility: visible; pointer-events: auto; opacity: 1 }
+/* The identity row stays outside the PTY, even in a split or fullscreen terminal. */
+.host-banner {
+  --host-accent: #39638a;
+  position: relative; z-index: 2; order: -2; flex: none; min-width: 0; max-height: 100%; overflow: auto;
+  background: color-mix(in srgb, var(--host-accent) 12%, var(--ui-bg)); color: var(--ui-text);
+  border-bottom: 1px solid color-mix(in srgb, var(--host-accent) 40%, var(--ui-line));
+}
+.host-banner.is-production {
+  --host-accent: #b82c37;
+  background: color-mix(in srgb, var(--host-accent) 18%, var(--ui-bg));
+  border-color: var(--ui-error);
+}
+.terminal-pane.active .host-banner { box-shadow: inset 3px 0 var(--host-accent) }
+.host-banner-line, .host-banner-actions, .host-review-actions, .host-fingerprint {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; overflow-wrap: anywhere;
+}
+.host-banner-line { padding: 7px 14px; min-height: 40px }
+.host-badge, .host-connection-state {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 1.4;
+}
+.host-badge { border-radius: 4px; padding: 4px 8px; background: var(--host-accent); color: white; font-weight: 650 }
+.host-banner-name { font-size: 14px; font-weight: 650; min-width: 0 }
+.host-endpoint, .host-fingerprint code {
+  font: 13px/1.5 var(--terminal-font); user-select: text; overflow-wrap: anywhere; min-width: 0;
+}
+.host-connection-state { margin-left: auto; font-variant-numeric: tabular-nums }
+.host-connection-state.connected::before {
+  content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ui-success);
+}
+.host-banner-actions { padding: 0 14px 7px; font-size: 12px }
+.host-banner-actions .link { color: var(--ui-text); text-decoration: underline; text-underline-offset: 3px }
+.host-broadcast { color: #251303; background: #ffac58; border-radius: 4px; padding: 2px 6px; font-size: 12px }
+.terminal-pane.broadcast-target:has(.host-banner)::after { display: none }
+.host-banner ~ .terminal-search { position: static; flex: none; order: -1; align-self: flex-end; margin: 6px 12px 0 }
+.reconnect-review {
+  background: var(--ui-bg); padding: 14px 16px; display: grid; gap: 10px;
+  border-top: 1px solid var(--ui-line); box-shadow: inset 3px 0 var(--host-accent);
+}
+.reconnect-review strong { font-size: 15px }
+.reconnect-review p { margin: 4px 0 0; font-size: 13px; line-height: 1.5 }
+.host-fingerprint { gap: 5px; font-size: 12px }
+.host-fingerprint code { font-size: 12px }
+.host-review-actions { justify-content: flex-end; gap: 8px }
+.reconnect-review .host-review-actions button { height: auto; min-height: 32px; white-space: normal; padding-block: 5px }
+.reconnect-review .destructive { color: white; background: var(--host-accent) }
+@container terminal (width < 520px) {
+  .host-banner-line { padding: 6px 10px; gap: 4px 8px }
+  .host-endpoint { order: 1; flex-basis: 100%; font-size: 12px }
+  .reconnect-review { padding: 10px; gap: 8px }
+  .host-fingerprint code { flex-basis: 100% }
+}
+@container terminal (width < 360px) {
+  .host-review-actions button { width: 100% }
+}
 .terminal-pane.visible.ready { animation: terminal-in 160ms var(--out) }
 @keyframes terminal-in { from { opacity: .4 } }
 .xterm-mount { margin: 16px 6px 10px var(--term-pad); flex: 1; min-height: 0; min-width: 0; direction: ltr }
@@ -33,6 +87,7 @@
 .stage .empty .button-group { margin-top: 14px }
 .stage .empty p { font-size: 13px; color: #9a9a9a }
 .stage .empty .secondary { color: #e5e5e5; border-color: rgb(255 255 255 / .18); background: rgb(255 255 255 / .04) }
+.connection-anchor { position: relative; flex: none; order: -1 }
 .connection-notice, .disconnect {
   position: absolute; background: #1a1a1af2; gap: 10px; border: 1px solid rgb(255 255 255 / .14);
   box-shadow: 0 8px 24px rgb(0 0 0 / .45); color: #e0e0e0; z-index: 4; padding: 8px 12px;
