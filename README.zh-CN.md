@@ -3,11 +3,11 @@
 ![AstraShell 深色工作台，同屏显示终端、SFTP 文件、主机监控和 AI 文件差异确认](docs/images/banner-zh.png)
 
 <p>
-  <a href="https://github.com/CarterMike-code/AstraShell/releases/tag/v0.3.2"><img alt="Release v0.3.2" src="https://img.shields.io/badge/Release-v0.3.2-A74E30?style=flat-square&amp;labelColor=34302E"></a>
+  <a href="https://github.com/CarterMike-code/AstraShell/releases/tag/v0.3.3"><img alt="Release v0.3.3" src="https://img.shields.io/badge/Release-v0.3.3-A74E30?style=flat-square&amp;labelColor=34302E"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-A74E30?style=flat-square&amp;labelColor=34302E"></a>
 </p>
 
-**Windows x64 桌面端**（可连接 Linux / macOS / Windows 远程 SSH 主机）· [最新发行版](https://github.com/CarterMike-code/AstraShell/releases/tag/v0.3.2) · [安装版](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.2/AstraShell-0.3.2-Setup.exe) · [便携 ZIP](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.2/AstraShell-0.3.2-Windows-x64.zip) · [SHA256SUMS.txt](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.2/SHA256SUMS.txt)
+**Windows x64 桌面端**（可连接 Linux / macOS / Windows 远程 SSH 主机）· [最新发行版](https://github.com/CarterMike-code/AstraShell/releases/tag/v0.3.3) · [安装版](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.3/AstraShell-0.3.3-Setup.exe) · [便携 ZIP](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.3/AstraShell-0.3.3-Windows-x64.zip) · [SHA256SUMS.txt](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.3/SHA256SUMS.txt)
 
 ![AstraShell 本地沙盒：AI 助手生成 Nginx 配置差异，点击执行后立即生效](docs/images/demo-ai-diff.gif)
 
@@ -59,7 +59,7 @@ AstraShell 桌面发行包仅面向 **Windows x64**。发行包当前未签名�
 在存放下载文件与 `SHA256SUMS.txt` 的目录中执行：
 
 ```powershell
-$version = '0.3.2'
+$version = '0.3.3'
 Get-FileHash ".\AstraShell-$version-*" -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
@@ -71,7 +71,7 @@ Get-Content .\SHA256SUMS.txt
 安装 [GitHub CLI（`gh` 2.49+）](https://cli.github.com/)后，可验证安装包、便携 ZIP 与 `SHA256SUMS.txt` 确由本仓库官方 Windows 发布工作流直接产出：
 
 ```powershell
-$version = '0.3.2'
+$version = '0.3.3'
 $repo = 'CarterMike-code/AstraShell'
 $workflow = "$repo/.github/workflows/release-windows.yml"
 

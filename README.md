@@ -3,11 +3,11 @@
 ![AstraShell dark workspace with a terminal, SFTP files, live host metrics, and an AI file-diff review](docs/images/banner-en.png)
 
 <p>
-  <a href="https://github.com/CarterMike-code/AstraShell/releases/tag/v0.3.2"><img alt="Release v0.3.2" src="https://img.shields.io/badge/Release-v0.3.2-A74E30?style=flat-square&amp;labelColor=34302E"></a>
+  <a href="https://github.com/CarterMike-code/AstraShell/releases/tag/v0.3.3"><img alt="Release v0.3.3" src="https://img.shields.io/badge/Release-v0.3.3-A74E30?style=flat-square&amp;labelColor=34302E"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-A74E30?style=flat-square&amp;labelColor=34302E"></a>
 </p>
 
-**Windows x64 desktop client** (connects to Linux, macOS, and Windows remote SSH servers) · [Latest release](https://github.com/CarterMike-code/AstraShell/releases/tag/v0.3.2) · [Installer](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.2/AstraShell-0.3.2-Setup.exe) · [Portable ZIP](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.2/AstraShell-0.3.2-Windows-x64.zip) · [SHA256SUMS.txt](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.2/SHA256SUMS.txt)
+**Windows x64 desktop client** (connects to Linux, macOS, and Windows remote SSH servers) · [Latest release](https://github.com/CarterMike-code/AstraShell/releases/tag/v0.3.3) · [Installer](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.3/AstraShell-0.3.3-Setup.exe) · [Portable ZIP](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.3/AstraShell-0.3.3-Windows-x64.zip) · [SHA256SUMS.txt](https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.3/SHA256SUMS.txt)
 
 ![AstraShell Local Sandbox: the AI assistant generates an Nginx config diff, Run is clicked, and the change is applied live](docs/images/demo-ai-diff.gif)
 
@@ -59,7 +59,7 @@ AstraShell desktop builds are published for **Windows x64** only. Builds are uns
 In the folder where you downloaded the release files and `SHA256SUMS.txt`:
 
 ```powershell
-$version = '0.3.2'
+$version = '0.3.3'
 Get-FileHash ".\AstraShell-$version-*" -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
@@ -71,7 +71,7 @@ Confirm each file's hash matches its entry in `SHA256SUMS.txt`.
 With [GitHub CLI (`gh` 2.49+)](https://cli.github.com/) installed, verify that the downloaded installer, portable ZIP, and `SHA256SUMS.txt` were built directly by this repository's official Windows release workflow:
 
 ```powershell
-$version = '0.3.2'
+$version = '0.3.3'
 $repo = 'CarterMike-code/AstraShell'
 $workflow = "$repo/.github/workflows/release-windows.yml"
 
