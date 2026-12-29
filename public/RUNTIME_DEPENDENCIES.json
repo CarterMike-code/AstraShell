@@ -2,7 +2,7 @@
   "format": "AstraShell-Runtime-Dependencies",
   "schemaVersion": 1,
   "product": "AstraShell",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "license": "MIT",
   "targetPlatform": "win32",
   "targetArch": "x64",

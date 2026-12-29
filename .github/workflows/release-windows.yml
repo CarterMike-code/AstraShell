@@ -160,6 +160,13 @@ jobs:
       contents: write
     runs-on: windows-latest
     steps:
+      - name: Check out release notes
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            RELEASE_NOTES_*.md
+
       - name: Download release assets
         uses: actions/download-artifact@v8
         with:
@@ -200,30 +207,39 @@ jobs:
             }
           }
 
-          $notes = @(
-            'AstraShell is a local-first Windows x64 SSH terminal and SFTP workspace with live metrics, bilingual UI, and an approval-gated AI assistant.'
-            ''
-            '### Windows x64'
-            "- **Installer:** ``$setup`` (per-user install, no admin required)."
-            "- **Portable ZIP:** ``$zip`` (extract completely, then run ``AstraShell.exe``)."
-            "- **SBOM & runtime dependencies:** ``$sbom`` (CycloneDX 1.5) and ``$runtimeDeps``."
-            "- **Checksums & provenance:** Builds are unsigned; SHA-256 sums (``SHA256SUMS.txt``) and GitHub build provenance attestations are published for every release asset. Code signing is on the roadmap without a promised date."
-            ''
-            '### Verify before running'
-            '```powershell'
-            "Get-FileHash .\$setup, .\$zip, .\$sbom, .\$runtimeDeps -Algorithm SHA256"
-            "gh attestation verify .\$setup --repo $repo --signer-workflow `"$repo/.github/workflows/release-windows.yml`""
-            "gh attestation verify .\$zip --repo $repo --signer-workflow `"$repo/.github/workflows/release-windows.yml`""
-            "gh attestation verify .\SHA256SUMS.txt --repo $repo --signer-workflow `"$repo/.github/workflows/release-windows.yml`""
-            '```'
-          ) -join [Environment]::NewLine
+          $releaseNotesFile = "RELEASE_NOTES_$env:VERSION.md"
+          $notesBody = if (Test-Path -LiteralPath $releaseNotesFile) {
+            Get-Content -LiteralPath $releaseNotesFile -Raw -Encoding utf8
+          } else {
+            @(
+              'AstraShell is a local-first Windows x64 SSH terminal and SFTP workspace with live metrics, bilingual UI, and an approval-gated AI assistant.'
+              ''
+              '### Windows x64'
+              "- **Installer:** ``$setup`` (per-user install, no admin required)."
+              "- **Portable ZIP:** ``$zip`` (extract completely, then run ``AstraShell.exe``)."
+              "- **SBOM & runtime dependencies:** ``$sbom`` (CycloneDX 1.5) and ``$runtimeDeps``."
+              "- **Checksums & provenance:** Builds are unsigned; SHA-256 sums (``SHA256SUMS.txt``) and GitHub build provenance attestations are published for every release asset. Code signing is on the roadmap without a promised date."
+              ''
+              '### Verify before running'
+              '```powershell'
+              "Get-FileHash .\$setup, .\$zip, .\$sbom, .\$runtimeDeps -Algorithm SHA256"
+              "gh attestation verify .\$setup --repo $repo --signer-workflow `"$repo/.github/workflows/release-windows.yml`""
+              "gh attestation verify .\$zip --repo $repo --signer-workflow `"$repo/.github/workflows/release-windows.yml`""
+              "gh attestation verify .\SHA256SUMS.txt --repo $repo --signer-workflow `"$repo/.github/workflows/release-windows.yml`""
+              '```'
+            ) -join [Environment]::NewLine
+          }
+          $notesOut = Join-Path 'release-assets' 'release-notes.md'
+          [IO.File]::WriteAllText($notesOut, $notesBody, [Text.UTF8Encoding]::new($false))
 
           # A missing release is expected when publishing a new tag.
           $PSNativeCommandUseErrorActionPreference = $false
           gh release view $tag --repo $repo *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag @files --clobber --repo $repo
+            if ($LASTEXITCODE -ne 0) { throw "GitHub Release upload failed with exit code $LASTEXITCODE" }
+            gh release edit $tag --title "AstraShell $tag" --notes-file $notesOut --repo $repo
           } else {
-            gh release create $tag @files --verify-tag --title "AstraShell $tag" --notes $notes --repo $repo
+            gh release create $tag @files --verify-tag --title "AstraShell $tag" --notes-file $notesOut --repo $repo
           }
           if ($LASTEXITCODE -ne 0) { throw "GitHub Release update failed with exit code $LASTEXITCODE" }

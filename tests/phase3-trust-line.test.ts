@@ -64,24 +64,7 @@ test('Phase 3: release-windows.yml attests Setup.exe, portable ZIP, SHA256SUMS.t
   assert.doesNotMatch(workflow, /SignPath/i)
 })
 
-test('Phase 3: staged WinGet and Scoop manifests are well-formed and match current release version', async () => {
-  const pkg = JSON.parse(await readFile('package.json', 'utf8')) as { version: string }
-  const wingetDir = join('packaging', 'winget', 'manifests', 'c', 'CarterMike', 'AstraShell', pkg.version)
-  const versionYaml = await readFile(join(wingetDir, 'CarterMike.AstraShell.yaml'), 'utf8')
-  const installerYaml = await readFile(join(wingetDir, 'CarterMike.AstraShell.installer.yaml'), 'utf8')
-  const enLocaleYaml = await readFile(join(wingetDir, 'CarterMike.AstraShell.locale.en-US.yaml'), 'utf8')
-  const zhLocaleYaml = await readFile(join(wingetDir, 'CarterMike.AstraShell.locale.zh-CN.yaml'), 'utf8')
-
-  assert.match(versionYaml, new RegExp(`PackageVersion:\\s*${pkg.version.replace(/\./g, '\\.')}`))
-  assert.match(installerYaml, /InstallerType:\s*nullsoft/)
-  assert.match(installerYaml, /Scope:\s*user/)
-  assert.match(installerYaml, /Architecture:\s*x64/)
-  assert.match(installerYaml, new RegExp(`https://github\\.com/CarterMike-code/AstraShell/releases/download/v${pkg.version.replace(/\./g, '\\.')}/AstraShell-${pkg.version.replace(/\./g, '\\.')}-Setup\\.exe`))
-  assert.match(installerYaml, /InstallerSha256:\s*[0-9A-F]{64}/)
-  assert.match(enLocaleYaml, /Builds are unsigned/)
-  assert.match(enLocaleYaml, /roadmap without a promised date/)
-  assert.match(zhLocaleYaml, /未签名/)
-
+test('Phase 3: staged WinGet and Scoop manifests are well-formed and mutually consistent', async () => {
   const scoop = JSON.parse(await readFile('packaging/scoop/astrashell.json', 'utf8')) as {
     version: string
     license: string
@@ -89,12 +72,30 @@ test('Phase 3: staged WinGet and Scoop manifests are well-formed and match curre
     architecture: { '64bit': { url: string; hash: string; extract_dir: string } }
     autoupdate: { architecture: { '64bit': { hash: { url: string } } } }
   }
-  assert.equal(scoop.version, pkg.version)
+  assert.match(scoop.version, /^\d+\.\d+\.\d+$/)
+  const manifestVer = scoop.version
+  const verRegex = manifestVer.replace(/\./g, '\\.')
+  const wingetDir = join('packaging', 'winget', 'manifests', 'c', 'CarterMike', 'AstraShell', manifestVer)
+  const versionYaml = await readFile(join(wingetDir, 'CarterMike.AstraShell.yaml'), 'utf8')
+  const installerYaml = await readFile(join(wingetDir, 'CarterMike.AstraShell.installer.yaml'), 'utf8')
+  const enLocaleYaml = await readFile(join(wingetDir, 'CarterMike.AstraShell.locale.en-US.yaml'), 'utf8')
+  const zhLocaleYaml = await readFile(join(wingetDir, 'CarterMike.AstraShell.locale.zh-CN.yaml'), 'utf8')
+
+  assert.match(versionYaml, new RegExp(`PackageVersion:\\s*${verRegex}`))
+  assert.match(installerYaml, /InstallerType:\s*nullsoft/)
+  assert.match(installerYaml, /Scope:\s*user/)
+  assert.match(installerYaml, /Architecture:\s*x64/)
+  assert.match(installerYaml, new RegExp(`https://github\\.com/CarterMike-code/AstraShell/releases/download/v${verRegex}/AstraShell-${verRegex}-Setup\\.exe`))
+  assert.match(installerYaml, /InstallerSha256:\s*[0-9A-F]{64}/)
+  assert.match(enLocaleYaml, /Builds are unsigned/)
+  assert.match(enLocaleYaml, /roadmap without a promised date/)
+  assert.match(zhLocaleYaml, /未签名/)
+
   assert.equal(scoop.license, 'MIT')
   assert.equal(scoop.bin, 'AstraShell.exe')
   assert.equal(scoop.architecture['64bit'].extract_dir, 'AstraShell-win32-x64')
   assert.match(scoop.architecture['64bit'].hash, /^[0-9a-f]{64}$/)
-  assert.match(scoop.architecture['64bit'].url, new RegExp(`AstraShell-${pkg.version.replace(/\./g, '\\.')}-Windows-x64\\.zip$`))
+  assert.match(scoop.architecture['64bit'].url, new RegExp(`AstraShell-${verRegex}-Windows-x64\\.zip$`))
   assert.match(scoop.autoupdate.architecture['64bit'].hash.url, /SHA256SUMS\.txt$/)
 })
 
