@@ -814,7 +814,7 @@ export const zhCN = {
   'hosts.noJumpHost': '不使用跳板机',
   'hosts.tags': '标签',
   'hosts.commaSeparatedEGHkK8s': '逗号分隔，例如 hk, k8s',
-  'hosts.productionHostHighlightTheTabAndTerminal': '生产主机 · 标签与终端红色警示',
+  'hosts.productionHostHighlightTheTabAndTerminal': '生产主机 · 红色横幅提醒，重连时需核对后登录',
   'hosts.negotiateCompressionAfterSshLogin': '协商 SSH 登录后压缩',
   'hosts.terminalThemeForThisHost': '此主机终端配色',
   'hosts.useGlobalSettings': '跟随全局设置',

@@ -4,7 +4,7 @@ import { pasteLines, pasteNeedsGuard } from '../paste'
 import { templateParams } from '../templates'
 import { shouldPromptCredentials } from '../connection-errors'
 import { DemoFiles } from '../demo'
-import { id, shQuote, target } from '../shared'
+import { id, shQuote, target, visibleIdentity } from '../shared'
 import { Session } from '../session'
 import type { Credentials, Host, Snippet, SystemKind } from '../types'
 import { redactForChat, sensitiveFile } from '../privacy'
@@ -145,8 +145,10 @@ export const sessionMethods = {
   connect(host: Host, credentials: Credentials = {}, replace?: Session, chain: Host[] = [], splitFrom?: {id:string;axis:Axis}) {
     if (!host.demo && web) { this.show({type: 'login', host}); return }
     const session = this.create(host, credentials, chain)
+    // Reopening a dropped production profile from the sidebar also starts a new transport.
+    session.manualReconnect = !host.demo && (!!replace || (host.production === true &&
+      this.sessions.some(s => s.state === 'disconnected' && sameLogin(s.host, host))))
     if (replace && this.sessions.includes(replace)) {
-      session.manualReconnect = !host.demo
       this.sessions = this.sessions.map(s => s === replace ? session : s)
       this.replacePane(replace.id,session.id)
       replace.dispose()
@@ -161,7 +163,7 @@ export const sessionMethods = {
     const host = this.allHosts.find(h => h.id === session.host.id) ?? session.host
     if (host.demo) { this.connect(host, {}, session); return }
     if (!sameLogin(host, session.host) || !!host.production !== !!session.host.production) {
-      const describe = (h: Host) => (h.production ? uiText('terminal.production') + ' · ' : 'SSH · ') + h.user + '@' + target(h)
+      const describe = (h: Host) => (h.production ? uiText('terminal.production') + ' · ' : 'SSH · ') + visibleIdentity(h.user + '@' + target(h))
       this.show({
         type: 'confirm', danger: true, title: uiText('terminal.targetChanged'),
         message: uiText('terminal.compareTargets', describe(session.host), describe(host)),

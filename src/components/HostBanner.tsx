@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Fingerprint, RefreshCw, Server, TriangleAlert } from 'lucide-react'
-import { target } from '../core/shared'
+import { target, visibleIdentity } from '../core/shared'
 import { uiText } from '../core/ui-text'
 import type { Session } from '../core/session'
 import type { ReconnectReview } from '../core/types'
@@ -36,8 +36,8 @@ export function HostBanner({ ws, s }: UI & { s: Session }) {
   const production = !!review || s.host.production === true
   const temporary = !ws.hosts.some(host => host.id === s.host.id)
   // Use the SSH destination, never a renamed tab, terminal output, or the active pane.
-  const name = review?.hostName ?? s.host.name
-  const endpoint = review?.target ?? s.host.user + '@' + target(s.host)
+  const name = visibleIdentity(review?.hostName ?? s.host.name)
+  const endpoint = visibleIdentity(review?.target ?? s.host.user + '@' + target(s.host))
   const reconnected = s.state === 'connected' && s.reconnectedAt
   const Badge = production ? TriangleAlert : Server
   return <section className={'host-banner' + (production ? ' is-production' : '')}
@@ -50,7 +50,7 @@ export function HostBanner({ ws, s }: UI & { s: Session }) {
       <span className={'host-connection-state ' + s.state} role="status">
         {review ? uiText('terminal.reviewRequired') :
           retry ? <><Spinner/>{uiText('terminal.retrying')}</> :
-          s.state === 'connecting' ? <><Spinner/>{uiText('terminal.connecting')}</> :
+          s.state === 'connecting' ? null :
           s.state === 'disconnected' ? uiText('chrome.disconnected') :
           reconnected ? <><RefreshCw size={13}/>{uiText('terminal.reconnected')} <time>{new Date(reconnected).toTimeString().slice(0, 8)}</time></> :
           uiText('chrome.connected')}
@@ -62,9 +62,6 @@ export function HostBanner({ ws, s }: UI & { s: Session }) {
         {retry.hop && <span>{uiText('error.failedHop')}{retry.hop}</span>}
         <button className="link" onClick={() => s.retryNow()}>{uiText('error.retryNow')}</button>
         <button className="link" onClick={() => s.disconnect()}>{uiText('terminal.stopRetrying')}</button>
-      </div> :
-      s.state === 'connecting' ? <div className="host-banner-actions">
-        <button className="link" onClick={() => ws.close(s)}>{uiText('settings.cancel')}</button>
       </div> :
       temporary && s.state === 'connected' && <div className="host-banner-actions">
         <span>{uiText('terminal.temporaryConnection')}</span>

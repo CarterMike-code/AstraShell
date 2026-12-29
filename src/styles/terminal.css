@@ -87,6 +87,7 @@
 .stage .empty .button-group { margin-top: 14px }
 .stage .empty p { font-size: 13px; color: #9a9a9a }
 .stage .empty .secondary { color: #e5e5e5; border-color: rgb(255 255 255 / .18); background: rgb(255 255 255 / .04) }
+.connection-anchor { position: relative; flex: none; order: -1 }
 .connection-notice, .disconnect {
   position: absolute; background: #1a1a1af2; gap: 10px; border: 1px solid rgb(255 255 255 / .14);
   box-shadow: 0 8px 24px rgb(0 0 0 / .45); color: #e0e0e0; z-index: 4; padding: 8px 12px;

@@ -229,10 +229,13 @@ function TerminalPane({ws,session:s,dark}: UI & {session:Session;dark:boolean}) 
     {active && mounted && s.state==='connected' && !s.reconnectingInfo && ws.searchSession!==s.id &&
       <TerminalActions ws={ws} s={s}/>}
     {ws.searchSession === s.id && mounted && <SearchBar ws={ws} session={s}/>}
-    {s.state === 'connecting' && s.isLocal && <div className="connection-notice">
-      <Spinner/>{uiText('terminal.connecting')} {s.host.address}…
-      <button className="link" onClick={() => ws.close(s)}>{uiText('settings.cancel')}</button>
-    </div>}
+    {s.state === 'connecting' && !s.reconnectingInfo && !s.reconnectReview &&
+      <div className="connection-anchor">
+        <div className="connection-notice" role="status">
+          <Spinner/>{uiText('terminal.connecting')} {s.host.address}…
+          <button className="link" onClick={() => ws.close(s)}>{uiText('settings.cancel')}</button>
+        </div>
+      </div>}
     {s.state === 'disconnected' && <div className="disconnect">
       <div className="disconnect-main">
         <Unplug size={17}/>

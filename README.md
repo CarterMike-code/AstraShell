@@ -36,6 +36,14 @@ CPU, memory, disk, and network charts update over SSH. When CPU jumps, check the
 3. Select **Try Local Sandbox** to explore with sample data. For a real host, enter `user@host` and verify its SHA-256 fingerprint through a trusted channel.
 4. **Manual updates only.** AstraShell never auto-downloads or auto-installs updates. Inside the desktop app (**Settings → Extensions & Updates** or the update banner), you can manually check for a new release, download the installer with mandatory `SHA256SUMS.txt` SHA-256 verification, and click **Install now** to launch the interactive installer.
 
+## Check the host before reconnecting
+
+Each SSH pane shows the connection name, `user@address:port`, and connection state. A blue **SSH** badge means the profile is unmarked. A production server can be unmarked too. The banner identifies the SSH connection opened by AstraShell. It cannot track a nested `ssh` or a user switch with `su` inside the shell.
+
+In **Edit connection → Advanced options**, select **Production host** and save. New sessions display a red banner. Both automatic and manual reconnects pause before signing in to the destination. Check the account, address, port, and host fingerprint. If you're unsure, select **Cancel reconnect**.
+
+![Production reconnect review showing sample data](docs/images/production-reconnect-en.png)
+
 ## Verify a release
 
 AstraShell desktop builds are published for **Windows x64** only. Builds are unsigned, SHA-256 sums and build provenance are published, and signing is on the roadmap without a promised date. Every release built by [`.github/workflows/release-windows.yml`](.github/workflows/release-windows.yml) attaches:

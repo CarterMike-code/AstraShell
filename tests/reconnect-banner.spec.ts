@@ -158,6 +158,37 @@ test('manual production reconnect requests verification for the replacement sess
   await expect(banner(page)).toContainText('已重连')
 })
 
+test('opening a disconnected production profile again from the sidebar still requires a review', async ({ page }) => {
+  await boot(page)
+  const sessionId = await open(page, prod)
+  expect((await inspect(page)).sessions[0].mode).toBeUndefined()
+  await emit(page, { kind: 'closed', sessionId, reason: '连接已断开' })
+  await page.locator('.host-main').filter({ hasText: prod }).first().click()
+  await expect.poll(async () => (await inspect(page)).sessions.length).toBe(2)
+  expect((await inspect(page)).sessions[1].mode).toBe('reconnect')
+})
+
+test('a paused pane cannot join a new keyboard broadcast until a fresh selection after sign-in', async ({ page }) => {
+  await boot(page, true)
+  const sessionId = await open(page, prod)
+  await open(page, lab)
+  await review(page, sessionId, 'paused')
+  const production = page.getByRole('tab', { name: prod, exact: true })
+  await expect(production).toContainText('Review')
+  await page.getByRole('tab', { name: lab, exact: true }).click({ modifiers: ['Control'] })
+  await production.click({ modifiers: ['Control'] })
+  await expect(page.locator('.production-tab')).not.toHaveClass(/batch-selected/)
+  await production.click({ modifiers: ['Shift'] })
+  await expect(page.locator('.production-tab')).not.toHaveClass(/batch-selected/)
+  await production.click()
+  await banner(page).getByRole('button', { name: 'Confirm and sign in to production' }).click()
+  await emit(page, { kind: 'challenge-end', id: 'paused' })
+  await emit(page, { kind: 'reconnected', sessionId })
+  await expect(page.locator('.production-tab')).not.toHaveClass(/batch-selected/)
+  await production.click({ modifiers: ['Control'] })
+  await expect(page.locator('.production-tab')).toHaveClass(/batch-selected/)
+})
+
 test('editing a saved destination cannot silently retarget a disconnected terminal', async ({ page }) => {
   await boot(page)
   const sessionId = await open(page, prod)

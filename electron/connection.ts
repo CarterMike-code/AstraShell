@@ -261,17 +261,21 @@ export class RemoteConnection {
           hostVerifier: (key: Buffer, accept: VerifyCallback) => {
             // Pause only the destination handshake, after host trust and before user authentication.
             // Each transport has its own abort signal, so an old answer cannot unlock the next retry.
+            // On a failed handshake ssh2 has already closed. Calling accept(false) again can
+            // emit a second, unhandled error. A live rekey, on the other hand, is already ready.
+            const active = () => !this.closed && !signal.aborted && (ready || !prompts.signal.aborted)
             verify(hop.host, key, prompts.signal).then(async () => {
-              if (index === total - 1) {
-                const info = describeKey(target(hop.host), key)
-                if (!ready && hop.host.production && (isReconnect || this.openOptions.manualReconnect)) {
-                  const approved = await this.openOptions.confirmProductionReconnect?.(info, prompts.signal)
-                  if (approved !== true) throw fatalError('生产主机重连已取消或超时')
-                }
-                if (this.closed || signal.aborted || prompts.signal.aborted) return
-                this.verifiedHostKey = { target: info.target, algorithm: info.algorithm, fingerprint: info.fingerprint }
+              if (!active() || index !== total - 1) return
+              const info = describeKey(target(hop.host), key)
+              if (!ready && hop.host.production && (isReconnect || this.openOptions.manualReconnect)) {
+                const approved = await this.openOptions.confirmProductionReconnect?.(info, prompts.signal)
+                if (approved !== true) throw fatalError('生产主机重连已取消或超时')
               }
-            }).then(() => accept(!this.closed && !signal.aborted), err => {
+              if (active()) this.verifiedHostKey = { target: info.target, algorithm: info.algorithm, fingerprint: info.fingerprint }
+            }).then(() => {
+              if (active()) accept(true)
+            }, err => {
+              if (!active()) return
               verifyError = errorMessage(err)
               this.lastHop = hop.host.name
               accept(false)

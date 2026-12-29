@@ -816,7 +816,7 @@ export const en: Record<MessageKey, string> = {
   'hosts.noJumpHost': 'No jump host',
   'hosts.tags': 'Tags',
   'hosts.commaSeparatedEGHkK8s': 'Comma-separated, e.g. hk, k8s',
-  'hosts.productionHostHighlightTheTabAndTerminal': 'Production host · Highlight the tab and terminal in red',
+  'hosts.productionHostHighlightTheTabAndTerminal': 'Production host · Show a red banner and require confirmation on reconnect',
   'hosts.negotiateCompressionAfterSshLogin': 'Negotiate compression after SSH login',
   'hosts.terminalThemeForThisHost': 'Terminal theme for this host',
   'hosts.useGlobalSettings': 'Use global settings',
