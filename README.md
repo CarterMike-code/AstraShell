@@ -34,7 +34,7 @@ CPU, memory, disk, and network charts update over SSH. When CPU jumps, check the
 1. **Builds are unsigned.** SHA-256 sums and GitHub build provenance are published, and code signing is on the roadmap without a promised date. Verify downloaded release files before running them (see [Verify a release](#verify-a-release)).
 2. Run the Windows x64 installer (`AstraShell-<version>-Setup.exe`, per-user, no admin required) or extract the entire portable ZIP (`AstraShell-<version>-Windows-x64.zip`) and open `AstraShell.exe`.
 3. Select **Try Local Sandbox** to explore with sample data. For a real host, enter `user@host` and verify its SHA-256 fingerprint through a trusted channel.
-4. **Manual updates only.** AstraShell never auto-downloads or auto-installs updates. Inside the desktop app (**Settings → Extensions & Updates** or the update banner), you can manually check for a new release, download the installer with mandatory `SHA256SUMS.txt` SHA-256 verification, and click **Install now** to launch the interactive installer.
+4. **Manual updates only.** AstraShell never auto-downloads or auto-installs updates. Inside the desktop app (**Settings → Extensions & Updates** or the update banner), you can manually check for a new release, download the installer with fail-closed Sigstore build provenance + `SHA256SUMS.txt` verification, and click **Install now** to launch the interactive installer.
 
 ## Check the host before reconnecting
 

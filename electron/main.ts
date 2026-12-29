@@ -228,6 +228,7 @@ function registerIpc() {
   handle('link:open',(url:string)=>shell.openExternal(browserUrl(url)))
   const updateManager = new UpdateInstallerManager({
     updatesDir: join(app.getPath('userData'), 'updates'),
+    tufCacheDir: join(app.getPath('userData'), 'sigstore-tuf-cache'),
   })
   handle('update:check', async () => {
     const notice = await checkForReleaseUpdate({
