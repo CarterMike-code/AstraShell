@@ -14,6 +14,7 @@ import type {
   AiSessionSummary,
   AiStatus,
   AiUiAction,
+  ApprovalRecoverability,
 } from '../src/core/ai-types'
 import { defaultAiPolicy } from '../src/core/ai-types'
 import { actionNeedsApproval, detectRisk, productionApprovalReason } from '../src/core/beginner'
@@ -153,6 +154,20 @@ export class AgentApiServer {
   private port = DEFAULT_PORT
   private enabled = false
   private error = ''
+  private lastMcpClientName = ''
+
+  private sanitizeClientName(raw: unknown): string | undefined {
+    if (typeof raw !== 'string') return undefined
+    // oxlint-disable-next-line no-control-regex -- Strip control bytes from untrusted MCP client display names.
+    const clean = raw.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 48)
+    return clean || undefined
+  }
+
+  private requestClientName(req: IncomingMessage): string | undefined {
+    const header = req.headers['x-mcp-client'] ?? req.headers['x-client-name']
+    const fromHeader = this.sanitizeClientName(Array.isArray(header) ? header[0] : header)
+    return fromHeader ?? (this.lastMcpClientName || undefined)
+  }
 
   constructor(private deps: AgentHostDeps) {
     this.token = randomBytes(24).toString('base64url')
@@ -302,6 +317,7 @@ export class AgentApiServer {
       ) || `恢复 ${backup.path}`,
       risk: targetSession.production ? 'danger' : 'caution',
       source: 'user',
+      recoverability: backup.created ? 'trash' : 'irreversible',
       createdAt: Date.now(),
     })
     if (!approved) {
@@ -535,7 +551,7 @@ export class AgentApiServer {
     if(matches.length!==1)throw new RequestError(matches.length?'匹配多个会话，请指定唯一 sessionId':'找不到已连接会话',404)
     return matches[0]
   }
-  private async call(name:string, args:Record<string,unknown>, method:string, path:string, authorized:()=>boolean) {
+  private async call(name:string, args:Record<string,unknown>, method:string, path:string, authorized:()=>boolean, clientName?:string) {
     const spec=validateTool(name,args)
     const tool=name.slice('astrashell_'.length)
     const entry=this.recordAudit({method,path,tool,summary:spec.description.split('。')[0],status:'pending',source:'mcp'})
@@ -573,11 +589,11 @@ export class AgentApiServer {
       const id=session.id
       this.updateAudit(entry.id,{sessionId:id,hostId:session.hostId,hostName:session.hostName,source:'mcp'})
       guard()
-      const confirm=async(command:string,reason:string,risk:'safe'|'caution'|'danger'='caution')=>{
+      const confirm=async(command:string,reason:string,risk:'safe'|'caution'|'danger'='caution',recoverability:ApprovalRecoverability='irreversible')=>{
         const approved=await this.deps.requestApproval({
           id:entry.id,sessionId:id,hostName:session.hostName,hostUser:session.user,hostAddress:session.address,
           production:session.production===true,tool,command,reason:productionApprovalReason(session.production, reason) || reason,
-          risk,source:'mcp',createdAt:Date.now(),
+          risk,source:'mcp',...(clientName ? { clientName } : {}),recoverability,createdAt:Date.now(),
         })
         if(!approved)throw new RequestError('操作未获用户确认',403)
       }
@@ -599,7 +615,7 @@ export class AgentApiServer {
             requireConfirmDangerous:this.policy.requireConfirmDangerous,
           // oxlint-disable-next-line no-control-regex -- Interactive input with control bytes requires confirmation.
           }) || (interactive && /[\x00-\x1f\x7f]/.test(command))
-          if(needsConfirm)await confirm(command,risk.reason||'终端输入可能改变系统状态',risk.level)
+          if(needsConfirm)await confirm(command,risk.reason||'终端输入可能改变系统状态',risk.level,'irreversible')
           guard(key)
           if(!interactive)return this.deps.exec(id,command,Number(args.timeoutMs??30000))
           await this.deps.sendInput(id,command,args.appendEnter!==false)
@@ -639,9 +655,9 @@ export class AgentApiServer {
           const detail=action.op==='rename'?' → '+action.target:action.op==='chmod'?' '+action.mode.toString(8):action.op==='write'?' · '+Buffer.byteLength(action.text)+' B':''
           if (action.op === 'remove') {
             const preview = removalPreview(action)
-            await confirm(preview.detail, preview.reason, 'danger')
+            await confirm(preview.detail, preview.reason, 'danger', 'trash')
           } else {
-            await confirm(action.op+' '+remote+detail,'外部 Agent 申请更改远端文件','caution')
+            await confirm(action.op+' '+remote+detail,'外部 Agent 申请更改远端文件','caution','snapshot')
           }
           guard('allowFileWrite')
           if (this.deps.undoManager) {
@@ -793,13 +809,22 @@ export class AgentApiServer {
     const url=new URL(req.url||'/',this.status.endpoint)
     const path=url.pathname
     try {
+      const clientName = this.requestClientName(req)
       if(path==='/mcp') {
         if(method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'请使用 POST'})}
         const header=req.headers['mcp-protocol-version']
         if(header!==undefined && !protocolVersions.includes(String(header)))return sendJson(res,400,rpcError(null,-32600,'Unsupported protocol version'))
         let body
         try{body=await readJsonBody(req)}catch(e){return sendJson(res,400,rpcError(null,-32700,errorMessage(e)))}
-        const response=await dispatchMcp(body,(tool,args)=>this.call(tool,args,method,path,authorized), note => this.broadcast('progress', note))
+        const response=await dispatchMcp(
+          body,
+          (tool,args)=>this.call(tool,args,method,path,authorized,clientName ?? (this.lastMcpClientName || undefined)),
+          note => this.broadcast('progress', note),
+          name => {
+            const clean = this.sanitizeClientName(name)
+            if (clean) this.lastMcpClientName = clean
+          },
+        )
         if(!response){res.writeHead(202,{'Cache-Control':'no-store'});res.end();return}
         return sendJson(res,200,response)
       }
@@ -821,7 +846,7 @@ export class AgentApiServer {
       const args=method==='GET'?Object.fromEntries(url.searchParams):await readJsonBody(req)
       if(match)args.sessionId=decodeURIComponent(match[1])
       if(method==='GET' && args.lines!==undefined)args.lines=Number(args.lines)
-      const result=await this.call('astrashell_'+route,args,method,pattern,authorized)
+      const result=await this.call('astrashell_'+route,args,method,pattern,authorized,clientName)
       sendJson(res,200,result)
     } catch(e){sendJson(res,e instanceof RequestError?e.status:400,{error:errorMessage(e)})}
   }

@@ -99,6 +99,7 @@
 .agent-undo { margin:3px 0 7px 24px; font-size:12px }
 .approval-card { display:flex; flex-direction:column; gap:8px; padding:10px; border:1px solid var(--line); background:var(--fill); }
 .approval-card.danger, .approval-card.production { border-color:color-mix(in srgb, var(--danger) 40%, var(--line)); }
+.approval-card.irreversible { border-color:color-mix(in srgb, var(--danger) 55%, var(--line)); border-left:3px solid var(--danger); background:color-mix(in srgb, var(--danger) 4%, var(--fill)); }
 .approval-card-head { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; }
 .approval-risk { font-size:11px; padding:1px 6px; border-radius:4px; }
 .approval-risk.danger { color:var(--danger); background:color-mix(in srgb, var(--danger) 12%, transparent); }
@@ -106,9 +107,18 @@
 .approval-risk.safe { color:var(--muted); }
 .approval-source { margin-left:auto; color:var(--muted); font-size:11px; }
 .approval-meta { display:grid; gap:4px; margin:0; }
-.approval-meta div { display:grid; grid-template-columns:72px 1fr; gap:8px; font-size:12px; }
+.approval-meta div { display:grid; grid-template-columns:72px 1fr; gap:8px; font-size:12px; align-items:start; }
 .approval-meta dt { color:var(--muted); }
 .approval-meta dd { margin:0; overflow-wrap:anywhere; }
+.approval-host-cell { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.approval-env { font-size:11px; padding:1px 6px; border-radius:4px; font-weight:500; white-space:nowrap; }
+.approval-env.production { color:var(--danger); background:color-mix(in srgb, var(--danger) 14%, transparent); border:1px solid color-mix(in srgb, var(--danger) 40%, transparent); }
+.approval-env.standard { color:var(--muted); background:var(--over); border:1px solid var(--line); }
+.approval-recoverability { display:inline-flex; align-items:center; gap:4px; font-size:11.5px; padding:2px 7px; border-radius:4px; font-weight:500; }
+.approval-recoverability.snapshot { color:var(--ui-success); background:color-mix(in srgb, var(--ui-success) 12%, transparent); border:1px solid color-mix(in srgb, var(--ui-success) 32%, transparent); }
+.approval-recoverability.trash { color:var(--accent); background:color-mix(in srgb, var(--accent) 12%, transparent); border:1px solid color-mix(in srgb, var(--accent) 32%, transparent); }
+.approval-recoverability.irreversible { color:var(--danger); background:color-mix(in srgb, var(--danger) 16%, transparent); border:1px solid color-mix(in srgb, var(--danger) 50%, transparent); font-weight:600; }
+.approval-irreversible-banner { border:1px solid color-mix(in srgb, var(--danger) 45%, transparent); font-weight:500; }
 .approval-command { max-height:160px; }
 .approval-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:6px; }
 .approval-actions button { display:inline-flex; align-items:center; gap:4px; }

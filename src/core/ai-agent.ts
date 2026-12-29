@@ -13,6 +13,7 @@ import {
 import { redactForChat, sensitiveFile } from './privacy'
 import type { Session } from './session'
 import { errorMessage, formatBytes, id, paths } from './shared'
+import type { ApprovalRecoverability } from './ai-types'
 import type {
   AgentStepRecord,
   AgentToolCall,
@@ -114,6 +115,17 @@ export const DELEGATE_TOOL: AgentToolDef = {
     },
     required: ['task'],
   },
+}
+
+export function inferToolRecoverability(call: AgentToolCall): ApprovalRecoverability {
+  const args = call.arguments || {}
+  if (call.name === 'write_file' || call.name === 'edit_file') return 'snapshot'
+  if (call.name === 'manage_ops' && args.action === 'sftp_action') {
+    const op = String(args.sftpOp || '')
+    if (op === 'remove') return 'trash'
+    if (op === 'mkdir' || op === 'rename' || op === 'chmod') return 'snapshot'
+  }
+  return 'irreversible'
 }
 
 export function describeToolCall(call: AgentToolCall): { label: string; detail: string; risk: RiskLevel; reason?: string } {
@@ -448,6 +460,7 @@ export async function runAgentLoop(opts: RunAgentOptions): Promise<AgentResult> 
         hostName: originHost?.name,
         production,
         source: 'ai',
+        recoverability: inferToolRecoverability(call),
         state: needsApproval && !editing ? 'awaiting' : 'running',
       }
       steps.push(step)

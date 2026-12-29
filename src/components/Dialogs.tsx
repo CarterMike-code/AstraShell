@@ -154,6 +154,7 @@ export function Dialogs({ws}:UI) {
           <ApprovalCard
             model={{
               source: sheet.request.source ?? 'mcp',
+              clientName: sheet.request.clientName,
               hostName: sheet.request.hostName,
               hostUser: sheet.request.hostUser,
               hostAddress: sheet.request.hostAddress,
@@ -161,6 +162,7 @@ export function Dialogs({ws}:UI) {
               action: sheet.request.command,
               risk: sheet.request.risk ?? 'danger',
               reason: sheet.request.reason,
+              recoverability: sheet.request.recoverability,
               canFill: /exec|command|send|terminal/i.test(sheet.request.tool),
             }}
             onReject={() => ws.respondAiApproval(sheet.request.id, false)}

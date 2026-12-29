@@ -250,6 +250,7 @@ export interface AgentStepRecord {
   hostName?: string
   production?: boolean
   source?: 'ai' | 'mcp'
+  recoverability?: import('./ai-types').ApprovalRecoverability
   state: 'running' | 'awaiting' | 'done' | 'denied' | 'error' | 'stopped'
   output?: string
   durationMs?: number

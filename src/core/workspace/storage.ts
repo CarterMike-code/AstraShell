@@ -32,6 +32,21 @@ export function savedPermission(): 'ask' | 'guarded' | 'auto' {
   const value = read<unknown>('agentPermission', 'ask')
   return value === 'auto' || value === 'guarded' ? value : 'ask'
 }
+export type MonitorPreference = 'open' | 'closed' | null
+export function savedMonitorPreference(): MonitorPreference {
+  const value = read<unknown>('monitorPreference', null)
+  return value === 'open' || value === 'closed' ? value : null
+}
+export function resolveMonitorVisibility(opts: {
+  wide: boolean
+  hasConnected: boolean
+  preference: MonitorPreference
+}): boolean {
+  if (!opts.wide) return false
+  if (opts.preference === 'open') return true
+  if (opts.preference === 'closed') return false
+  return opts.hasConnected
+}
 export function normalizeChatTurns(stored: unknown): ChatTurnItem[] {
   if (!Array.isArray(stored)) return []
   const turns: ChatTurnItem[] = []

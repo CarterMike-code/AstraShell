@@ -111,6 +111,7 @@ export const sessionMethods = {
     session.onMatch=()=>this.notify(session.label+uiText('workspace.terminalOutputMatchedAnAlertRule'),'info')
     session.token=()=>this.aiStatus.token
     session.onConnected=()=>{
+      this.syncMonitorOnConnectionChange()
       const saved=this.hosts.find(h=>h.id===host.id&&sameLogin(h,host))
       if(!saved||host.demo||session.isLocal)return
       this.recent=[{id:host.id,time:Date.now()},...(Array.isArray(this.recent)?this.recent:[]).filter(x=>x&&x.id!==host.id)].slice(0,12)
@@ -156,6 +157,9 @@ export const sessionMethods = {
     if(splitFrom&&(this.split?this.panes.includes(splitFrom.id):this.activeId===splitFrom.id))
       this.splitPane(splitFrom.id,splitFrom.axis,session.id)
     else this.activate(session)
+    const beforeMonitor = this.monitor
+    this.syncMonitorOnConnectionChange()
+    if (this.monitor !== beforeMonitor) this.update()
     return session
   },
 
@@ -192,6 +196,7 @@ export const sessionMethods = {
     if(this.batchSelected.size<2)this.broadcastInput=false
     if (this.searchSession === session.id) this.searchSession = ''
     session.dispose()
+    this.syncMonitorOnConnectionChange()
     this.update()
     this.refocus()
   },

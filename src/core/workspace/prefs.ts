@@ -7,7 +7,7 @@ import { parseCustomTheme, registerCustomThemes } from '../themes'
 import type { Preferences } from '../types'
 import type { Workspace } from '../workspace'
 import { web, type DrawerPage, type InspectorTab, type Sheet, type Option, type Anchor } from './types'
-import { read, store, applyLocale } from './storage'
+import { read, resolveMonitorVisibility, store, applyLocale } from './storage'
 
 export const prefMethods = {
   scheduleLayout() {
@@ -72,11 +72,35 @@ export const prefMethods = {
     this.update()
   },
 
+  syncMonitorOnConnectionChange(initial = false) {
+    const hasConnected = this.connected.length > 0
+    if (initial) {
+      this.monitor = resolveMonitorVisibility({
+        wide: !this.overlayMonitor,
+        hasConnected,
+        preference: this.monitorPreference,
+      })
+      return
+    }
+    if (this.monitorPreference !== null || this.split || this.focused || this.overlayMonitor) return
+    if (hasConnected) {
+      this.monitor = true
+    } else if (this.inspectorTab === 'monitor') {
+      this.monitor = false
+    }
+  },
+
   resize() {
     const width = window.innerWidth
     const breakpoint = this.narrow !== (width < 880) || this.overlayMonitor !== (width < 1120)
     if (this.narrow !== (width < 880)) this.side = width >= 880
-    if (this.overlayMonitor !== (width < 1120)) this.monitor = width >= 1120
+    if (this.overlayMonitor !== (width < 1120)) {
+      this.monitor = resolveMonitorVisibility({
+        wide: width >= 1120,
+        hasConnected: this.connected.length > 0,
+        preference: this.monitorPreference,
+      })
+    }
     if (this.mobile !== (width < 650)) this.bottom = width >= 650
     this.height = window.innerHeight
     this.screen = width
@@ -95,6 +119,10 @@ export const prefMethods = {
       this.focused = false
       this[which] = true
     } else this[which] = !this[which]
+    if (which === 'monitor') {
+      this.monitorPreference = this.monitor ? 'open' : 'closed'
+      this.persist('monitorPreference', this.monitorPreference)
+    }
     if (which === 'side' && this.side && this.overlayMonitor) this.monitor = false
     if (which === 'monitor' && this.monitor && this.narrow) this.side = false
     this.update()
@@ -160,6 +188,8 @@ export const prefMethods = {
     this.focused = false
     this.inspectorTab = tab
     this.monitor = true
+    this.monitorPreference = 'open'
+    this.persist('monitorPreference', 'open')
     if (this.narrow) this.side = false
     this.update()
   },

@@ -22,7 +22,8 @@ import {
 } from './workspace/types'
 import {
   read, restoreLockLocale, applyLocale, savedMaxTurns, savedCommandTimeout, savedPermission,
-  savedChatThreads, savedHosts, savedProviders, initialPrefs, threadTitleFromTurns,
+  savedMonitorPreference, savedChatThreads, savedHosts, savedProviders, initialPrefs, threadTitleFromTurns,
+  type MonitorPreference,
 } from './workspace/storage'
 import { hostMethods } from './workspace/hosts'
 import { sessionMethods } from './workspace/sessions'
@@ -139,7 +140,8 @@ export class Workspace {
   screen = window.innerWidth
   height = window.innerHeight
   side = this.screen >= 880
-  monitor = this.screen >= 1120
+  monitorPreference: MonitorPreference = savedMonitorPreference()
+  monitor = false
   bottom = this.height > 600 && this.screen >= 650
   sideWidth = read<number>('sideWidth', 0)
   monitorWidth = read<number>('monitorWidth', 0)
@@ -178,6 +180,7 @@ export class Workspace {
       }
       this.activeId = this.sessions[0]?.id ?? ''
     }
+    this.syncMonitorOnConnectionChange(true)
     this.layoutReady = true
     if (window.astra) {
       window.astra.aiStatus().then(status => { this.aiStatus = status; this.update() }, () => {})
@@ -255,9 +258,9 @@ export class Workspace {
           break
         }
         case 'output': this.sessions.find(s => s.id === ev.sessionId)?.output(ev.data); break
-        case 'closed': this.sessions.find(s => s.id === ev.sessionId)?.closed(ev.code ? '[' + ev.code + '] ' + ev.reason : ev.reason, ev.hop); break
+        case 'closed': this.sessions.find(s => s.id === ev.sessionId)?.closed(ev.code ? '[' + ev.code + '] ' + ev.reason : ev.reason, ev.hop); this.syncMonitorOnConnectionChange(); this.update(); break
         case 'reconnecting': this.sessions.find(s => s.id === ev.sessionId)?.reconnecting(ev.attempt, ev.delayMs, ev.hop, ev.reason); this.update(); break
-        case 'reconnected': this.sessions.find(s => s.id === ev.sessionId)?.reconnected(); this.update(); break
+        case 'reconnected': this.sessions.find(s => s.id === ev.sessionId)?.reconnected(); this.syncMonitorOnConnectionChange(); this.update(); break
         case 'power-resume': {
           for (const session of this.sessions) if (session.state === 'connected') session.refreshDisplay()
           this.update()
@@ -400,6 +403,7 @@ export class Workspace {
   restoreSavedLayout() { return prefMethods.restoreSavedLayout.call(this) }
   persist(key: string, data: unknown) { return prefMethods.persist.call(this, key, data) }
   preference<K extends keyof Preferences>(key: K, value: Preferences[K]) { return prefMethods.preference.call(this, key, value) }
+  syncMonitorOnConnectionChange(initial = false) { return prefMethods.syncMonitorOnConnectionChange.call(this, initial) }
   resize() { return prefMethods.resize.call(this) }
   saveSizes() { return prefMethods.saveSizes.call(this) }
   toggle(which: 'side' | 'bottom' | 'monitor' | 'focused') { return prefMethods.toggle.call(this, which) }

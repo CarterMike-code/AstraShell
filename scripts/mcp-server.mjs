@@ -48,18 +48,27 @@ function loadConnection() {
   throw new Error('请先在 AstraShell 启用本机 MCP 服务。')
 }
 
+let detectedClientName = ''
+
 // Deliberately forward the entire protocol. Tools, versions and policy live in the app.
 async function forward(line) {
   let msg
   try { msg = JSON.parse(line) } catch {
     return {jsonrpc:'2.0',id:null,error:{code:-32700,message:'Parse error'}}
   }
+  if (msg?.method === 'initialize' && typeof msg?.params?.clientInfo?.name === 'string') {
+    // oxlint-disable-next-line no-control-regex -- Strip control bytes before forwarding client name header.
+    const clean = msg.params.clientInfo.name.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 48)
+    if (clean) detectedClientName = clean
+  }
   try {
     const {url,token}=loadConnection()
     if(!/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(url) || !token) throw new Error()
+    const headers = {'Content-Type':'application/json',Accept:'application/json, text/event-stream',Authorization:'Bearer '+token}
+    if (detectedClientName) headers['X-MCP-Client'] = detectedClientName
     const response=await fetch(url+'/mcp',{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(300000),
-      headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream',Authorization:'Bearer '+token},
+      headers,
       body:line,
     })
     if(response.status===202)return

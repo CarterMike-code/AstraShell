@@ -37,6 +37,7 @@ export interface AiStatus {
 export type AiAuditStatus = 'ok' | 'denied' | 'pending' | 'error' | 'cancelled'
 export type AiAuditSource = 'user' | 'ai' | 'mcp'
 export type AiRiskLevel = 'safe' | 'caution' | 'danger'
+export type ApprovalRecoverability = 'snapshot' | 'trash' | 'irreversible'
 
 export interface AiAuditEntry {
   id: string
@@ -71,6 +72,8 @@ export interface AiApprovalRequest {
   reason: string
   risk?: AiRiskLevel
   source?: AiAuditSource
+  clientName?: string
+  recoverability?: ApprovalRecoverability
   createdAt: number
 }
 
