@@ -45,7 +45,7 @@ c8 counts all TypeScript and TSX sources in `src/` and TypeScript sources in `el
 
 Use loopback fixtures and mock model responses in tests. Avoid production hosts, real keys, and existing MCP client settings. Include light and dark screenshots for UI changes, with any sensitive details removed.
 
-For documentation changes, keep [English](README.md) and [简体中文](README.zh-CN.md) in sync. Check relative links, Mermaid diagrams, download names, and screenshot captions. New documentation images belong under `docs/images/`.
+For documentation changes, keep [English](README.md) and [简体中文](README.zh-CN.md) in sync. Check relative links, Mermaid diagrams, download names, and screenshot captions. New documentation images belong under `docs/images/`. For releases, start from [docs/RELEASE_NOTES_TEMPLATE.md](docs/RELEASE_NOTES_TEMPLATE.md) and include the current command guardrail test suite count and pass status.
 
 ---
 
@@ -67,4 +67,4 @@ c8 统计 `src/` 下的 TypeScript 和 TSX 文件以及 `electron/` 下的 TypeS
 
 请使用本地回环服务和模拟模型，避免连接生产主机、读取真实密钥或修改现有 MCP 客户端配置。界面改动请附上已脱敏的深浅色截图。
 
-修改首页时请同步[英文版](README.md)与[简体中文版](README.zh-CN.md)，检查相对链接、Mermaid 图、下载文件名和截图说明。文档图片存放在 `docs/images/` 中。
+修改首页时请同步[英文版](README.md)与[简体中文版](README.zh-CN.md)，检查相对链接、Mermaid 图、下载文件名和截图说明。文档图片存放在 `docs/images/` 中。发版说明请基于 [docs/RELEASE_NOTES_TEMPLATE.md](docs/RELEASE_NOTES_TEMPLATE.md) 编写，并公布当次发布的命令护栏测试集条数与通过情况。

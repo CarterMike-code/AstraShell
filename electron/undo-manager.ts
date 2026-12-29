@@ -699,6 +699,7 @@ export class UndoManager {
         reason: productionApprovalReason(session.host.production, preview.reason) || preview.reason,
         risk: preview.risk,
         source: 'user',
+        recoverability: record.kind === 'file-edit' && record.created ? 'trash' : 'irreversible',
         createdAt: this.now(),
       })
 
@@ -893,6 +894,7 @@ export class UndoManager {
         ) || `彻底删除远程回收站中的 ${record.path}。此操作不可恢复。`,
         risk: 'danger',
         source: 'user',
+        recoverability: 'irreversible',
         createdAt: this.now(),
       })
 

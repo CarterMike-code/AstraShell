@@ -137,7 +137,39 @@ export const COMMON_DIRS = [
   { get label() { return uiText('beginner.temporaryDirectory') }, path: '/tmp', get hint() { return uiText('beginner.stagingAndCache') } },
 ]
 
-const SYSTEM_PATH = String.raw`['"]?\/(?:etc|boot|usr|bin|sbin|lib|lib64|dev|sys|proc|root)(?:\/|\b)`
+const SYSTEM_PATH = String.raw`['"]?\/(?:etc|boot|usr|bin|sbin|lib|lib64|dev|sys|proc|root|var\/spool\/cron)(?:\/|\b)`
+const SHELL_BIN = String.raw`(?:\/(?:usr\/)?(?:local\/)?bin\/)?(?:ba|z|k|da|a|c|tc|fi)?sh`
+const INTERPRETER_BIN = String.raw`(?:\/(?:usr\/)?(?:local\/)?bin\/)?(?:(?:ba|z|k|da|a|c|tc|fi)?sh|python(?:\d+(?:\.\d+)?)?|perl|ruby|node|php)`
+
+/**
+ * Produces a best-effort de-obfuscated view of a command strictly for scanning DANGER_PATTERNS.
+ * Never feed this output into readOnlyPipeline() — normalization can only tighten classification.
+ */
+function normalizeForRiskScan(raw: string): string {
+  let text = raw.replace(/\$\{?IFS\}?/g, ' ')
+
+  // Expand simple inline shell variable assignments such as `a=rm; $a -rf /` or `c=r; d=m; ${c}${d} -rf /`.
+  const vars = new Map<string, string>()
+  const assignRe = /(?:^|[;&|]\s*)(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(?:'([^']*)'|"([^"]*)"|([^\s;&|]+))/g
+  for (const m of text.matchAll(assignRe)) {
+    const val = m[2] ?? m[3] ?? m[4] ?? ''
+    vars.set(m[1], val)
+  }
+  if (vars.size > 0) {
+    text = text.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)\b/g, (whole, braced, plain) => {
+      const key = braced || plain
+      return vars.has(key) ? vars.get(key)! : whole
+    })
+  }
+
+  // Collapse quote splitting (`r''m`, `r"m"`, `'r'm`) and backslash escapes inside command tokens (`r\m`, `\rm`).
+  text = text
+    .replace(/''|""/g, '')
+    .replace(/(^|[\s;|&(])((?:[A-Za-z0-9_./-]*['"][^'"\s]*['"][A-Za-z0-9_./-]*)+)/g, (_m, lead: string, token: string) => lead + token.replace(/['"]/g, ''))
+    .replace(/(^|[\s;|&(])([A-Za-z0-9_./-]*\\[A-Za-z][A-Za-z0-9_./\\-]*)/g, (_m, lead: string, token: string) => lead + token.replace(/\\([A-Za-z0-9_./-])/g, '$1'))
+
+  return text
+}
 
 const DANGER_PATTERNS: Array<[RegExp, string]> = [
   [/\brm\s+(-[a-zA-Z]*[rf][a-zA-Z]*\s+|--recursive\b|--force\b).*(\/\s*$|\/\*|\s~\/?\s*$|\s\.\s*$)/, '可能递归删除系统或主目录文件'],
@@ -146,20 +178,33 @@ const DANGER_PATTERNS: Array<[RegExp, string]> = [
   [/\bdd\b[\s\S]*\bof=/, 'dd 会按块覆写目标，路径写错会造成不可逆数据丢失'],
   [/\b(shutdown|poweroff|halt|reboot)\b|\binit\s+[06]\b/, '会导致服务器关机或重启，当前连接将断开'],
   [/\bchmod\s+(-R\s+)?777\s+\//, '将系统目录改为所有人可写，存在严重安全风险'],
-  [/\bchmod\b(?:\s+-[a-zA-Z]*R[a-zA-Z]*|\s+[0-7]*777\b|\s+a\+rwx\b)/, '将大幅放开或递归修改权限，可能导致未授权写入'],
-  [/\bchown\b(?:\s+-[a-zA-Z]*R[a-zA-Z]*|\s+\S+\s+\/(?:\s|$))/, '将递归或对根路径修改所有者，可能破坏系统服务'],
+  [/\bchmod\b(?:\s+-[a-zA-Z]*R[a-zA-Z]*|\s+--recursive\b|\s+[0-7]*777\b|\s+a\+rwx\b|\s+[ugoa]*\+[rwxXst]*s\b|\s+[2467][0-7]{3}\b)/, '将大幅放开或递归修改权限，可能导致未授权写入'],
+  [/\bchown\b(?:\s+-[a-zA-Z]*R[a-zA-Z]*|\s+--recursive\b|\s+\S+\s+\/(?:\s|$))/, '将递归或对根路径修改所有者，可能破坏系统服务'],
+  [new RegExp(String.raw`\b(?:chmod|chown)\b[\s\S]*\s` + SYSTEM_PATH), '修改系统路径权限或所有者可能导致提权或破坏系统服务'],
   [/:\(\)\s*\{\s*:\|:&\s*\}\s*;:/, '检测到 Fork 炸弹命令，会导致系统卡死'],
   [/>\s*\/dev\/sd[a-z]/, '直接覆写硬盘设备，会造成不可逆数据丢失'],
   [/\b(?:iptables|ip6tables)\b.*(?:-[FXP]|--flush|--delete-chain)|\bnft\s+flush\b|\bufw\s+(disable|reset)\b/, '将更改网络访问策略，可能导致连接中断'],
+  [/\bsystemctl\s+(?:disable|mask)\b|\bsystemctl\s+stop\s+(?:sshd?|firewalld|ufw|network|NetworkManager|systemd-networkd)\b|\bservice\s+(?:sshd?|firewalld|ufw|networking)\s+stop\b/, '禁用、屏蔽服务或停止 SSH/防火墙可能导致失联或安全防护失效'],
   [/\b(?:userdel|groupdel|deluser|delgroup|wipefs|shred)\b/, '可能删除账户或不可逆地清除数据'],
-  [new RegExp(String.raw`(?:>{1,2}\|?\s*|\btee\b(?:\s+-\w+)*)\s*` + SYSTEM_PATH), '将写入系统路径，请核对目标和备份'],
+  [new RegExp(String.raw`(?:>{1,2}\|?\s*|\btee\b(?:\s+(?:-\w+|--[a-z-]+))*)\s*` + SYSTEM_PATH), '将写入系统路径，请核对目标和备份'],
   [/\bsed\b[\s\S]*(?:^|\s)(?:-[a-zA-Z]*i[a-zA-Z]*|--in-place)\b/, 'sed -i 会直接改写文件，请先核对路径与备份'],
   [/\btee\b/, 'tee 会把输出写入文件，可能覆盖现有内容'],
-  [/\b(?:ba|z|k|da)?sh\b(?:\s+-[^\s]+)*\s+-[a-zA-Z]*c[a-zA-Z]*\b/, '通过 shell -c 执行字符串，内部命令可能被隐藏'],
-  [/\bpython(?:\d+(?:\.\d+)?)?\s+(?:-[^\s]+\s+)*-c\b/, 'python -c 可执行任意代码，请核对完整脚本'],
-  [/\b(?:perl|ruby|node|php)\s+(?:-[^\s]+\s+)*-(?:e|r)\b/, '解释器内联脚本可执行任意代码，请核对完整内容'],
+  [new RegExp(String.raw`\b(?:curl|wget)\b[\s\S]*\|\s*(?:sudo\s+)?(?:env\s+)?` + INTERPRETER_BIN + String.raw`\b`), '从网络下载并直接交给 Shell 或解释器执行，存在高危供应链风险'],
+  [new RegExp(String.raw`\b(?:` + INTERPRETER_BIN + String.raw`|source|\.)\s+<\([\s\S]*\b(?:curl|wget)\b`), '从网络下载并直接交给 Shell 或解释器执行，存在高危供应链风险'],
+  [new RegExp(String.raw`\b(?:base64|openssl\s+(?:base64|enc)|xxd)\b[\s\S]*?(?:-d|--decode|-r)\b[\s\S]*\|\s*(?:sudo\s+)?(?:env\s+)?(?:` + INTERPRETER_BIN + String.raw`|eval|xargs)\b`), '解码 Base64/编码载荷并直接执行会隐藏真实命令，存在严重风险'],
+  [new RegExp(String.raw`\b(?:` + SHELL_BIN + String.raw`|source|\.)\s+<\([\s\S]*\b(?:base64|openssl\s+(?:base64|enc)|xxd)\b[\s\S]*(?:-d|--decode|-r)\b`), '解码 Base64/编码载荷并直接执行会隐藏真实命令，存在严重风险'],
+  [new RegExp(String.raw`\b` + SHELL_BIN + String.raw`\b(?:\s+-[^\s]+)*\s+-[a-zA-Z]*c[a-zA-Z]*\b`), '通过 shell -c 执行字符串，内部命令可能被隐藏'],
+  [new RegExp(String.raw`\|\s*(?:sudo\s+)?(?:env\s+)?` + SHELL_BIN + String.raw`(?:\s+-[a-zA-Z]+)?(?:\s|$)`), '通过管道将文本直接交给 Shell 执行可能隐藏危险命令'],
+  [/\bpython(?:\d+(?:\.\d+)?)?\s+(?:-[^\s]+\s+)*-[a-zA-Z]*c\b/, 'python -c 可执行任意代码，请核对完整脚本'],
+  [/\b(?:perl|ruby|node|php)\s+(?:-[^\s]+\s+)*(?:-[a-zA-Z]*[eErRp]\b|--(?:eval|print)\b)/, '解释器内联脚本可执行任意代码，请核对完整内容'],
+  [/\b(?:g|m)?awk\b[\s\S]*\bsystem\s*\(/, 'awk system() 可执行任意外部命令，请核对完整脚本'],
+  [new RegExp(String.raw`\b` + INTERPRETER_BIN + String.raw`\b[^\n|;&]*<<-?`), '通过 Heredoc 向解释器或 Shell 传入脚本可执行任意代码，请核对完整内容'],
   [/\beval\b/, 'eval 会把字符串当作命令执行，存在注入风险'],
   [/\bfind\b[\s\S]*\s-delete\b/, 'find -delete 会直接删除匹配文件'],
+  [/\bfind\b[\s\S]*\s-(?:exec|execdir|ok|okdir)\b[\s\S]*?\b(?:rm|unlink|(?:ba|z|k|da)?sh)\b/, 'find -delete 或 -exec rm 会直接删除匹配文件'],
+  [/\$'(?:\\x[0-9a-fA-F]{2}|\\[0-7]{3})|\$\{?IFS\}?/, '检测到变量拼接、引号拆分或编码混淆写法，可能隐藏危险命令'],
+  [/(?:^|[;&|]\s*)(?:[a-zA-Z0-9_./-]*['"][^'"\s]*['"][a-zA-Z0-9_./-]+|[a-zA-Z0-9_./-]+['"][^'"\s]*['"][a-zA-Z0-9_./-]*|[a-zA-Z0-9_./-]*\\[a-zA-Z][a-zA-Z0-9_./-]*)(?:\s|$)/, '检测到变量拼接、引号拆分或编码混淆写法，可能隐藏危险命令'],
+  [/(?:^|[;&|]\s*)(?:\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_]*\}|\$\([^)]+\)|`[^`]+`)/, '检测到变量拼接、引号拆分或编码混淆写法，可能隐藏危险命令'],
   [/\bdrop\s+(database|table)\b/i, '包含数据库删除操作，请确认已备份数据'],
 ]
 
@@ -191,20 +236,22 @@ function readOnlyPipeline(text: string): boolean {
 
 const CAUTION_PATTERNS: Array<[RegExp, string]> = [
   [/\bsudo\b/, '使用管理员权限执行，请确认命令来源可信'],
-  [/\b(systemctl|service)\s+(restart|stop|reload)\b/, '会重启或停止系统服务，可能短暂影响线上访问'],
+  [/\bsystemctl\s+(?:start|stop|restart|reload|enable|try-restart)\b|\bservice\s+\S+\s+(?:start|stop|restart|reload|force-reload)\b|\bservice\s+(?:restart|stop|reload)\b/, '会重启或停止系统服务，可能短暂影响线上访问'],
   [/\bkill\s+-9\b|\bpkill\b|\bkillall\b/, '会强制结束进程，可能导致未保存数据丢失'],
   [/\b(apt|yum|dnf)\s+(remove|purge|autoremove)\b/, '将卸载软件包'],
   [/\bdocker\s+(rm|rmi|system\s+prune|compose\s+down)\b/, '将移除容器、镜像或停止编排服务'],
   [/\bchmod\b|\bchown\b/, '会修改文件权限或所有者'],
-  [/\bcurl\b.*\|\s*(sh|bash)\b|\bwget\b.*\|\s*(sh|bash)\b/, '从网络下载并直接执行脚本，请确保地址可信'],
   [/\bmv\b|\brm\b/, '会移动或删除文件，操作前请核对路径'],
 ]
 
 export function detectRisk(command: string): { level: RiskLevel; reason?: string } {
   const text = command.trim()
   if (!text) return { level: 'safe' }
+  const normalized = normalizeForRiskScan(text)
   for (const [pattern, reason] of DANGER_PATTERNS) {
-    if (pattern.test(text)) return { level: 'danger', reason: uiLabel(reason) }
+    if (pattern.test(text) || (normalized !== text && pattern.test(normalized))) {
+      return { level: 'danger', reason: uiLabel(reason) }
+    }
   }
   for (const [pattern, reason] of CAUTION_PATTERNS) {
     if (pattern.test(text)) return { level: 'caution', reason: uiLabel(reason) }

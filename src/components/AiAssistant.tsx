@@ -23,7 +23,7 @@ import { sessionFsUndos } from '../core/ai-edits'
 import { MAX_ATTACHMENTS_PER_MESSAGE, prepareImageAttachment, prepareTextAttachment } from '../core/ai-attachments'
 import { below } from '../core/workspace'
 import { effortLabel, type AgentStepRecord, type LlmAttachment } from '../core/llm-types'
-import { AGENT_COMMAND_TIMEOUT_OPTIONS, AGENT_CONTEXT_OPTIONS, AGENT_TURN_OPTIONS, resolveContextWindow } from '../core/ai-agent'
+import { AGENT_COMMAND_TIMEOUT_OPTIONS, AGENT_CONTEXT_OPTIONS, AGENT_TURN_OPTIONS, inferToolRecoverability, resolveContextWindow } from '../core/ai-agent'
 import { MEMORY_KINDS, type AiMemoryKind } from '../core/ai-memory'
 import { effortOptions } from '../core/reasoning'
 import { buildContextualSuggestions, resolveInlineGhost } from '../core/ai-suggestions'
@@ -266,6 +266,7 @@ function StepCard({ ws, step }: UI & { step: AgentStepRecord }) {
               action: step.detail,
               risk: step.risk,
               reason: step.reason || uiText('ai.thisActionMayChangeSystemStateOr'),
+              recoverability: step.recoverability ?? inferToolRecoverability(step.call),
               preview: step.preview?.patch,
               created: step.preview?.created,
               canFill: step.call.name === 'run_command' || step.call.name === 'send_terminal_input',

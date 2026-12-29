@@ -141,7 +141,8 @@ test('R9 visual check: optical text centering, GPT-style Claude-warm AI dock, ce
   })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/')
-  await page.getByRole('tab', { name: 'AI 助手' }).click()
+  // Right-side monitor collapses by default when disconnected; open AI Assistant from TopBar.
+  await page.getByRole('button', { name: 'AI 助手', exact: true }).click()
   await page.waitForTimeout(200)
   if (screenDir) await page.screenshot({ path: `${screenDir}/r9-chat-and-buttons.png` })
 
