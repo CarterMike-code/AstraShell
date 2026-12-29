@@ -173,7 +173,7 @@
 3. **安全与合规再上一层楼**：
    - **软件锁屏（主密码 / Windows Hello / Touch ID）+ 闲置自动锁屏**。
    - Linux 无桌面密钥环时的主密码加密库降级方案；修复 `ai-bridge.json` 明文 token 在 Windows 下的 ACL 保护。
-   - **完整发布工程**：Windows 安装包（NSIS/MSIX）+ 便携版、macOS DMG/PKG、Linux AppImage/DEB/RPM；**代码签名与 Apple 公证**；**静默/增量自动更新（`electron-updater`）**；崩溃报告与落盘轮转运行日志。
+   - **受控发布工程（Windows x64）**：Windows x64 NSIS 安装包 + 便携 ZIP、CycloneDX SBOM、运行时依赖清单、`SHA256SUMS.txt` 与 GitHub 构建溯源证明（`gh attestation verify`）；应用内手动检查、SHA-256 校验下载与手动启动安装（绝不自动更新）；Windows Authenticode 代码签名在路线图中但不承诺日期。
 
 ### 模块 10：视觉质感、动画性能与细节打磨
 1. **消灭性能浪费**：`GorkOrb.tsx` 改为按需驱动（静止/隐藏窗口/非动画态时 0fps 零重渲染，仅在鼠标移动、眨眼、拖转、思考、眩晕时唤醒 RAF），并提供**紧凑/隐藏开关**与独立 SVG `<defs>` ID。
@@ -198,7 +198,7 @@
 - **内存与包体治理**：清理冗余字体子集与未用依赖，控制单会话常驻内存开销，让中重度性能党（对标 C++ 写的 WindTerm ~80MB 内存）挑不出硬伤。
 
 ### 护城河 3：企业级安全信任背书（让运维敢放心交出生产 root）
-- **正规代码签名与公证**：Windows Authenticode 签名（彻底消除 SmartScreen 蓝屏拦截与杀软误报）+ macOS Developer ID 签名与 Apple 公证 + 发布物全量提供可验证 SHA-256 校验与 SBOM。
+- **可验证发行信任链（Windows x64）**：当前构建未签名，发布物全量提供可验证 SHA-256 校验、CycloneDX SBOM、运行时依赖清单与 GitHub Artifact Attestations 构建溯源证明；Windows Authenticode 代码签名在路线图中且不承诺日期。
 - **零遥测可验证承诺**：除用户主动配置的 SSH 目标、LLM API 与同步服务器外，**零后台埋点、零未经许可外联**，保持严格 CSP 与 Electron Fuses 完整性校验，并提供**纯离线 / 私有局域网模型（Ollama/vLLM）完整运行模式**。
 - **纵深凭据防护**：软件主密码 / 生物识别锁屏（Windows Hello / Touch ID）+ 闲置自动锁屏 + 严格私钥/口令内存清零 + 生产环境主机红标警戒 + 写操作自动快照一键回滚 + 审计日志落盘防篡改。
 
@@ -206,8 +206,8 @@
 - **开放插件架构**：设计沙箱化插件 API（主题包、协议插件、运维面板插件如阿里云/AWS/腾讯云/宝塔/数据库客户端、关键字高亮方案、自定义快捷键包）。
 - **AI Skill & Runbook 共享生态**：将运维排障剧本（Runbook / SOP）、自定义 System Prompt、领域 Skill 标准化为可导入/导出/一键分享的声明式包，结合 AstraShell 已领先行业的 **MCP 双向桥接**（既当 MCP Server 给 Cursor/Claude/Codex 操控，也能接入外部 MCP Server 扩展自身工具链），让社区持续放大壁垒。
 
-### 护城河 5：跨端与团队协作（对标 Termius 登顶全球营收第一）
-- **全端覆盖**：桌面端（Windows / macOS / Linux）打透后，延伸至 **移动端救急客户端（iOS / Android）**——通过同一套端到端加密同步库，手机随时秒连服务器、看告警、让 AI 代跑应急止血命令。
+### 护城河 5：团队协作与长期演进
+- **当前客户端范围**：桌面端聚焦 **Windows x64**（远程 SSH/SFTP 支持 Linux / macOS / Windows 主机），不承诺其他桌面端或移动端发布时间。
 - **团队与企业协作**：支持团队共享主机资产库、分组与标签权限控制（**RBAC**）、凭据零知识加密共享、操作录像与 AI 变更审计归档。
 
 ---
@@ -219,8 +219,8 @@
 | **Phase 0：零缺陷止血** | 清零全部 19 个已实锤源码 Bug，守住口碑底线 | 修复快捷键劫持、`-R` 重连假死、SFTP 删非空目录与非 OpenSSH 兼容、`detectRisk` 绕过、macOS/16KB 监控、SOCKS5 分包、多指纹 KnownHosts、GorkOrb 60fps 空转、CSS 停止按钮、收藏同步、CommandBar/Snippet 参数弹窗等全部 19 项。 | 全部 19 项均有自动化单测/E2E 回归用例覆盖，`0 fail`。 |
 | **Phase 1：全面碾压 FinalShell Pro** | 补齐所有核心运维生产力与性能短板 | **WebGL 终端 + 光标跟随实时补全 + OSC 133 命令块 + 任意递归分屏 + `ForwardAgent`**；**SFTP 双栏 + 并发高速传输 + 双向/监听自动同步 + 外置编辑器 + 大文件/流式日志/图片/Hex 预览**；**多机监控墙 + Docker/Cron/防火墙面板 + 全系统监控适配**；**多级文件夹树 + 生产红标 + 主密码锁屏 + Windows 真 ConPTY 本地终端**。 | 跨洲 SFTP 吞吐提升 ≥3×；百万行刷屏不卡顿；全常用 Linux/macOS/Alpine 监控 100% 正常。 |
 | **Phase 2：AI 运维代差封神** | 做成全球最强 AI-Native 运维工作台 | **全协议真流式 + 思考链展示 + 代码块一键执行 + 终端 `Ctrl+I`**；**Diff 预览补丁 + 自动快照一键回滚 + 多机 AI 舰队编排 + 监控时序根因分析 + PTY Expect**；**作用域物理隔离 + 混合语义记忆 + 拓扑图/SOP 剧本 + 全量 MCP 双向对齐**。 | 首字延迟 <1.5s；所有写操作可 Diff 预览且可 1 键回滚；零跨主机记忆串台。 |
-| **Phase 3：全协议与商业级交付** | 登顶全能桌面客户端第一梯队 | **内置 RDP / VNC / Telnet / Serial / 原生 Zmodem / 弱网加速（Mosh/KCP）**；**多窗口 + 拖出标签 + 托盘 + Quake 模式 + 绿色便携模式 + i18n 中英文 + 自动更新 + 全平台签名安装包（NSIS/MSIX/DMG/AppImage）**。 | 完整多协议实机联通；全平台无警告安装与增量升级。 |
-| **Phase 4：终极护城河与生态登顶** | 建立无法复制的稳定性、生态与跨端壁垒 | **7×24 稳定性与混沌压测实验室 + `<1s` 冷启动/低内存极限瘦身 + 代码签名与零遥测可验证审计 + 沙箱插件/AI Skill 市场 + MCP 双向生态 + iOS/Android 移动端与团队 RBAC 协作**。 | 24h 压测零泄漏；冷启动 <1s；空闲 CPU <1%；插件/Skill 架构开放可用。 |
+| **Phase 3：信任链与受控分发（Windows x64）** | 建立可验证发行与手动更新通道 | **GitHub Artifact Attestations 构建溯源 + CycloneDX SBOM + 运行时依赖清单 + WinGet/Scoop 仓库内清单草稿 + 应用内手动下载校验安装（绝不自动更新）+ 全仓统一未签名/Windows x64 口径**。 | `gh attestation verify` 验证发布资产；SBOM 随 release 发布；双平台 CI 全绿。 |
+| **Phase 4：终极护城河与生态演进** | 建立稳定性、生态与审计壁垒 | **长时稳定性与压测 + 冷启动/内存优化 + 零遥测可验证审计 + 沙箱插件/AI Skill + MCP 生态（代码签名在路线图中且不承诺日期）**。 | 压测零泄漏；空闲资源收敛；插件/Skill 架构开放可用。 |
 
 ---
 

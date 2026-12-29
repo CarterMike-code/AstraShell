@@ -12,25 +12,93 @@ import { Resizer, panelSize } from './components/Resizer'
 import { Definitions, Menu, Toast, Tooltips, type UI } from './components/common'
 import { Splash, markSplashSeen, shouldShowSplash } from './components/Splash'
 import { isMac } from './core/workspace'
-import { clamp } from './core/shared'
+import { clamp, errorMessage } from './core/shared'
 import { t } from './core/i18n'
-import { shouldShowNotice, type ReleaseNotice } from './core/update-check'
+import { shouldShowNotice, type DownloadedUpdate, type ReleaseNotice, type UpdateDownloadProgress } from './core/update-check'
 
 const UPDATE_DISMISS_KEY = 'astrashell.v1.updateDismissed'
 
 function UpdateNotice({locale}:{locale: 'zh-CN' | 'en-US'}) {
   const [notice, setNotice] = useState<ReleaseNotice>()
+  const [progress, setProgress] = useState<UpdateDownloadProgress>()
+  const [downloaded, setDownloaded] = useState<DownloadedUpdate>()
+  const [statusMsg, setStatusMsg] = useState('')
+  const [busy, setBusy] = useState<'downloading' | 'installing' | null>(null)
   useEffect(() => {
     let cancelled = false
     const dismissed = localStorage.getItem(UPDATE_DISMISS_KEY)
     void window.astra?.checkUpdate?.().then(result => {
       if (!cancelled && shouldShowNotice(result ?? undefined, dismissed)) setNotice(result!)
     }).catch(() => {})
-    return () => { cancelled = true }
+    const onProgress = (event: Event) => {
+      const detail = (event as CustomEvent<UpdateDownloadProgress>).detail
+      if (!cancelled && detail) setProgress(detail)
+    }
+    window.addEventListener('astra:update-progress', onProgress)
+    return () => { cancelled = true; window.removeEventListener('astra:update-progress', onProgress) }
   }, [])
   if (!notice) return null
+  const canDownload = Boolean(
+    notice.installer && notice.checksums && window.astra?.downloadUpdate && window.astra?.installUpdate
+      && window.astra.platform === 'win32',
+  )
+  const pct = progress?.totalBytes
+    ? Math.min(100, Math.round((progress.downloadedBytes / progress.totalBytes) * 100))
+    : 0
+  const startDownload = async () => {
+    if (!window.astra?.downloadUpdate) return
+    setBusy('downloading')
+    setStatusMsg('')
+    try {
+      const done = await window.astra.downloadUpdate(notice.version)
+      setDownloaded(done)
+    } catch (err) {
+      setStatusMsg(t(locale, 'update.failed') + errorMessage(err))
+    } finally {
+      setBusy(null)
+    }
+  }
+  const runInstall = async () => {
+    if (!window.astra?.installUpdate || !downloaded) return
+    setBusy('installing')
+    setStatusMsg('')
+    try {
+      await window.astra.installUpdate(downloaded.version)
+      setStatusMsg(t(locale, 'update.launched', { version: downloaded.version }))
+    } catch (err) {
+      setStatusMsg(t(locale, 'update.failed') + errorMessage(err))
+    } finally {
+      setBusy(null)
+    }
+  }
   return <div className="update-notice" role="status">
-    <span>{t(locale, 'update.available', { version: notice.version })}</span>
+    <span>
+      {statusMsg
+        ? statusMsg
+        : busy === 'downloading'
+          ? (progress?.phase === 'verifying'
+            ? t(locale, 'update.verifying', { version: notice.version })
+            : t(locale, 'update.downloading', { version: notice.version, percent: pct }))
+          : downloaded
+            ? t(locale, 'update.verified', { version: downloaded.version, sha: downloaded.sha256.slice(0, 16) })
+            : t(locale, 'update.available', { version: notice.version })}
+    </span>
+    {canDownload && !downloaded && busy !== 'downloading' && (
+      <button type="button" className="link" onClick={() => void startDownload()}>{t(locale, 'update.download')}</button>
+    )}
+    {busy === 'downloading' && (
+      <button type="button" className="link" onClick={() => void window.astra?.cancelUpdateDownload?.()}>{t(locale, 'update.cancel')}</button>
+    )}
+    {downloaded && (
+      <>
+        <button type="button" className="link" disabled={busy === 'installing'} onClick={() => void runInstall()}>
+          {busy === 'installing' ? t(locale, 'update.installing') : t(locale, 'update.install')}
+        </button>
+        <button type="button" className="link" onClick={() => void window.astra?.revealUpdate?.(downloaded.version)}>
+          {t(locale, 'update.reveal')}
+        </button>
+      </>
+    )}
     <button type="button" className="link" onClick={() => void window.astra?.openHttp(notice.url)}>{t(locale, 'update.open')}</button>
     <button type="button" className="link" onClick={() => {
       localStorage.setItem(UPDATE_DISMISS_KEY, notice.version)

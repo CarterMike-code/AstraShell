@@ -1,0 +1,26 @@
+# Created for AstraShell staging — DO NOT submit to microsoft/winget-pkgs until maintainer confirmation.
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+
+PackageIdentifier: CarterMike.AstraShell
+PackageVersion: 0.3.0
+InstallerLocale: en-US
+Platform:
+- Windows.Desktop
+MinimumOSVersion: 10.0.17763.0
+InstallerType: nullsoft
+Scope: user
+InstallModes:
+- interactive
+- silent
+UpgradeBehavior: install
+AppsAndFeaturesEntries:
+- DisplayName: AstraShell 0.3.0
+  Publisher: AstraShell
+  DisplayVersion: 0.3.0
+  InstallerType: nullsoft
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/CarterMike-code/AstraShell/releases/download/v0.3.0/AstraShell-0.3.0-Setup.exe
+  InstallerSha256: A0BFDB6044665EE8E78CE9433194860453DB6B29E297315D7F1B1A2C8F61CB28
+ManifestType: installer
+ManifestVersion: 1.10.0

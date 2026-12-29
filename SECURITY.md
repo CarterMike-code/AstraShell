@@ -26,7 +26,9 @@ In private, include the affected version, operating system, the permission setti
 
 ## Release verification
 
-The [v0.3.0 Windows downloads](https://github.com/CarterMike-code/AstraShell/releases/tag/v0.3.0) are unsigned. Verify the file against `SHA256SUMS.txt` from the same release. A matching checksum confirms the bytes match the published file. It does not authenticate the publisher. The [release workflow](.github/workflows/release-windows.yml) includes an optional SignPath stage.
+AstraShell desktop releases target **Windows x64** only. Builds are unsigned, SHA-256 sums (`SHA256SUMS.txt`), CycloneDX 1.5 SBOM (`AstraShell-<version>-SBOM.cdx.json`), runtime dependency inventory (`AstraShell-<version>-runtime-dependencies.json`), and GitHub artifact build provenance attestations (`gh attestation verify`) are published by [`.github/workflows/release-windows.yml`](.github/workflows/release-windows.yml). Windows Authenticode code signing is on the roadmap without a promised date.
+
+In-app updates are **manual only**: AstraShell never auto-downloads or auto-installs releases. When a user explicitly initiates a download in the desktop app, the main process fetches `SHA256SUMS.txt` and `AstraShell-<version>-Setup.exe` exclusively from official GitHub Release HTTPS hosts, verifies the SHA-256 digest before saving and again right before launching, and starts the interactive installer only on explicit user click.
 
 ---
 
@@ -54,4 +56,6 @@ The [v0.3.0 Windows downloads](https://github.com/CarterMike-code/AstraShell/rel
 
 ## 发行包校验
 
-[v0.3.0 Windows 发行包](https://github.com/CarterMike-code/AstraShell/releases/tag/v0.3.0)未签名。请使用同一发行页的 `SHA256SUMS.txt` 核对文件。校验值相符只能确认文件与发布记录一致，无法验证发布者身份。[发布工作流](.github/workflows/release-windows.yml)中保留了可选的 SignPath 签名步骤。
+AstraShell 桌面发行版仅面向 **Windows x64**。发行包当前未签名，[发布工作流](.github/workflows/release-windows.yml)为每次发布提供 `SHA256SUMS.txt`、CycloneDX 1.5 SBOM（`AstraShell-<版本>-SBOM.cdx.json`）、运行时依赖清单（`AstraShell-<版本>-runtime-dependencies.json`）以及 GitHub 构建溯源证明（可用 `gh attestation verify` 校验）。Windows Authenticode 代码签名已列入路线图，但不承诺具体日期。
+
+应用内更新**仅支持手动操作**：AstraShell 绝不后台自动下载或自动安装更新。用户主动点击下载时，主进程仅从官方 GitHub Releases HTTPS 域名白名单获取 `SHA256SUMS.txt` 与 `AstraShell-<版本>-Setup.exe`，下载完成后及启动安装前均强制校验 SHA-256，仅在用户再次明确点击安装后才启动交互式安装向导。

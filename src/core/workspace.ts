@@ -202,6 +202,9 @@ export class Workspace {
     this.ensureModelSelection()
     this.unsubscribe = window.astra?.onEvent(ev => {
       switch (ev.kind) {
+        case 'update-progress':
+          window.dispatchEvent(new CustomEvent('astra:update-progress', { detail: ev.progress }))
+          break
         case 'challenge': this.menu=null;this.challenges=[...this.challenges,ev.request];this.update();break
         case 'challenge-end':this.challenges=this.challenges.filter(r=>r.id!==ev.id);this.update();this.refocus();break
         case 'auth-saved': {
