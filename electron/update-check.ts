@@ -2,7 +2,9 @@ import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
+import type { ProvenanceVerifyResult, VerifyReleaseProvenanceOptions } from './update-provenance'
 import {
   isAllowedReleaseRedirectUrl,
   isGitHubReleaseDownloadUrl,
@@ -178,6 +180,29 @@ interface VerifiedEntry {
   sha256: string
   sizeBytes: number
   releaseUrl: string
+  provenanceVerified: true
+  signerWorkflow: string
+  issuer: string
+}
+
+export type ProvenanceVerifierFn = (
+  options: VerifyReleaseProvenanceOptions,
+) => Promise<ProvenanceVerifyResult>
+
+async function defaultVerifyProvenance(
+  options: VerifyReleaseProvenanceOptions,
+): Promise<ProvenanceVerifyResult> {
+  // Lazy-load the Sigstore verifier chunk only when a user manually downloads an update (0 ms startup cost).
+  const isCjsBundle = typeof __filename === 'string' && __filename.endsWith('.cjs')
+  if (isCjsBundle) {
+    const req = createRequire(__filename)
+    const sibling = './update-provenance.cjs'
+    const mod = req(sibling) as typeof import('./update-provenance')
+    return mod.verifyReleaseProvenance(options)
+  }
+  const modPath = './update-provenance.ts'
+  const mod = await import(modPath) as typeof import('./update-provenance')
+  return mod.verifyReleaseProvenance(options)
 }
 
 export class UpdateInstallerManager {
@@ -185,16 +210,22 @@ export class UpdateInstallerManager {
   private readonly verified = new Map<string, VerifiedEntry>()
   private activeController: AbortController | null = null
   private readonly updatesDir: string
+  private readonly tufCacheDir: string
   private readonly fetchFn: typeof fetch
+  private readonly verifyProvenance: ProvenanceVerifierFn
   private readonly launchInstaller: (filePath: string) => Promise<void>
 
   constructor(options: {
     updatesDir: string
+    tufCacheDir?: string
     fetchFn?: typeof fetch
+    verifyProvenance?: ProvenanceVerifierFn
     launchInstaller?: (filePath: string) => Promise<void>
   }) {
     this.updatesDir = resolve(options.updatesDir)
+    this.tufCacheDir = resolve(options.tufCacheDir ?? join(this.updatesDir, 'sigstore-tuf-cache'))
     this.fetchFn = options.fetchFn ?? fetch
+    this.verifyProvenance = options.verifyProvenance ?? defaultVerifyProvenance
     this.launchInstaller = options.launchInstaller ?? (async filePath => {
       const child = spawn(filePath, [], {
         detached: true,
@@ -327,6 +358,17 @@ export class UpdateInstallerManager {
         throw new Error('下载文件 SHA-256 校验失败，已删除临时文件并拒绝安装')
       }
 
+      // Layer 1 (mandatory, fail-closed): cryptographically verify GitHub Sigstore build provenance.
+      emit({ version, phase: 'provenance', downloadedBytes, totalBytes: downloadedBytes, sha256: actualSha256, fileName: expectedName })
+      const provenance = await this.verifyProvenance({
+        version,
+        fileName: expectedName,
+        sha256: actualSha256,
+        tufCacheDir: this.tufCacheDir,
+        fetchFn: this.fetchFn,
+        signal: controller.signal,
+      })
+
       await rm(finalPath, { force: true }).catch(() => {})
       await rename(partPath, finalPath)
       const info = await stat(finalPath)
@@ -337,6 +379,9 @@ export class UpdateInstallerManager {
         sha256: actualSha256,
         sizeBytes: info.size,
         releaseUrl: notice.url,
+        provenanceVerified: true,
+        signerWorkflow: provenance.signerWorkflow,
+        issuer: provenance.issuer,
       }
       this.verified.set(version, entry)
       emit({
@@ -354,6 +399,9 @@ export class UpdateInstallerManager {
         sizeBytes: info.size,
         releaseUrl: notice.url,
         verified: true,
+        provenanceVerified: true,
+        signerWorkflow: provenance.signerWorkflow,
+        issuer: provenance.issuer,
       }
     } catch (err) {
       await rm(partPath, { force: true }).catch(() => {})
@@ -377,13 +425,14 @@ export class UpdateInstallerManager {
     const version = normalizeReleaseVersion(versionArg)
     if (!version) throw new Error('更新版本号无效')
     const entry = this.verified.get(version)
-    if (!entry) {
-      throw new Error('尚未下载并校验该版本的安装包，请先手动下载')
+    if (!entry || !entry.provenanceVerified) {
+      throw new Error('尚未下载并完成 SHA-256 与构建溯源校验，请先手动下载')
     }
     const currentHash = await hashFileSha256(entry.filePath).catch(() => '')
     if (!currentHash || currentHash.toLowerCase() !== entry.sha256.toLowerCase()) {
       this.verified.delete(version)
-      throw new Error('安装前复核 SHA-256 失败，本地安装包可能已被修改，请重新下载')
+      await rm(entry.filePath, { force: true }).catch(() => {})
+      throw new Error('安装前复核 SHA-256 失败，本地安装包可能已被修改，已删除文件并拒绝安装')
     }
     await this.launchInstaller(entry.filePath)
     return {

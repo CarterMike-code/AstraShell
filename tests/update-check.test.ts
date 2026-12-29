@@ -189,11 +189,23 @@ test('manual update check, SHA-256 verified download, tamper detection, redirect
   assert.equal(newer.upToDate, false)
   assert.equal(newer.latest?.version, version)
 
-  // 3) Download follows allowed GitHub CDN redirect, verifies SHA-256, and NEVER auto-launches installer.
+  // 3) Download follows allowed GitHub CDN redirect, verifies SHA-256 + provenance, and NEVER auto-launches installer.
   const launched: string[] = []
   const phases: UpdateDownloadProgress['phase'][] = []
+  const provenanceCalls: string[] = []
   const manager = new UpdateInstallerManager({
     updatesDir,
+    verifyProvenance: async opts => {
+      provenanceCalls.push(opts.sha256)
+      return {
+        verified: true,
+        sha256: opts.sha256,
+        fileName: opts.fileName,
+        signerWorkflow: `https://github.com/CarterMike-code/AstraShell/.github/workflows/release-windows.yml@refs/tags/v${opts.version}`,
+        issuer: 'https://token.actions.githubusercontent.com',
+        predicateType: 'https://slsa.dev/provenance/v1',
+      }
+    },
     launchInstaller: async filePath => { launched.push(filePath) },
     fetchFn: async input => {
       const url = typeof input === 'string' ? input : input.toString()
@@ -222,12 +234,15 @@ test('manual update check, SHA-256 verified download, tamper detection, redirect
 
   const downloaded = await manager.downloadUpdate(version, p => phases.push(p.phase))
   assert.equal(downloaded.verified, true)
+  assert.equal(downloaded.provenanceVerified, true)
   assert.equal(downloaded.sha256, installerSha)
   assert.equal(downloaded.fileName, setupName)
+  assert.deepEqual(provenanceCalls, [installerSha])
   assert.deepEqual(launched, [], 'downloading must NEVER auto-install')
   assert.ok(phases.includes('checksums'))
   assert.ok(phases.includes('downloading'))
   assert.ok(phases.includes('verifying'))
+  assert.ok(phases.includes('provenance'))
   assert.ok(phases.includes('ready'))
 
   // 4) Explicit install re-verifies SHA-256 and launches the verified installer.

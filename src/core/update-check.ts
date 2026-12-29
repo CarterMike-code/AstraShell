@@ -36,7 +36,7 @@ export interface UpdateCheckResult {
 
 export interface UpdateDownloadProgress {
   version: string
-  phase: 'checksums' | 'downloading' | 'verifying' | 'ready' | 'error' | 'cancelled'
+  phase: 'checksums' | 'downloading' | 'verifying' | 'provenance' | 'ready' | 'error' | 'cancelled'
   downloadedBytes: number
   totalBytes?: number
   sha256?: string
@@ -51,6 +51,9 @@ export interface DownloadedUpdate {
   sizeBytes: number
   releaseUrl: string
   verified: true
+  provenanceVerified: true
+  signerWorkflow: string
+  issuer: string
 }
 
 export interface UpdateInstallResult {

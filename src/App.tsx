@@ -76,9 +76,11 @@ function UpdateNotice({locale}:{locale: 'zh-CN' | 'en-US'}) {
       {statusMsg
         ? statusMsg
         : busy === 'downloading'
-          ? (progress?.phase === 'verifying'
-            ? t(locale, 'update.verifying', { version: notice.version })
-            : t(locale, 'update.downloading', { version: notice.version, percent: pct }))
+          ? (progress?.phase === 'provenance'
+            ? t(locale, 'update.verifyingProvenance', { version: notice.version })
+            : progress?.phase === 'verifying'
+              ? t(locale, 'update.verifying', { version: notice.version })
+              : t(locale, 'update.downloading', { version: notice.version, percent: pct }))
           : downloaded
             ? t(locale, 'update.verified', { version: downloaded.version, sha: downloaded.sha256.slice(0, 16) })
             : t(locale, 'update.available', { version: notice.version })}

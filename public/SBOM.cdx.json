@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:7791cc3f-ec34-5836-a547-8b52df1a624c",
+  "serialNumber": "urn:uuid:e9fb42a7-fdc0-5b89-9c28-092f06919f32",
   "version": 1,
   "metadata": {
     "component": {
@@ -148,6 +148,132 @@
         {
           "license": {
             "name": "Unlicense"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@sigstore/verify",
+      "version": "4.1.5",
+      "purl": "pkg:npm/%40sigstore/verify@4.1.5",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@sigstore/bundle",
+      "version": "5.0.1",
+      "purl": "pkg:npm/%40sigstore/bundle@5.0.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@sigstore/core",
+      "version": "4.0.2",
+      "purl": "pkg:npm/%40sigstore/core@4.0.2",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@sigstore/protobuf-specs",
+      "version": "0.5.2",
+      "purl": "pkg:npm/%40sigstore/protobuf-specs@0.5.2",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@sigstore/tuf",
+      "version": "5.0.2",
+      "purl": "pkg:npm/%40sigstore/tuf@5.0.2",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "tuf-js",
+      "version": "6.0.3",
+      "purl": "pkg:npm/tuf-js@6.0.3",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@tufjs/models",
+      "version": "5.0.3",
+      "purl": "pkg:npm/%40tufjs/models@5.0.3",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@tufjs/canonical-json",
+      "version": "2.0.0",
+      "purl": "pkg:npm/%40tufjs/canonical-json@2.0.0",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@gar/promise-retry",
+      "version": "1.0.3",
+      "purl": "pkg:npm/%40gar/promise-retry@1.0.3",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
           }
         }
       ]
