@@ -29,7 +29,7 @@ export type Sheet =
   | {type:'import-hosts'}
   | { type: 'host'; host?: Host; group?: string; duplicate?: boolean }
   | { type: 'login'; host: Host; replace?: Session; splitFrom?:{id:string;axis:Axis}; initial?:{ticket?:string;remember:boolean;key:import('../types').KeyChoice|null} }
-  | { type: 'settings'; page?: 'appearance' | 'terminal' | 'privacy' | 'extensions' | 'keys' }
+  | { type: 'settings'; page?: 'appearance' | 'terminal' | 'privacy' | 'extensions' | 'keys' | 'about' }
   | { type: 'palette' }
   | { type:'template'; command:string; names:string[]; insert:(value:string)=>void }
   | { type: 'snippet'; snippet?: Snippet }

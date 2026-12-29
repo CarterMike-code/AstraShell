@@ -18,7 +18,7 @@ import { shouldShowNotice, type DownloadedUpdate, type ReleaseNotice, type Updat
 
 const UPDATE_DISMISS_KEY = 'astrashell.v1.updateDismissed'
 
-function UpdateNotice({locale}:{locale: 'zh-CN' | 'en-US'}) {
+function UpdateNotice({locale, onNotice}:{locale: 'zh-CN' | 'en-US'; onNotice?: (version: string | undefined) => void}) {
   const [notice, setNotice] = useState<ReleaseNotice>()
   const [progress, setProgress] = useState<UpdateDownloadProgress>()
   const [downloaded, setDownloaded] = useState<DownloadedUpdate>()
@@ -28,7 +28,7 @@ function UpdateNotice({locale}:{locale: 'zh-CN' | 'en-US'}) {
     let cancelled = false
     const dismissed = localStorage.getItem(UPDATE_DISMISS_KEY)
     void window.astra?.checkUpdate?.().then(result => {
-      if (!cancelled && shouldShowNotice(result ?? undefined, dismissed)) setNotice(result!)
+      if (!cancelled && shouldShowNotice(result ?? undefined, dismissed)) { setNotice(result!); onNotice?.(result!.version) }
     }).catch(() => {})
     const onProgress = (event: Event) => {
       const detail = (event as CustomEvent<UpdateDownloadProgress>).detail
@@ -105,6 +105,7 @@ function UpdateNotice({locale}:{locale: 'zh-CN' | 'en-US'}) {
     <button type="button" className="link" onClick={() => {
       localStorage.setItem(UPDATE_DISMISS_KEY, notice.version)
       setNotice(undefined)
+      onNotice?.(undefined)
     }}>{t(locale, 'update.dismiss')}</button>
   </div>
 }
@@ -118,6 +119,15 @@ export function App({ws}:UI) {
     return show ? 'active' : 'done'
   })
   const [splashRun, setSplashRun] = useState(0)
+  const [updateAvailable, setUpdateAvailable] = useState<string>()
+  useEffect(() => {
+    const onAvailable = (event: Event) => {
+      const version = (event as CustomEvent<{version?: string}>).detail?.version
+      if (version) setUpdateAvailable(version)
+    }
+    window.addEventListener('astra:update-available', onAvailable)
+    return () => window.removeEventListener('astra:update-available', onAvailable)
+  }, [])
   const dark = ws.prefs.theme === 'dark' || (ws.prefs.theme === 'system' && systemDark)
   const active = ws.active
   const sampling = ws.prefs.monitorSeconds
@@ -246,12 +256,12 @@ export function App({ws}:UI) {
     <Definitions/>
     <div className={view} style={sizes} inert={!!ws.sheet}>
       <div className="side-slot">
-        <Sidebar ws={ws} dark={dark}/>
+        <Sidebar ws={ws} dark={dark} updateAvailable={updateAvailable}/>
         {side && !ws.narrow && <Resizer ws={ws} kind="side"/>}
       </div>
       <main className="work-area">
         <TopBar ws={ws}/>
-        <UpdateNotice locale={ws.prefs.locale === 'en-US' ? 'en-US' : 'zh-CN'}/>
+        <UpdateNotice locale={ws.prefs.locale === 'en-US' ? 'en-US' : 'zh-CN'} onNotice={setUpdateAvailable}/>
         <div className="panels">
           <div className="main-stack">
             <TerminalStage ws={ws} dark={dark}/>

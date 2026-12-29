@@ -3,11 +3,12 @@ import {version as packageVersion} from '../../package.json'
 import {RuleSettings} from './RuleSettings'
 import {LockSettings} from './ScreenLock'
 import {ExtensionsSettings} from './ExtensionsSettings'
+import {AboutSettings} from './AboutSettings'
 import {useEffect, useRef, useState} from 'react'
 import type {CSSProperties, ReactNode} from 'react'
 import {
   ArrowDownToLine, ArrowUpFromLine, ChevronDown, Keyboard, Laptop, LockKeyhole, Minus, Moon,
-  Paintbrush, Plus, Puzzle, Settings, Sun, Terminal, Trash2,
+  Info, Paintbrush, Plus, Puzzle, Settings, Sun, Terminal, Trash2,
 } from 'lucide-react'
 import { appMod, mod, web, type Sheet } from '../core/workspace'
 import { clamp, errorMessage, fileTime } from '../core/shared'
@@ -22,12 +23,13 @@ import { Frame, Segments } from './DialogFrame'
 function Row({name,hint,stack,children}:{name:string;hint?:string;stack?:boolean;children:ReactNode}) {
   return <div className={stack ? 'pref-row pref-row-stack' : 'pref-row'}><div><strong>{name}</strong>{hint && <p>{hint}</p>}</div>{children}</div>
 }
-const pageMeta: ReadonlyArray<{ value: 'appearance' | 'terminal' | 'privacy' | 'extensions' | 'keys'; labelKey: MessageKey; icon: typeof Paintbrush }> = [
+const pageMeta: ReadonlyArray<{ value: 'appearance' | 'terminal' | 'privacy' | 'extensions' | 'keys' | 'about'; labelKey: MessageKey; icon: typeof Paintbrush }> = [
   {value:'appearance',labelKey:'settings.appearance',icon:Paintbrush},
   {value:'terminal',labelKey:'settings.terminal',icon:Terminal},
   {value:'privacy',labelKey:'settings.privacy',icon:LockKeyhole},
   {value:'extensions',labelKey:'settings.extensions',icon:Puzzle},
   {value:'keys',labelKey:'settings.keys',icon:Keyboard},
+  {value:'about',labelKey:'settings.about',icon:Info},
 ]
 function rangeStyle(value: number): CSSProperties {
   const fraction = clamp(value, 0, 1)
@@ -473,6 +475,7 @@ export function SettingsDialog({ws,sheet}:UI & {sheet:Extract<Sheet,{type:'setti
       {page==='terminal' && <TerminalSettings ws={ws}/>}
       {page==='privacy' && <Privacy ws={ws}/>}
       {page==='extensions' && <ExtensionsSettings ws={ws}/>}
+      {page==='about' && <AboutSettings ws={ws}/>}
       {page==='keys' && <>
         <div className="pref-box keys">
           {shortcuts().map(([k,v])=><Row key={k} name={k}><kbd>{(/^[A-Z]$/.test(v)?appMod:mod)+v}</kbd></Row>)}
