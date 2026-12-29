@@ -2901,5 +2901,14 @@ export const zhCN = {
   'approval.recoverableTrash': '进回收站（移入远程隔离目录，可恢复）',
   'approval.irreversible': '不可恢复（执行后无法一键撤回）',
   'approval.irreversibleBanner': '不可恢复：此操作执行后不会生成快照或进入回收站，请务必仔细核对命令与目标主机。',
+  'import.keyPathOnlyNote': '私钥仅引用本地路径，绝不复制或上传私钥文件内容。已有主机默认不覆盖。',
+  'import.existsSkipDefault': '已存在（默认跳过，勾选以覆盖）',
+  'import.unsupportedSummary': '发现暂不支持的 SSH 配置指令：{0}',
+  'import.copyRedactedFeedback': '复制脱敏片段反馈',
+  'import.redactedFeedbackCopied': '已复制脱敏后的指令反馈片段（不含主机地址、账号或密钥路径）',
+  'import.selectAllNew': '全选新主机',
+  'terminal.reconnectReason': '原因：',
+  'terminal.reconnectedBoundaryTitle': '已建立新 Shell 与 SFTP 通道并恢复日志/自动回传监听；旧连接中的前台进程、临时环境变量和广播输入不会继承。',
+  'error.networkSwitchedOrUnavailable': '网络接口已切换或暂不可用，请检查网络连接',
 } as const
 export type MessageKey = keyof typeof zhCN

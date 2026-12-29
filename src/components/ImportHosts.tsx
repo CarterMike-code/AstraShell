@@ -2,7 +2,7 @@ import { uiNotice, uiText } from '../core/ui-text'
 
 import {useEffect,useRef,useState} from 'react'
 import {hostIdentity,importMetadata} from '../core/host-import'
-import {diffImportedHosts} from '../core/ssh-import'
+import {buildRedactedSshImportFeedback,defaultSelectedImportIds,diffImportedHosts} from '../core/ssh-import'
 import {errorMessage,target} from '../core/shared'
 import type {ImportedHost} from '../core/types'
 import {web} from '../core/workspace'
@@ -38,9 +38,9 @@ export function ImportHosts({ws}:UI){
       const seen=new Set(ws.hosts.map(hostIdentity))
       const list=(files?preview.filter(({host})=>{const k=hostIdentity(host);if(seen.has(k))return false;seen.add(k);return true}):preview).slice(0,500)
       set(list)
-      select(list.filter(i=>i.status!=='unchanged'&&!i.warning).map(r=>r.host.id))
+      select(defaultSelectedImportIds(list))
       setRescanned(again||!files)
-      const added=list.filter(i=>i.status!=='unchanged').length
+      const added=list.filter(i=>i.status!=='unchanged'&&i.status!=='changed').length
       info(list.length?uiText('import.readyToImport')+added+uiText('import.hostsDuplicatesExcluded'):uiText('import.noNewHostsFoundCheckTheFormat'))
     }catch(e){fail(errorMessage(e));set([]);select([])}
     finally{wait(false)}
@@ -61,6 +61,15 @@ export function ImportHosts({ws}:UI){
     }catch(e){fail(errorMessage(e))}
     finally{wait(false)}
   }
+  const newImportable = rows.filter(r => r.status !== 'unchanged' && r.status !== 'changed')
+  const allNewSelected = newImportable.length > 0 && newImportable.every(r => ids.includes(r.host.id))
+  const unsupportedNames = [...new Set(rows.flatMap(r => r.unrecognized ?? []).map(d => d.trim()).filter(Boolean))]
+  const feedbackSnippet = buildRedactedSshImportFeedback(rows)
+  const copyFeedback = async () => {
+    if (!feedbackSnippet) return
+    await ws.copy(feedbackSnippet)
+    ws.notify(uiText('import.redactedFeedbackCopied'), 'info')
+  }
   return <Frame ws={ws} title={uiText('settings.importHosts')} className="import-dialog" busy={busy}>
     <div className="form-body">
       <div className="button-group">
@@ -70,12 +79,20 @@ export function ImportHosts({ws}:UI){
       </div>
       <input type="file" ref={ref} hidden multiple accept=".reg,.json,.csv,.xsh,.ini,.mxtsessions,.session,.txt" onChange={e=>{const files=Array.from(e.target.files??[]);if(files.length)void load(files);e.target.value=''}}/>
       <p className="form-note">{uiText('error.supportsIncludeHostDefaultsAndProxyjumpChains')}</p>
+      <p className="form-note">{uiText('import.keyPathOnlyNote')}</p>
       <p className="form-note">{uiText('import.importCommonSshProfilesFromFinalshellXshell')}</p>
       {!web&&<label className="import-known"><input type="checkbox" checked={importKnown} onChange={e=>setImportKnown(e.target.checked)}/>{uiText('error.alsoImportHostFingerprintsFromSshKnown')}</label>}
       <span role="status">{message}</span>
       {knownNote&&<p className="form-note">{knownNote}</p>}
+      {unsupportedNames.length>0&&<div className="form-note import-unsupported" role="note">
+        <span>{uiText('import.unsupportedSummary', unsupportedNames.slice(0, 8).join(', '))}</span>{' '}
+        <button type="button" className="link" onClick={()=>void copyFeedback()}>{uiText('import.copyRedactedFeedback')}</button>
+      </div>}
       {!!rows.length&&<div className="import-list">
-        <label><input type="checkbox" checked={ids.length===rows.filter(r=>r.status!=='unchanged').length&&ids.length>0} onChange={e=>select(e.target.checked?rows.filter(r=>r.status!=='unchanged').map(r=>r.host.id):[])}/>{uiText('import.selectAll')}</label>
+        {newImportable.length>0&&<label><input type="checkbox" checked={allNewSelected} onChange={e=>{
+          const existingChecked = ids.filter(id => !newImportable.some(r => r.host.id === id))
+          select(e.target.checked ? [...existingChecked, ...newImportable.map(r => r.host.id)] : existingChecked)
+        }}/>{uiText('import.selectAllNew')}</label>}
         {rows.map(row=>{
           const {host:h,key,warning}=row
           return <label key={h.id} className={row.status==='unchanged'?'muted':undefined}>
@@ -83,7 +100,7 @@ export function ImportHosts({ws}:UI){
             <strong>{h.name}</strong>
             <span>{h.user}@{target(h)}</span>
             <small>
-              {row.status==='changed'?uiText('error.changed'):row.status==='unchanged'?uiText('error.upToDate'):''}
+              {row.status==='changed'?uiText('import.existsSkipDefault'):row.status==='unchanged'?uiText('error.upToDate'):''}
               {row.jumpChain?.length?uiText('error.jump')+row.jumpChain.join(' → '):''}
               {warning ? uiNotice(warning) : key?.name || h.proxy?.type}
               {row.unrecognized?.length?uiText('error.unrecognized')+row.unrecognized.slice(0,4).join(', '):''}
