@@ -27,8 +27,7 @@ await mkdir(wingetDir, { recursive: true })
 
 await writeFile(
   join(wingetDir, 'CarterMike.AstraShell.yaml'),
-  `# Created for AstraShell staging — DO NOT submit to microsoft/winget-pkgs until maintainer confirmation.
-# yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.10.0.schema.json
+  `# yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.10.0.schema.json
 
 PackageIdentifier: CarterMike.AstraShell
 PackageVersion: ${versionArg}
@@ -41,8 +40,7 @@ ManifestVersion: 1.10.0
 
 await writeFile(
   join(wingetDir, 'CarterMike.AstraShell.installer.yaml'),
-  `# Created for AstraShell staging — DO NOT submit to microsoft/winget-pkgs until maintainer confirmation.
-# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+  `# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
 
 PackageIdentifier: CarterMike.AstraShell
 PackageVersion: ${versionArg}
@@ -73,8 +71,7 @@ ManifestVersion: 1.10.0
 
 await writeFile(
   join(wingetDir, 'CarterMike.AstraShell.locale.en-US.yaml'),
-  `# Created for AstraShell staging — DO NOT submit to microsoft/winget-pkgs until maintainer confirmation.
-# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+  `# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
 
 PackageIdentifier: CarterMike.AstraShell
 PackageVersion: ${versionArg}
@@ -113,8 +110,7 @@ ManifestVersion: 1.10.0
 
 await writeFile(
   join(wingetDir, 'CarterMike.AstraShell.locale.zh-CN.yaml'),
-  `# Created for AstraShell staging — DO NOT submit to microsoft/winget-pkgs until maintainer confirmation.
-# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.10.0.schema.json
+  `# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.10.0.schema.json
 
 PackageIdentifier: CarterMike.AstraShell
 PackageVersion: ${versionArg}

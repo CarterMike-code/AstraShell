@@ -9,14 +9,14 @@ This directory holds ready-to-submit Windows x64 package manifests for AstraShel
 - **WinGet**: `packaging/winget/manifests/c/CarterMike/AstraShell/<version>/` (schema `1.10.0`, `nullsoft`, `Scope: user`, `x64`)
 - **Scoop**: `packaging/scoop/astrashell.json` (portable ZIP `AstraShell-<version>-Windows-x64.zip`, `extract_dir: AstraShell-win32-x64`)
 
-> **Important:** These manifests are staged inside the AstraShell repository only. Do **not** open a pull request to `microsoft/winget-pkgs` or an upstream Scoop bucket until the maintainer explicitly approves the submission.
+> **Note:** The WinGet manifest for `v0.3.1` is submitted to `microsoft/winget-pkgs`. The Scoop manifest (`packaging/scoop/astrashell.json`) remains staged inside this repository only until upstream Scoop submission is explicitly approved.
 
 ### Local validation
 
 Validate the WinGet manifest directory on Windows:
 
 ```powershell
-winget validate --manifest packaging\winget\manifests\c\CarterMike\AstraShell\0.3.0
+winget validate --manifest packaging\winget\manifests\c\CarterMike\AstraShell\0.3.1
 ```
 
 Test installing from the local Scoop manifest (when Scoop is installed):
@@ -42,14 +42,14 @@ node scripts/update-manifests.mjs <version> <path-to-SHA256SUMS.txt>
 - **WinGet**：`packaging/winget/manifests/c/CarterMike/AstraShell/<version>/`（schema `1.10.0`，`nullsoft`，`Scope: user`，`x64`）
 - **Scoop**：`packaging/scoop/astrashell.json`（便携 ZIP `AstraShell-<version>-Windows-x64.zip`，`extract_dir: AstraShell-win32-x64`）
 
-> **注意**：当前清单仅存放在仓库内待审，**在维护者明确确认前，不要向上游 `microsoft/winget-pkgs` 或 Scoop 仓库提交 PR**。
+> **说明**：`v0.3.1` 的 WinGet 清单已提交至 `microsoft/winget-pkgs`；Scoop 清单（`packaging/scoop/astrashell.json`）继续仅保留在本仓库内，等 WinGet 结果及维护者确认后再决定是否提交上游 Scoop 仓库。
 
 ### 本地校验
 
 在 Windows 上校验 WinGet 清单目录：
 
 ```powershell
-winget validate --manifest packaging\winget\manifests\c\CarterMike\AstraShell\0.3.0
+winget validate --manifest packaging\winget\manifests\c\CarterMike\AstraShell\0.3.1
 ```
 
 ### 新版本同步清单
