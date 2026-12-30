@@ -98,7 +98,7 @@ const SPECS: Record<string, Spec> = {
   'update:check-now': none,
   'update:download': args => isSemverString(args[0]) ? { ok: true } : fail('更新版本号无效'),
   'update:cancel': none,
-  'update:install': args => isSemverString(args[0]) ? { ok: true } : fail('更新版本号无效'),
+  'update:install': args => args.length === 1 && isSemverString(args[0]) ? { ok: true } : fail('更新版本号无效'),
   'update:reveal': args => isSemverString(args[0]) ? { ok: true } : fail('更新版本号无效'),
   'ssh:agent': none,
   'key:list': none,

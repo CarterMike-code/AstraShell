@@ -58,9 +58,18 @@ export interface DownloadedUpdate {
 
 export interface UpdateInstallResult {
   launched: true
+  mode?: 'silent'
   version: string
   fileName: string
   sha256: string
+}
+
+export function installErrorKey(error: unknown) {
+  const message = String(error)
+  if (message.includes('[UPDATE_UNVERIFIED]')) return 'update.unverified'
+  if (message.includes('[UPDATE_BUSY]')) return 'update.busy'
+  if (message.includes('[UPDATE_CANCELLED]')) return 'update.cancelled'
+  return 'update.prepareFailed'
 }
 
 export interface UpdateCheckState {

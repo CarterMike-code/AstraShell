@@ -1,9 +1,8 @@
-import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createWriteStream } from 'node:fs'
+import { createReadStream, createWriteStream } from 'node:fs'
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { join, resolve } from 'node:path'
+import { join, resolve, win32 } from 'node:path'
 import type { ProvenanceVerifyResult, VerifyReleaseProvenanceOptions } from './update-provenance'
 import {
   isAllowedReleaseRedirectUrl,
@@ -168,9 +167,20 @@ async function fetchReleaseAssetWithAllowlist(
   throw new Error('下载重定向次数过多')
 }
 
-async function hashFileSha256(filePath: string): Promise<string> {
-  const bytes = await readFile(filePath)
-  return createHash('sha256').update(bytes).digest('hex')
+export async function verifyStagedInstaller(filePath: string, sha256: string): Promise<void> {
+  const hash = createHash('sha256')
+  try {
+    for await (const chunk of createReadStream(filePath)) hash.update(chunk)
+    if (hash.digest('hex') === sha256) return
+  } catch {
+    // A missing or unreadable installer must be invalidated just like a digest mismatch.
+  }
+  try {
+    await rm(filePath, { force: true })
+  } catch {
+    throw new Error('[UPDATE_UNVERIFIED] SHA-256 复核失败，无法清理安装包，已拒绝安装')
+  }
+  throw new Error('[UPDATE_UNVERIFIED] 安装前复核 SHA-256 失败，已拒绝安装')
 }
 
 interface VerifiedEntry {
@@ -205,6 +215,15 @@ async function defaultVerifyProvenance(
   return mod.verifyReleaseProvenance(options)
 }
 
+export interface SilentInstallPlan {
+  exe: string
+  args: readonly ['/S', string]
+  sha256: string
+  version: string
+}
+
+type LaunchInstaller = (filePath: string, plan: SilentInstallPlan) => Promise<void>
+
 export class UpdateInstallerManager {
   private readonly releases = new Map<string, ReleaseNotice>()
   private readonly verified = new Map<string, VerifiedEntry>()
@@ -213,28 +232,24 @@ export class UpdateInstallerManager {
   private readonly tufCacheDir: string
   private readonly fetchFn: typeof fetch
   private readonly verifyProvenance: ProvenanceVerifierFn
-  private readonly launchInstaller: (filePath: string) => Promise<void>
+  private readonly launchInstaller: LaunchInstaller
+  private readonly execPath: string
+  private installing = false
 
   constructor(options: {
     updatesDir: string
     tufCacheDir?: string
     fetchFn?: typeof fetch
     verifyProvenance?: ProvenanceVerifierFn
-    launchInstaller?: (filePath: string) => Promise<void>
+    launchInstaller: LaunchInstaller
+    execPath?: string
   }) {
     this.updatesDir = resolve(options.updatesDir)
     this.tufCacheDir = resolve(options.tufCacheDir ?? join(this.updatesDir, 'sigstore-tuf-cache'))
     this.fetchFn = options.fetchFn ?? fetch
     this.verifyProvenance = options.verifyProvenance ?? defaultVerifyProvenance
-    this.launchInstaller = options.launchInstaller ?? (async filePath => {
-      const child = spawn(filePath, [], {
-        detached: true,
-        stdio: 'ignore',
-        shell: false,
-        windowsHide: false,
-      })
-      child.unref()
-    })
+    this.launchInstaller = options.launchInstaller
+    this.execPath = options.execPath ?? process.execPath
   }
 
   rememberRelease(notice: ReleaseNotice | null | undefined) {
@@ -247,7 +262,6 @@ export class UpdateInstallerManager {
   cancelDownload(): boolean {
     if (!this.activeController) return false
     this.activeController.abort()
-    this.activeController = null
     return true
   }
 
@@ -272,6 +286,7 @@ export class UpdateInstallerManager {
     if (notice.installer.name !== expectedName || notice.checksums.name !== 'SHA256SUMS.txt') {
       throw new Error('发行资产文件名不符合预期格式')
     }
+    if (this.installing) throw new Error('[UPDATE_BUSY] 正在准备安装更新')
     if (this.activeController) {
       throw new Error('已有正在进行的更新下载，请先完成或取消')
     }
@@ -288,6 +303,9 @@ export class UpdateInstallerManager {
     }
 
     try {
+      // A failed re-download must not leave an older file eligible for installation.
+      this.verified.delete(version)
+      await rm(finalPath, { force: true })
       emit({ version, phase: 'checksums', downloadedBytes: 0, fileName: expectedName })
       const sumsRes = await fetchReleaseAssetWithAllowlist(notice.checksums.url, this.fetchFn, controller.signal)
       const sumsBuf = Buffer.from(await sumsRes.arrayBuffer())
@@ -369,7 +387,10 @@ export class UpdateInstallerManager {
         signal: controller.signal,
       })
 
-      await rm(finalPath, { force: true }).catch(() => {})
+      if (provenance.verified !== true || provenance.sha256 !== actualSha256 || provenance.fileName !== expectedName) {
+        throw new Error('构建溯源证明与安装包不一致，已拒绝安装')
+      }
+      controller.signal.throwIfAborted()
       await rename(partPath, finalPath)
       const info = await stat(finalPath)
       const entry: VerifiedEntry = {
@@ -422,24 +443,30 @@ export class UpdateInstallerManager {
   }
 
   async installUpdate(versionArg: string): Promise<UpdateInstallResult> {
+    if (this.activeController || this.installing) throw new Error('[UPDATE_BUSY]')
     const version = normalizeReleaseVersion(versionArg)
     if (!version) throw new Error('更新版本号无效')
     const entry = this.verified.get(version)
     if (!entry || !entry.provenanceVerified) {
-      throw new Error('尚未下载并完成 SHA-256 与构建溯源校验，请先手动下载')
+      throw new Error('[UPDATE_UNVERIFIED] 尚未下载并完成 SHA-256 与构建溯源校验，请先手动下载')
     }
-    const currentHash = await hashFileSha256(entry.filePath).catch(() => '')
-    if (!currentHash || currentHash.toLowerCase() !== entry.sha256.toLowerCase()) {
-      this.verified.delete(version)
-      await rm(entry.filePath, { force: true }).catch(() => {})
-      throw new Error('安装前复核 SHA-256 失败，本地安装包可能已被修改，已删除文件并拒绝安装')
-    }
-    await this.launchInstaller(entry.filePath)
-    return {
-      launched: true,
-      version: entry.version,
-      fileName: entry.fileName,
-      sha256: entry.sha256,
+    this.installing = true
+    try {
+      try {
+        await verifyStagedInstaller(entry.filePath, entry.sha256)
+      } catch (error) {
+        this.verified.delete(version)
+        throw error
+      }
+      await this.launchInstaller(entry.filePath, {
+        exe: this.execPath,
+        args: ['/S', '/D=' + win32.dirname(this.execPath)],
+        sha256: entry.sha256,
+        version,
+      })
+      return { launched: true, mode: 'silent', version, fileName: entry.fileName, sha256: entry.sha256 }
+    } finally {
+      this.installing = false
     }
   }
 }

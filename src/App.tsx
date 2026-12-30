@@ -14,7 +14,7 @@ import { Splash, markSplashSeen, shouldShowSplash } from './components/Splash'
 import { isMac } from './core/workspace'
 import { clamp, errorMessage } from './core/shared'
 import { t } from './core/i18n'
-import { shouldShowNotice, type DownloadedUpdate, type ReleaseNotice, type UpdateDownloadProgress } from './core/update-check'
+import { installErrorKey, shouldShowNotice, type DownloadedUpdate, type ReleaseNotice, type UpdateDownloadProgress } from './core/update-check'
 
 const UPDATE_DISMISS_KEY = 'astrashell.v1.updateDismissed'
 
@@ -63,10 +63,12 @@ function UpdateNotice({locale, onNotice}:{locale: 'zh-CN' | 'en-US'; onNotice?: 
     setBusy('installing')
     setStatusMsg('')
     try {
-      await window.astra.installUpdate(downloaded.version)
-      setStatusMsg(t(locale, 'update.launched', { version: downloaded.version }))
+      const result = await window.astra.installUpdate(downloaded.version)
+      setStatusMsg(t(locale, result.mode === 'silent' ? 'update.pending' : 'update.launched', { version: downloaded.version }))
     } catch (err) {
-      setStatusMsg(t(locale, 'update.failed') + errorMessage(err))
+      const key = installErrorKey(err)
+      if (key === 'update.unverified') setDownloaded(undefined)
+      setStatusMsg(t(locale, key))
     } finally {
       setBusy(null)
     }
@@ -96,7 +98,8 @@ function UpdateNotice({locale, onNotice}:{locale: 'zh-CN' | 'en-US'; onNotice?: 
         <button type="button" className="link" disabled={busy === 'installing'} onClick={() => void runInstall()}>
           {busy === 'installing' ? t(locale, 'update.installing') : t(locale, 'update.install')}
         </button>
-        <button type="button" className="link" onClick={() => void window.astra?.revealUpdate?.(downloaded.version)}>
+        <button type="button" className="link" onClick={() => void window.astra?.revealUpdate?.(downloaded.version)
+          .catch(() => setStatusMsg(t(locale, 'update.revealFailed')))}>
           {t(locale, 'update.reveal')}
         </button>
       </>
@@ -120,6 +123,16 @@ export function App({ws}:UI) {
   })
   const [splashRun, setSplashRun] = useState(0)
   const [updateAvailable, setUpdateAvailable] = useState<string>()
+  useEffect(() => {
+    const protectEditor = (event: BeforeUnloadEvent) => {
+      if (ws.sheet?.type !== 'editor') return
+      event.preventDefault()
+      event.returnValue = false
+      ws.notify(uiText('workspace.saveOrCloseTheEditorBeforeQuitting'), 'info')
+    }
+    window.addEventListener('beforeunload', protectEditor)
+    return () => window.removeEventListener('beforeunload', protectEditor)
+  }, [ws])
   useEffect(() => {
     const onAvailable = (event: Event) => {
       const version = (event as CustomEvent<{version?: string}>).detail?.version
