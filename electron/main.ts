@@ -8,7 +8,8 @@ import { randomUUID } from 'node:crypto'
 import type { AiApprovalRequest, McpClientId, AiPolicy, AiSessionSummary } from '../src/core/ai-types'
 import type { AiBridgeRequest, Credentials, DesktopEvent, Dimensions, FileAction, Host, ChallengeAnswer, TunnelRule } from '../src/core/types'
 import { paths, target, validHost } from '../src/core/shared'
-import { setUiLocale } from '../src/core/ui-text'
+import { setUiLocale, uiText } from '../src/core/ui-text'
+import { releasePageUrl } from '../src/core/update-check'
 import { RemoteConnection, explain, probeSsh, type ChainHop, type Logon } from './connection'
 import { resolveSshRoute, type ProxyAuth } from './ssh-proxy'
 import { TunnelManager } from './tunnels'
@@ -44,6 +45,7 @@ import { filteredLog, logFormats, type LogFormat } from '../src/core/session-log
 import { ScreenLock } from './screen-lock'
 import { systemFonts } from './system-fonts'
 import { checkForReleaseUpdate, checkForReleaseUpdateManual, UpdateInstallerManager } from './update-check'
+import { prepareSilentInstall } from './update-install'
 if(app.isPackaged&&process.platform==='win32'){
   const root=portableRoot(dirname(app.getPath('exe')))
   if(root){app.setPath('userData',root);app.setPath('sessionData',root)}
@@ -77,6 +79,7 @@ let win: BrowserWindow | null = null
 let tray: Tray | null = null
 let minimizeToTray = false
 let closing = false
+let pendingUpdate: ReturnType<typeof prepareSilentInstall> | undefined
 let agentApi: AgentApiServer | null = null
 let llmService: LlmService | undefined
 
@@ -229,6 +232,23 @@ function registerIpc() {
   const updateManager = new UpdateInstallerManager({
     updatesDir: join(app.getPath('userData'), 'updates'),
     tufCacheDir: join(app.getPath('userData'), 'sigstore-tuf-cache'),
+    launchInstaller: async (filePath, plan) => {
+      if (!app.isPackaged || process.platform !== 'win32' || process.arch !== 'x64' ||
+          basename(plan.exe).toLowerCase() !== 'astrashell.exe') throw new Error('[UPDATE_PREPARE_FAILED]')
+      if (!win || closing || pendingUpdate) throw new Error('[UPDATE_BUSY]')
+      if (sessions.size || localShells.size || preparing.size) {
+        const { response } = await dialog.showMessageBox(win, {
+          type: 'warning', message: uiText('workspace.quitAstrashell'),
+          detail: uiText('workspace.localForegroundTasksWillEndAndSsh'),
+          buttons: [uiText('settings.cancel'), uiText('update.install')],
+          defaultId: 0, cancelId: 0, noLink: true,
+        })
+        if (response !== 1) throw new Error('[UPDATE_CANCELLED]')
+      }
+      if (!win || closing || lock.locked) throw new Error('[UPDATE_CANCELLED]')
+      pendingUpdate = prepareSilentInstall(filePath, plan)
+      app.quit()
+    },
   })
   handle('update:check', async () => {
     const notice = await checkForReleaseUpdate({
@@ -1045,6 +1065,13 @@ function createWindow(opts?: { id?: string; state?: { x?: number; y?: number; wi
   window.webContents.on('before-mouse-event',()=>lock.touch())
   window.webContents.setWindowOpenHandler(() => ({action: 'deny'}))
   window.webContents.on('will-navigate', event => event.preventDefault())
+  window.webContents.on('will-prevent-unload', () => {
+    // A veto must not turn a later ordinary quit into an installation.
+    pendingUpdate?.cancel()
+    pendingUpdate = undefined
+    window.show()
+    window.focus()
+  })
   window.webContents.on('render-process-gone', () => { if (windows.size <= 1) dropAll() })
   window.webContents.on('did-start-navigation', (_, __, inPlace, main) => {
     if (main && !inPlace && windows.size <= 1) dropAll()
@@ -1052,12 +1079,12 @@ function createWindow(opts?: { id?: string; state?: { x?: number; y?: number; wi
   window.on('maximize', () => emit({kind: 'maximize', maximized: true}))
   window.on('unmaximize', () => emit({kind: 'maximize', maximized: false}))
   window.on('close', event => {
-    if (minimizeToTray && !closing && tray && windows.size === 1) {
+    if (minimizeToTray && !closing && !pendingUpdate && tray && windows.size === 1) {
       event.preventDefault()
       window.hide()
       return
     }
-    if (!closing && windows.size === 1 && (sessions.size||localShells.size||preparing.size) && !window.webContents.isCrashed()) {
+    if (!closing && !pendingUpdate && windows.size === 1 && (sessions.size||localShells.size||preparing.size) && !window.webContents.isCrashed()) {
       event.preventDefault()
       emit({kind: 'request-close'})
       return
@@ -1113,7 +1140,26 @@ else {
     stopping=true
     try { globalShortcut.unregisterAll() } catch { /* ignore */ }
     if (tray) { tray.destroy(); tray = null }
-    void Promise.allSettled([agentApi?.flushAudit(),agentApi?.stop(),logs.closeAll(),drag.clear()]).finally(()=>app.quit())
+    void Promise.allSettled([agentApi?.flushAudit(),agentApi?.stop(),logs.closeAll(),drag.clear()])
+      .then(async () => {
+        const update = pendingUpdate
+        if (!update) return
+        pendingUpdate = undefined
+        try {
+          await update.commit()
+        } catch (error) {
+          // All windows are closed. Keep manual recovery available even if CreateProcess fails.
+          const invalid = error instanceof Error && error.message.includes('[UPDATE_UNVERIFIED]')
+          const { response } = await dialog.showMessageBox({
+            type: 'error', title: 'AstraShell',
+            message: uiText(invalid ? 'update.unverified' : 'update.prepareFailed'),
+            buttons: [uiText('settings.cancel'), uiText('update.open'), ...(invalid ? [] : [uiText('update.reveal')])],
+            cancelId: 0, defaultId: 0, noLink: true,
+          })
+          if (response === 1) await shell.openExternal(releasePageUrl(undefined, update.version))
+          if (response === 2) shell.showItemInFolder(update.setup)
+        }
+      }).finally(()=>app.quit())
   })
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
 }

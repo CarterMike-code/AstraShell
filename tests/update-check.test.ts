@@ -191,10 +191,13 @@ test('manual update check, SHA-256 verified download, tamper detection, redirect
 
   // 3) Download follows allowed GitHub CDN redirect, verifies SHA-256 + provenance, and NEVER auto-launches installer.
   const launched: string[] = []
+  const launchArgs: string[][] = []
+  const installDir = 'D:\\Apps & Tools\\终端 AstraShell'
   const phases: UpdateDownloadProgress['phase'][] = []
   const provenanceCalls: string[] = []
   const manager = new UpdateInstallerManager({
     updatesDir,
+    execPath: installDir + '\\AstraShell.exe',
     verifyProvenance: async opts => {
       provenanceCalls.push(opts.sha256)
       return {
@@ -206,7 +209,12 @@ test('manual update check, SHA-256 verified download, tamper detection, redirect
         predicateType: 'https://slsa.dev/provenance/v1',
       }
     },
-    launchInstaller: async filePath => { launched.push(filePath) },
+    launchInstaller: async (filePath, plan) => {
+      launched.push(filePath)
+      launchArgs.push([...plan.args])
+      assert.equal(plan.sha256, installerSha)
+      assert.equal(plan.exe, installDir + '\\AstraShell.exe')
+    },
     fetchFn: async input => {
       const url = typeof input === 'string' ? input : input.toString()
       if (url === `${base}/SHA256SUMS.txt`) {
@@ -250,11 +258,15 @@ test('manual update check, SHA-256 verified download, tamper detection, redirect
   assert.equal(installed.launched, true)
   assert.equal(launched.length, 1)
   assert.equal(launched[0], manager.getVerifiedPath(version))
+  assert.deepEqual(launchArgs, [['/S', '/D=' + installDir]], 'NSIS requires an unquoted /D= argument last, even with spaces')
+  assert.equal(installed.mode, 'silent')
 
   // 5) Tampering with staged installer after download is caught before launch.
   await writeFile(manager.getVerifiedPath(version)!, Buffer.from('tampered-bytes'))
   await assert.rejects(manager.installUpdate(version), /SHA-256/)
   assert.equal(launched.length, 1)
+  assert.equal(manager.getVerifiedPath(version), undefined)
+  assert.deepEqual(await readdir(join(updatesDir, 'v' + version)), [])
 
   // 6) SHA-256 mismatch on download deletes .part and fails closed.
   const badLaunched: string[] = []
@@ -271,10 +283,13 @@ test('manual update check, SHA-256 verified download, tamper detection, redirect
   await assert.rejects(badManager.downloadUpdate(version), /SHA-256 校验失败/)
   const leftovers = await readdir(join(dir, 'updates-bad', 'v' + version))
   assert.deepEqual(leftovers, [])
+  await assert.rejects(badManager.installUpdate(version), /尚未下载/)
+  assert.deepEqual(badLaunched, [])
 
   // 7) Redirect to untrusted third-party host is blocked.
   const evilManager = new UpdateInstallerManager({
     updatesDir: join(dir, 'updates-evil'),
+    launchInstaller: async () => assert.fail('Untrusted redirects must not reach setup'),
     fetchFn: async input => {
       const url = typeof input === 'string' ? input : input.toString()
       if (url.endsWith('SHA256SUMS.txt')) return new Response(sumsText, { status: 200 })
@@ -291,6 +306,7 @@ test('manual update check, SHA-256 verified download, tamper detection, redirect
   assert.equal(validateIpcArgs('update:download', ['0.3.1']).ok, true)
   assert.equal(validateIpcArgs('update:download', ['../evil.exe']).ok, false)
   assert.equal(validateIpcArgs('update:install', ['0.3.1']).ok, true)
+  assert.equal(validateIpcArgs('update:install', ['0.3.1', '/D=D:\\other']).ok, false)
   assert.equal(validateIpcArgs('update:install', ['C:\\Windows\\System32\\cmd.exe']).ok, false)
   assert.equal(validateIpcArgs('update:reveal', ['0.3.1']).ok, true)
   assert.equal(validateIpcArgs('update:reveal', ['v0.3.1']).ok, false)

@@ -32,9 +32,18 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "English"
 
+!include "in-app-update.nsh"
+
 Section "AstraShell Core" SecCore
   SetOutPath "$INSTDIR"
   File /r "${SOURCE_DIR}\*.*"
+  ; Updating an unpacked copy must not register an uninstaller for the entire folder.
+  StrCmp $UpdateParent "" register
+  IfErrors 0 +2
+    Abort
+  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AstraShell" "DisplayIcon"
+  StrCmp $0 "$INSTDIR\AstraShell.exe" register done
+  register:
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateDirectory "$SMPROGRAMS\AstraShell"
   CreateShortcut "$SMPROGRAMS\AstraShell\AstraShell.lnk" "$INSTDIR\AstraShell.exe"
@@ -45,6 +54,7 @@ Section "AstraShell Core" SecCore
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AstraShell" "DisplayIcon" "$INSTDIR\AstraShell.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AstraShell" "DisplayVersion" "${APP_VERSION}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AstraShell" "Publisher" "AstraShell"
+  done:
 SectionEnd
 
 Section "Uninstall"

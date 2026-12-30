@@ -5,7 +5,7 @@ import { Download, ExternalLink, FolderOpen, Play, RefreshCw } from 'lucide-reac
 import { t } from '../core/i18n'
 import { errorMessage } from '../core/shared'
 import { web } from '../core/workspace'
-import type { DownloadedUpdate, ReleaseNotice, UpdateDownloadProgress } from '../core/update-check'
+import { installErrorKey, type DownloadedUpdate, type ReleaseNotice, type UpdateDownloadProgress } from '../core/update-check'
 import type { UI } from './common'
 
 export function AboutSettings({ ws }: UI) {
@@ -73,10 +73,12 @@ export function AboutSettings({ ws }: UI) {
     if (!downloadedUpdate || !window.astra?.installUpdate) return
     setUpdateBusy('installing')
     try {
-      await window.astra.installUpdate(downloadedUpdate.version)
-      setChannelMsg(t(loc, 'update.launched', { version: downloadedUpdate.version }))
+      const result = await window.astra.installUpdate(downloadedUpdate.version)
+      setChannelMsg(t(loc, result.mode === 'silent' ? 'update.pending' : 'update.launched', { version: downloadedUpdate.version }))
     } catch (err) {
-      setChannelMsg(t(loc, 'update.failed') + errorMessage(err))
+      const key = installErrorKey(err)
+      if (key === 'update.unverified') setDownloadedUpdate(null)
+      setChannelMsg(t(loc, key))
     } finally {
       setUpdateBusy(null)
     }
@@ -137,7 +139,8 @@ export function AboutSettings({ ws }: UI) {
               <button type="button" className="small-button" disabled={updateBusy === 'installing'} onClick={() => void installReleaseManual()}>
                 <Play size={13}/>{updateBusy === 'installing' ? t(loc, 'update.installing') : t(loc, 'update.install')}
               </button>
-              <button type="button" className="small-button" onClick={() => void window.astra?.revealUpdate?.(downloadedUpdate.version)}>
+              <button type="button" className="small-button" onClick={() => void window.astra?.revealUpdate?.(downloadedUpdate.version)
+                .catch(() => setChannelMsg(t(loc, 'update.revealFailed')))}>
                 <FolderOpen size={13}/>{t(loc, 'update.reveal')}
               </button>
             </>
