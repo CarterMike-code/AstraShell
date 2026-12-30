@@ -1159,7 +1159,9 @@ else {
           if (response === 1) await shell.openExternal(releasePageUrl(undefined, update.version))
           if (response === 2) shell.showItemInFolder(update.setup)
         }
-      }).finally(()=>app.quit())
+      // If cleanup resolves immediately, Electron is still processing the
+      // prevented will-quit event and ignores a reentrant quit request.
+      }).finally(() => { setImmediate(() => app.quit()) })
   })
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
 }

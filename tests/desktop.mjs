@@ -257,6 +257,23 @@ try {
   expect(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().some(w=>w.isVisible()))).toBe(false)
   expect(failures).toEqual([])
   expect(mainErrors).toEqual([])
+  // A cancelled update must not leave the next normal quit stuck without a window.
+  await page.evaluate(() => window.addEventListener('beforeunload', event => {
+    event.preventDefault()
+    event.returnValue = false
+  }, { once: true }))
+  await app.evaluate(({ app, BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0]
+    win.webContents.once('will-prevent-unload', () => { win.testVeto = true })
+    app.quit()
+  })
+  await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.testVeto)).toBe(true)
+  expect(page.isClosed()).toBe(false)
+  const stopped = app.waitForEvent('close', { timeout: 10000 })
+  await app.evaluate(({ app }) => { setImmediate(() => app.quit()) })
+  await stopped
+  app = undefined
+  console.log('PASS a renderer veto keeps the app open and the following normal quit completes')
   console.log('PASS hidden Electron sandbox, staged drag (mock shell), redacted live cast, lock closes HTML, MCP pause and unlock, MCP 16 tools, policy, manual login and reconnect, fingerprint, password, shell, metrics, 1200-file SFTP, edit, upload, download, encrypted key and storage')
 } catch (e) {
   if (page && !page.isClosed()) {
