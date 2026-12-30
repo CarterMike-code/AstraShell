@@ -2,13 +2,13 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:e7d5641c-3561-5a4e-a200-df375f381b08",
+  "serialNumber": "urn:uuid:dff9c4de-5d6a-504a-9519-3de906b60ece",
   "version": 1,
   "metadata": {
     "component": {
       "type": "application",
       "name": "AstraShell",
-      "version": "0.3.3",
+      "version": "0.3.4",
       "licenses": [
         {
           "license": {
