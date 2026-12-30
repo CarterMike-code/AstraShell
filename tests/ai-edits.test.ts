@@ -157,8 +157,10 @@ test('real loopback SFTP edit and create, protected originals, stale revisions, 
     // Allow AsyncSSH stderr flush briefly so disconnect reason is captured before rethrowing.
     await new Promise(r=>setTimeout(r,150))
     const tail=fixtureStderr.join('').split(/\r?\n/).filter(Boolean).slice(-60).join('\n')
-    console.error(`[ai-edits-diag] step=${step} elapsed=${Date.now()-started}ms procExit=${proc.exitCode} signal=${proc.signalCode} events=${JSON.stringify(events)}`)
-    if (tail) console.error('[ai-edits-diag] fixture stderr:\n'+tail)
-    throw err
+    const diagnostic=`[ai-edits-diag] step=${step} elapsed=${Date.now()-started}ms procExit=${proc.exitCode} signal=${proc.signalCode} events=${JSON.stringify(events)} fixtureStderr=${JSON.stringify(tail)}`
+      .replaceAll(password,'[redacted]')
+    // Keep the context in the failure summary even when CI drops test console output.
+    t.diagnostic(diagnostic)
+    throw new Error(`${err instanceof Error ? err.message : String(err)}\n${diagnostic}`,{cause:err})
   }
 })
