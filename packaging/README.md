@@ -6,7 +6,7 @@
 
 This directory holds ready-to-submit Windows x64 package manifests for AstraShell:
 
-- **WinGet**: `packaging/winget/manifests/c/CarterMike/AstraShell/<version>/` (schema `1.10.0`, `nullsoft`, `Scope: user`, `x64`)
+- **WinGet**: `packaging/winget/manifests/c/CarterMike/AstraShell/<version>/` (schema `1.28.0`, `nullsoft`, `Scope: user`, `x64`)
 - **Scoop**: `packaging/scoop/astrashell.json` (portable ZIP `AstraShell-<version>-Windows-x64.zip`, `extract_dir: AstraShell-win32-x64`)
 
 > The WinGet and Scoop manifests for `v0.3.4` are staged in this repository. Submitting either upstream requires separate maintainer approval. The earlier `v0.3.1` WinGet submission is tracked in [microsoft/winget-pkgs#520324](https://github.com/microsoft/winget-pkgs/pull/520324).
@@ -39,7 +39,7 @@ node scripts/update-manifests.mjs <version> <path-to-SHA256SUMS.txt>
 
 本目录存放 AstraShell 的 Windows x64 包管理器清单草稿：
 
-- **WinGet**：`packaging/winget/manifests/c/CarterMike/AstraShell/<version>/`（schema `1.10.0`，`nullsoft`，`Scope: user`，`x64`）
+- **WinGet**：`packaging/winget/manifests/c/CarterMike/AstraShell/<version>/`（schema `1.28.0`，`nullsoft`，`Scope: user`，`x64`）
 - **Scoop**：`packaging/scoop/astrashell.json`（便携 ZIP `AstraShell-<version>-Windows-x64.zip`，`extract_dir: AstraShell-win32-x64`）
 
 > `v0.3.4` 的 WinGet 和 Scoop 清单已在本仓库备好。提交到任一上游仓库前需另行获得维护者确认。早期 `v0.3.1` 的 WinGet 提交记录见 [microsoft/winget-pkgs#520324](https://github.com/microsoft/winget-pkgs/pull/520324)。
