@@ -27,20 +27,20 @@ await mkdir(wingetDir, { recursive: true })
 
 await writeFile(
   join(wingetDir, 'CarterMike.AstraShell.yaml'),
-  `# yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.10.0.schema.json
+  `# yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.28.0.schema.json
 
 PackageIdentifier: CarterMike.AstraShell
 PackageVersion: ${versionArg}
 DefaultLocale: en-US
 ManifestType: version
-ManifestVersion: 1.10.0
+ManifestVersion: 1.28.0
 `,
   'utf8',
 )
 
 await writeFile(
   join(wingetDir, 'CarterMike.AstraShell.installer.yaml'),
-  `# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+  `# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
 
 PackageIdentifier: CarterMike.AstraShell
 PackageVersion: ${versionArg}
@@ -57,21 +57,20 @@ UpgradeBehavior: install
 AppsAndFeaturesEntries:
 - DisplayName: AstraShell ${versionArg}
   Publisher: AstraShell
-  DisplayVersion: ${versionArg}
   InstallerType: nullsoft
 Installers:
 - Architecture: x64
   InstallerUrl: https://github.com/CarterMike-code/AstraShell/releases/download/v${versionArg}/${setupName}
   InstallerSha256: ${setupSha}
 ManifestType: installer
-ManifestVersion: 1.10.0
+ManifestVersion: 1.28.0
 `,
   'utf8',
 )
 
 await writeFile(
   join(wingetDir, 'CarterMike.AstraShell.locale.en-US.yaml'),
-  `# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+  `# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 
 PackageIdentifier: CarterMike.AstraShell
 PackageVersion: ${versionArg}
@@ -103,14 +102,14 @@ Documentations:
 - DocumentLabel: Security Policy
   DocumentUrl: https://github.com/CarterMike-code/AstraShell/blob/main/SECURITY.md
 ManifestType: defaultLocale
-ManifestVersion: 1.10.0
+ManifestVersion: 1.28.0
 `,
   'utf8',
 )
 
 await writeFile(
   join(wingetDir, 'CarterMike.AstraShell.locale.zh-CN.yaml'),
-  `# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.10.0.schema.json
+  `# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.28.0.schema.json
 
 PackageIdentifier: CarterMike.AstraShell
 PackageVersion: ${versionArg}
@@ -136,7 +135,7 @@ Tags:
 - mcp
 ReleaseNotesUrl: https://github.com/CarterMike-code/AstraShell/releases/tag/v${versionArg}
 ManifestType: locale
-ManifestVersion: 1.10.0
+ManifestVersion: 1.28.0
 `,
   'utf8',
 )
